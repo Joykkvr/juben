@@ -8,6 +8,8 @@ import { openDatabase } from './db/open.ts'
 import { guard, handleErrors } from './http.ts'
 import type { Env } from './http.ts'
 import { memberRoutes } from './members/routes.ts'
+import { projectRoutes } from './projects/routes.ts'
+import { scriptRoutes } from './scripts/routes.ts'
 import { readSetting, SETTINGS, writeSetting } from './services.ts'
 import type { Services } from './services.ts'
 
@@ -46,6 +48,8 @@ export async function startServer(options: ServerOptions) {
     guard(app, db)
     authRoutes(app, services)
     memberRoutes(app, services)
+    projectRoutes(app, services)
+    scriptRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 
     const server = await new Promise<Server>((done, fail) => {

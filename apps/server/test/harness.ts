@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { api, createClient } from '@juben/contract'
 import type { Role } from '@juben/contract'
 import Database from 'better-sqlite3'
+import * as Y from 'yjs'
 import { startServer } from '../src/server.ts'
 import { later, temporaryDirectory } from './temporary.ts'
 
@@ -12,6 +13,18 @@ export function tamper(dataDir: string, sql: string, ...values: unknown[]): void
   const db = new Database(join(dataDir, 'juben.db'))
   db.prepare(sql).run(...values)
   db.close()
+}
+
+/** 硬盘上实际存着的内容。 */
+export function onDisk(dataDir: string, scriptId: string) {
+  const db = new Database(join(dataDir, 'juben.db'), { readonly: true })
+  const row = db
+    .prepare('SELECT state, shot_count FROM script_docs JOIN scripts ON scripts.id = script_id WHERE script_id = ?')
+    .get(scriptId) as { state: Buffer; shot_count: number }
+  db.close()
+  const doc = new Y.Doc()
+  Y.applyUpdate(doc, row.state)
+  return { doc, shotCount: row.shot_count }
 }
 
 /** 一台电脑：自己记着 cookie，像浏览器一样带上来源。 */
@@ -59,4 +72,14 @@ export async function startHost(dataDir = temporaryDirectory()) {
     return member
   }
   return { port: server.port, dataDir, computer, owner, enter, invite }
+}
+
+/** 已经设置好团队、建好一个项目的主机。 */
+export async function startTeam() {
+  const host = await startHost()
+  await host.enter()
+  const project = await host.owner.call(api.createProject, { body: { name: '线上出游' } })
+  const write = (title: string, markdown?: string) =>
+    host.owner.call(api.createScript, { body: { projectId: project.id, title, ...(markdown ? { markdown } : {}) } })
+  return { ...host, project, write }
 }

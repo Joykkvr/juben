@@ -203,7 +203,7 @@ class Computer {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 修改 `apps/server/test/harness.ts`：
 
@@ -395,7 +395,7 @@ it('Excel 一镜一行，每格一行标题带合计', async () => {
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -405,7 +405,7 @@ pnpm vitest run apps/server/test/scripts.test.ts
 
 预期：失败，主机还没有这些接口，每一条都报 `RequestError`。
 
-- [ ] **Step 3: 写项目接口**
+- [x] **Step 3: 写项目接口**
 
 新建 `apps/server/src/projects/routes.ts`：
 
@@ -472,7 +472,7 @@ export function projectRoutes(app: App, { db }: Services): void {
 }
 ```
 
-- [ ] **Step 4: 写分镜表 Excel**
+- [x] **Step 4: 写分镜表 Excel**
 
 新建 `apps/server/src/scripts/excel.ts`：
 
@@ -528,7 +528,7 @@ export async function buildWorkbook(title: string, outline: Outline): Promise<Ui
 }
 ```
 
-- [ ] **Step 5: 写剧本和回收站接口**
+- [x] **Step 5: 写剧本和回收站接口**
 
 导入由主机识别并写入初始内容，页面不写。复制剧本时去掉原来的编号重新生成，复制出来的镜是新的镜。剧本内容先直接从数据库读，下一个任务改成有人开着就读内存里的。
 
@@ -740,7 +740,7 @@ export function scriptRoutes(app: App, { db }: Services): void {
 }
 ```
 
-- [ ] **Step 6: 接到主机上**
+- [x] **Step 6: 接到主机上**
 
 修改 `apps/server/src/server.ts`：
 
@@ -767,7 +767,7 @@ export function scriptRoutes(app: App, { db }: Services): void {
      const server = await new Promise<Server>((done, fail) => {
 ```
 
-- [ ] **Step 7: 运行，确认通过**
+- [x] **Step 7: 运行，确认通过**
 
 运行：
 
@@ -777,7 +777,7 @@ pnpm vitest run apps/server/test/scripts.test.ts
 
 预期：通过，显示 `Tests 9 passed (9)`。
 
-- [ ] **Step 8: 全部检查一遍并提交**
+- [x] **Step 8: 全部检查一遍并提交**
 
 运行：
 

@@ -295,7 +295,7 @@
 
 ### Task 8: 项目、剧本、回收站和 Excel
 
-- [ ] 内容：[2026-12-28-write-together/task-08.md](2026-12-28-write-together/task-08.md)
+- [x] 内容：[2026-12-28-write-together/task-08.md](2026-12-28-write-together/task-08.md)
 - 做完能看到：能建项目和剧本，导入 Markdown，改名、移动、复制、删到回收站、恢复、彻底删除，导出分镜表 Excel。
 - 怎么验证：`pnpm test`，新增 9 条。
 
