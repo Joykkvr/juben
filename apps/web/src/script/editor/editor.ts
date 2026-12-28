@@ -17,6 +17,7 @@ import { idsPlugin, isFromCollab, writersPlugin } from './guards.ts'
 import { kindLabelRule, shotMarkerRule } from './input-rules.ts'
 import { dropImage, pastePlugin } from './paste.ts'
 import type { PasteUi } from './paste.ts'
+import { followUndoKeys } from './undo-keys.ts'
 import { SegmentView, ShotView, tabToCell, writingTarget } from './views.ts'
 import type { BlockUi } from './views.ts'
 import { WritingMarks } from './writing.ts'
@@ -109,6 +110,7 @@ export class ScriptEditor {
     this.followSession()
     this.followPointer()
     this.followInputMethod()
+    this.cleanups.push(followUndoKeys(this.editor, session.undo))
     // 赶在编辑器自己处理之前，否则它会把图片当成文字来粘贴。
     this.editor.view.dom.addEventListener('drop', (event) => dropImage(this.editor.view, event, ui), { capture: true })
     const resize = new ResizeObserver(() => this.measureSoon())

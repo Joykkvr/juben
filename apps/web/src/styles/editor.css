@@ -321,7 +321,8 @@
   & > * {
     scroll-margin-top: 2.25rem;
   }
-  & > :is(p, h1, h2, h3, h4, ul, ol, blockquote, pre, hr, table, .tableWrapper) {
+  & > :is(p, h1, h2, h3, h4, ul, ol, blockquote, pre, hr, table),
+  & > .tableWrapper {
     max-width: none;
     margin: 0;
     padding: 0.4rem 1rem;
@@ -527,6 +528,11 @@
     font-weight: 500;
     line-height: 1.6;
     pointer-events: none;
+  }
+  /* 分镜表里放左边，右边是上一行的「展开」按钮。 */
+  &[data-layout='table'] > [data-writer]::after {
+    left: 0.5rem;
+    right: auto;
   }
 }
 .collaboration-carets__caret {
