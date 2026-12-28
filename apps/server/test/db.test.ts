@@ -67,10 +67,9 @@ it('同一份数据不能被两个主机同时使用，关掉之后可以再打�
 it('写入等硬盘确认，外键有效', async () => {
   const { db, close } = await openDatabase(temporaryDirectory())
   const read = async (name: string) => Object.values((await db.$queryRawUnsafe<object[]>(`PRAGMA ${name}`))[0]!)[0]
-  expect([await read('journal_mode'), Number(await read('synchronous')), Number(await read('foreign_keys'))]).toEqual([
-    'wal',
-    2,
-    1,
-  ])
+  expect(await read('journal_mode')).toBe('wal')
+  expect(Number(await read('synchronous'))).toBe(2)
+  expect(Number(await read('fullfsync'))).toBe(1)
+  expect(Number(await read('foreign_keys'))).toBe(1)
   await close()
 })

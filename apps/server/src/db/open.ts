@@ -41,6 +41,8 @@ export async function openDatabase(directory: string, migrations = MIGRATIONS) {
     await db.$connect()
     // WAL 模式下这个组件默认不等硬盘确认，断电可能丢掉刚保存的内容。「已保存」必须是真的写进硬盘。
     await db.$executeRawUnsafe('PRAGMA synchronous = FULL')
+    // Mac 上默认只是交给硬盘，硬盘可能还放在缓存里。这一项让它真的写完，别的系统上不起作用。
+    await db.$executeRawUnsafe('PRAGMA fullfsync = ON')
     return {
       db,
       async close() {

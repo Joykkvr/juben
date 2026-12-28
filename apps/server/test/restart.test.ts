@@ -53,13 +53,13 @@ it('强制结束主机再启动，页面自动连回来，没存进硬盘的内�
 }, 30_000)
 
 // Windows 没有「请退出」这种信号，只能直接结束程序。安装包里由窗口关闭来触发，第三份计划另测。
-it.skipIf(process.platform === 'win32')(
-  '正常退出前先存好最后写的内容',
-  async () => {
+it.skipIf(process.platform === 'win32').each(['SIGTERM', 'SIGHUP'] as const)(
+  '正常退出、关掉终端窗口之前，先存好最后写的内容（%s）',
+  async (signal) => {
     const { dataDir, host, peer, script } = await prepare()
     peer.type(0, '最后一句。')
     await until(() => !peer.provider.hasUnsyncedChanges, '送到主机')
-    host.child.kill('SIGTERM')
+    host.child.kill(signal)
     const [code] = await host.exited
     expect(code).toBe(0)
     // 直接看硬盘。窗口还开着，重新启动主机的话它会把内容补送一遍，就看不出有没有存了。

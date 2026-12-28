@@ -29,7 +29,8 @@ try {
   console.log('同事加入：打开上面的链接后，在「成员」页生成邀请链接')
 
   let closing = false
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  // 关掉终端窗口（Windows 上是命令行窗口）时收到的是 SIGHUP。
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.on(signal, () => {
       if (closing) return
       closing = true
