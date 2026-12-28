@@ -1,6 +1,6 @@
 import { Redo02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { FIELD_KINDS, KIND_LABELS, SHOT_SIZES } from '@juben/script'
-import type { FieldKind, Outline } from '@juben/script'
+import type { FieldKind, Outline, OutlineSegment } from '@juben/script'
 import type { Command } from '@tiptap/pm/state'
 import { toast } from 'sonner'
 import { useStore } from 'zustand'
@@ -11,6 +11,7 @@ import { Menu, MenuCheck, MenuItem, MenuSeparator, SubMenu } from '@/components/
 import { usePreferences } from '@/lib/preferences.ts'
 import { headingToSegment, newSegment, toShots, whyNotToShots } from './editor/commands.ts'
 import type { Opened } from './editor/editor.ts'
+import { copySegment, downloadSegment } from './export.ts'
 import { isEditable } from './session.ts'
 
 /** 按下按钮时不抢走正文里的光标。 */
@@ -113,12 +114,13 @@ interface BlockMenuProps {
 
 /** 镜和格右边「…」的菜单。 */
 export function BlockMenu({ opened, outline, id, anchor, onClose }: BlockMenuProps) {
+  const canEdit = useStore(opened.session.store, isEditable)
   const { actions } = opened.editor
-  const isSegment = outline.segments.some((item) => item.id === id)
+  const segment = outline.segments.find((item) => item.id === id)
   return (
     <Menu anchor={anchor} onClose={onClose}>
-      {isSegment ? (
-        <SegmentItems opened={opened} id={id} />
+      {segment ? (
+        <SegmentItems opened={opened} segment={segment} canEdit={canEdit} />
       ) : (
         <>
           <MenuItem onSelect={() => actions.shift(id, -1)}>上移</MenuItem>
@@ -137,18 +139,26 @@ export function BlockMenu({ opened, outline, id, anchor, onClose }: BlockMenuPro
   )
 }
 
-function SegmentItems({ opened, id }: { opened: Opened; id: string }) {
+function SegmentItems({ opened, segment, canEdit }: { opened: Opened; segment: OutlineSegment; canEdit: boolean }) {
   const { actions } = opened.editor
+  const id = segment.id!
   return (
     <>
-      <MenuItem onSelect={() => actions.shiftSegment(id, -1)}>整格上移</MenuItem>
-      <MenuItem onSelect={() => actions.shiftSegment(id, 1)}>整格下移</MenuItem>
-      <MenuItem onSelect={() => actions.duplicate(actions.segmentIndexes(id))}>复制整格</MenuItem>
-      <MenuSeparator />
-      <MenuItem onSelect={() => actions.ungroup(id)}>取消这一格</MenuItem>
-      <MenuItem danger onSelect={() => removeBlocks(opened, actions.segmentIndexes(id), '一格')}>
-        删除整格和里面的镜
-      </MenuItem>
+      <MenuItem onSelect={() => copySegment(opened, id)}>复制这一格的 Markdown</MenuItem>
+      <MenuItem onSelect={() => downloadSegment(opened, segment)}>导出这一格</MenuItem>
+      {canEdit && (
+        <>
+          <MenuSeparator />
+          <MenuItem onSelect={() => actions.shiftSegment(id, -1)}>整格上移</MenuItem>
+          <MenuItem onSelect={() => actions.shiftSegment(id, 1)}>整格下移</MenuItem>
+          <MenuItem onSelect={() => actions.duplicate(actions.segmentIndexes(id))}>复制整格</MenuItem>
+          <MenuSeparator />
+          <MenuItem onSelect={() => actions.ungroup(id)}>取消这一格</MenuItem>
+          <MenuItem danger onSelect={() => removeBlocks(opened, actions.segmentIndexes(id), '一格')}>
+            删除整格和里面的镜
+          </MenuItem>
+        </>
+      )}
     </>
   )
 }

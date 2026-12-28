@@ -4,7 +4,7 @@ import type { Host } from './host.ts'
 
 export const editorOf = (page: Page): Locator => page.locator('.script-editor')
 
-type View = 'script' | 'table'
+type View = 'script' | 'table' | 'board'
 
 export async function openScript(page: Page, id: string, view: View = 'script'): Promise<void> {
   await page.goto(`/scripts/${id}?view=${view}`)

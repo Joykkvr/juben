@@ -26,6 +26,9 @@ export interface EditorUi extends Pick<BlockUi, 'openMenu'> {
   onPicked(picked: ReadonlySet<string>): void
 }
 
+/** 分镜表的表头一直盖在最上面，高 36 像素。 */
+const TABLE_HEAD_HEIGHT = 36
+
 /** 剧本编辑器。剧本视图和分镜表是同一个编辑器，只换排版。 */
 export class ScriptEditor {
   readonly editor: Editor
@@ -242,6 +245,26 @@ export class ScriptEditor {
   reveal(id: string): void {
     const pos = posOf(this.editor.state.doc, id)
     if (pos !== null) (this.editor.view.nodeDOM(pos) as HTMLElement).scrollIntoView({ block: 'start' })
+  }
+
+  /** 正在看的是哪一块：光标所在的那块看得见就用它，否则用最上面露出来的那块。换视图时靠它停在原处。 */
+  visibleBlock(): string | null {
+    const { state, view } = this.editor
+    const { $head } = state.selection
+    const area = this.scroller.getBoundingClientRect()
+    const top = area.top + (this.layout === 'table' ? TABLE_HEAD_HEIGHT : 0)
+    let topmost: string | null = null
+    let current: string | null = null
+    state.doc.forEach((node, pos) => {
+      const id = node.attrs.id as string | undefined
+      if (!id) return
+      const box = (view.nodeDOM(pos) as HTMLElement).getBoundingClientRect()
+      // 只露出一条边的不算。
+      if (box.bottom <= top + 12 || box.top >= area.bottom) return
+      topmost ??= id
+      if ($head.depth > 0 && $head.before(1) === pos) current = id
+    })
+    return current ?? topmost
   }
 
   /** 分镜表里超过四行的先收起，标出哪些镜有「展开」按钮。等这一帧排好版再量。 */

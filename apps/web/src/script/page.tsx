@@ -7,8 +7,10 @@ import { useStore } from 'zustand'
 import { Notice } from '@/components/notice.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { queryClient } from '@/lib/api.ts'
+import { cn } from '@/lib/cn.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { usePreferences } from '@/lib/preferences.ts'
+import { Board, topCard } from './board.tsx'
 import { columnsOf, visibleKinds } from './editor/columns.ts'
 import { ScriptEditor } from './editor/editor.ts'
 import type { Opened } from './editor/editor.ts'
@@ -53,10 +55,18 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
   const hasDialogue = outline.segments.some(({ shots }) => shots.some(({ texts }) => texts.dialogue.length > 0))
   const kinds = useMemo(() => visibleKinds(columns, hasDialogue), [columns, hasDialogue])
 
-  const show = (next: View) => setParams({ view: next }, { replace: true })
+  // 换视图时停在同一镜。
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const show = (next: View, at: string | null = view === 'board' ? topCard() : opened!.editor.visibleBlock()) => {
+    setAnchor(at)
+    setParams({ view: next }, { replace: true })
+  }
   useLayoutEffect(() => {
-    opened?.editor.setLayout(view, kinds)
+    if (opened && view !== 'board') opened.editor.setLayout(view, kinds)
   }, [opened, view, kinds])
+  useLayoutEffect(() => {
+    if (opened && anchor && view !== 'board') opened.editor.reveal(anchor)
+  }, [opened, view, anchor])
 
   return (
     <div className="relative flex h-full flex-col">
@@ -66,10 +76,11 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
         <div className="h-24 border-b bg-panel" />
       )}
       <div className="relative min-h-0 flex-1">
-        <div ref={scroller} className="h-full overflow-auto">
+        <div ref={scroller} className={cn('h-full overflow-auto', view === 'board' && 'hidden')}>
           {view === 'table' && <TableHead kinds={kinds} />}
           <div ref={mount} />
         </div>
+        {view === 'board' && <Board outline={outline} startAt={anchor} onOpen={(shotId) => show('table', shotId)} />}
         {opened && view === 'table' && <BatchBar opened={opened} outline={outline} picked={picked} />}
       </div>
       <footer className="flex h-8 shrink-0 items-center border-t bg-panel px-4 text-[13px] text-muted-foreground tabular-nums">
@@ -107,21 +118,26 @@ interface ChromeProps {
   view: View
   outline: Outline
   kinds: readonly FieldKind[]
-  onView: (view: View) => void
+  onView: (view: View, at?: string | null) => void
 }
 
 /** 正文上面的几行：顶栏、提示、格标签和工具。 */
 function Chrome({ opened, scriptId, view, outline, kinds, onView }: ChromeProps) {
   const state = useStore(opened.session.store)
   const canEdit = isEditable(state)
+  const open = (blockId: string) => {
+    if (view === 'board')
+      document.querySelector(`[data-board] [data-id="${blockId}"]`)?.scrollIntoView({ block: 'start' })
+    else opened.editor.reveal(blockId)
+  }
   return (
     <>
       <TopBar scriptId={scriptId} opened={opened} view={view} onView={onView} />
       <Banner opened={opened} />
       <div className="flex h-11 shrink-0 items-center gap-2 border-b bg-panel px-3">
-        <SegmentTabs outline={outline} onOpen={(blockId) => opened.editor.reveal(blockId)} />
+        <SegmentTabs outline={outline} onOpen={open} />
         {view === 'table' && <ColumnMenu kinds={kinds} />}
-        {canEdit && <EditTools opened={opened} />}
+        {canEdit && view !== 'board' && <EditTools opened={opened} />}
         {state.phase === 'ready' && !state.canEdit && <span className="text-[13px] text-muted-foreground">只读</span>}
       </div>
     </>

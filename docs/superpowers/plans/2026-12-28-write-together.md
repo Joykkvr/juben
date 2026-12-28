@@ -349,7 +349,7 @@
 
 ### Task 17: 故事板、换视图停在同一镜、导出
 
-- [ ] 内容：[2026-12-28-write-together/task-17.md](2026-12-28-write-together/task-17.md)
+- [x] 内容：[2026-12-28-write-together/task-17.md](2026-12-28-write-together/task-17.md)
 - 做完能看到：故事板每镜一张卡片，点一下回到分镜表那一镜；换视图停在同一镜；能导出 Markdown 和 Excel，复制一格。
 - 怎么验证：`pnpm e2e`，新增 2 条。
 

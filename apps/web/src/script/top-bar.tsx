@@ -1,4 +1,4 @@
-import { ArrowLeft01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, Download01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
 import { api, scriptTitle, targetSeconds } from '@juben/contract'
 import { formatSeconds, parseSeconds } from '@juben/script'
 import { useQuery } from '@tanstack/react-query'
@@ -16,9 +16,10 @@ import { call, useAction } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { formatClock } from '@/lib/format.ts'
 import type { Opened } from './editor/editor.ts'
+import { copyWhole, downloadExcel, downloadWhole } from './export.ts'
 import { isEditable } from './session.ts'
 
-export const VIEWS = { script: '剧本', table: '分镜表' } as const
+export const VIEWS = { script: '剧本', table: '分镜表', board: '故事板' } as const
 export type View = keyof typeof VIEWS
 
 /** 输入「12」「12.5 秒」都行。 */
@@ -93,6 +94,18 @@ export function TopBar({ scriptId, opened, view, onView }: TopBarProps) {
       <div className="ml-auto flex items-center gap-2">
         <SaveStatus opened={opened} />
         <People opened={opened} />
+        <Menu
+          trigger={
+            <Button size="sm">
+              <Icon icon={Download01Icon} />
+              导出
+            </Button>
+          }
+        >
+          <MenuItem onSelect={() => downloadWhole(opened)}>导出 Markdown</MenuItem>
+          <MenuItem onSelect={() => copyWhole(opened)}>复制全文 Markdown</MenuItem>
+          <MenuItem onSelect={() => downloadExcel(opened, scriptId)}>导出分镜表 Excel</MenuItem>
+        </Menu>
         {isEditable(state) && (
           <Menu
             trigger={

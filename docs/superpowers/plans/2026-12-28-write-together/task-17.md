@@ -150,7 +150,7 @@ interface EditorUi extends Pick<BlockUi, 'openMenu'> {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 修改 `apps/web/e2e/editor.ts`：
 
@@ -222,7 +222,7 @@ test('导出 Markdown 和 Excel，复制一格', async ({ host }) => {
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -232,7 +232,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test views.spec -x
 
 预期：失败，`1 failed`。要等几秒到半分钟。加了 `-x`，第一条不通过就停。
 
-- [ ] **Step 3: 写故事板**
+- [x] **Step 3: 写故事板**
 
 第一期只看不改。
 
@@ -348,7 +348,7 @@ export function topCard(): string | null {
 }
 ```
 
-- [ ] **Step 4: 找出正在看的那一镜**
+- [x] **Step 4: 找出正在看的那一镜**
 
 光标所在的镜看得见就用它，否则用最上面露出来的那一镜。
 
@@ -396,7 +396,7 @@ export function topCard(): string | null {
      if (this.measuring || this.layout !== 'table') return
 ```
 
-- [ ] **Step 5: 写导出**
+- [x] **Step 5: 写导出**
 
 Markdown 在页面里直接生成，刚写的字也在里面；Excel 由主机生成。
 
@@ -464,7 +464,7 @@ export async function downloadExcel({ session }: Opened, scriptId: string): Prom
 }
 ```
 
-- [ ] **Step 6: 接到顶栏、菜单和页面上**
+- [x] **Step 6: 接到顶栏、菜单和页面上**
 
 修改 `apps/web/src/script/top-bar.tsx`：
 
@@ -668,7 +668,7 @@ export async function downloadExcel({ session }: Opened, scriptId: string): Prom
      </>
 ```
 
-- [ ] **Step 7: 运行，确认通过**
+- [x] **Step 7: 运行，确认通过**
 
 运行：
 
@@ -678,7 +678,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test views.spec
 
 预期：通过，显示 `2 passed`。
 
-- [ ] **Step 8: 全部检查一遍并提交**
+- [x] **Step 8: 全部检查一遍并提交**
 
 运行：
 

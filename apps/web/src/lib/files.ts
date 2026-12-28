@@ -14,6 +14,13 @@ export function copyText(text: string): boolean {
   return copied
 }
 
+export function download(name: string, data: Blob): void {
+  const url = URL.createObjectURL(data)
+  // 文件名里不能有这些符号。
+  Object.assign(document.createElement('a'), { href: url, download: name.replace(/[\\/:*?"<>|]/g, ' ') }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
 /** 读文字文件。Windows 记事本存的旧文件可能是 GBK 编码，按 UTF-8 读不通时改用它。 */
 export async function readText(file: File): Promise<string> {
   const bytes = await file.arrayBuffer()
