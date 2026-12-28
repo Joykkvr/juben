@@ -125,7 +125,7 @@ const docJSON: (...content: JSONContent[]) => JSONContent
 
 ---
 
-- [ ] **Step 1: 建仓库，先提交设计文档和这份计划**
+- [x] **Step 1: 建仓库，先提交设计文档和这份计划**
 
 `剧本` 文件夹现在还不是 git 仓库。先把文档提交到 `main`，再开一个分支写代码，以后评审时能看出改了什么。
 
@@ -152,7 +152,7 @@ git switch -c write-together
 
 预期：最后一行是 `Switched to a new branch 'write-together'`。
 
-- [ ] **Step 2: 建工作区，装依赖**
+- [x] **Step 2: 建工作区，装依赖**
 
 依赖的版本全部写死，不带 `^`，换电脑装出来也一样。三处容易踩坑的设置：
 
@@ -367,7 +367,7 @@ pnpm install
 
 预期：最后一行以 `Done in` 开头。
 
-- [ ] **Step 3: 写测试**
+- [x] **Step 3: 写测试**
 
 `build.ts` 是拼文档用的小工具，后面的任务也用它。
 
@@ -531,7 +531,7 @@ it('编号不重复，只含小写字母和数字', () => {
 })
 ```
 
-- [ ] **Step 4: 运行，确认失败**
+- [x] **Step 4: 运行，确认失败**
 
 运行：
 
@@ -541,7 +541,7 @@ pnpm vitest run packages/script/test/outline.test.ts
 
 预期：失败，提示 `Cannot find module '../src/index.ts'`。
 
-- [ ] **Step 5: 写编号、类型和时长**
+- [x] **Step 5: 写编号、类型和时长**
 
 时长一律先换成「十分之一秒」的整数再相加，避免 0.1 + 0.2 这类误差。编号不用 `crypto.randomUUID`，因为页面从内网 HTTP 打开时，浏览器会禁用它。
 
@@ -643,7 +643,7 @@ export function formatTotal(tenths: number): string {
 }
 ```
 
-- [ ] **Step 6: 写剧本的文档结构**
+- [x] **Step 6: 写剧本的文档结构**
 
 结构故意放得很宽：镜允许为空、同类文字可以有多段、顺序随意。协作库遇到不合规则的节点会直接删掉它，规则越严越容易丢字。
 
@@ -775,7 +775,7 @@ export function createExtensions(overrides: NodeOverrides = {}): Extensions {
 export const scriptSchema: Schema = getSchema(createExtensions())
 ```
 
-- [ ] **Step 7: 写镜号和合计**
+- [x] **Step 7: 写镜号和合计**
 
 镜号和合计都从文档算出来，不存进文档。页面、导出、列表统计都用 `buildOutline`，不要在别处另算。
 
@@ -925,7 +925,7 @@ export * from './outline.ts'
 export * from './seconds.ts'
 ```
 
-- [ ] **Step 8: 运行，确认通过**
+- [x] **Step 8: 运行，确认通过**
 
 运行：
 
@@ -935,7 +935,7 @@ pnpm vitest run packages/script/test/outline.test.ts
 
 预期：通过，显示 `Tests 13 passed (13)`。
 
-- [ ] **Step 9: 全部检查一遍并提交**
+- [x] **Step 9: 全部检查一遍并提交**
 
 运行：
 

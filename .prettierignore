@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+TECH_STACK.md
+**/dist
+**/generated
+**/test-results
+**/test/fixtures
+docs
+.data

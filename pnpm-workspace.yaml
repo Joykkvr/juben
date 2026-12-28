@@ -1,0 +1,13 @@
+packages:
+  - packages/*
+  - apps/*
+
+overrides:
+  # Prisma 的 SQLite 适配器声明用 12 版，但 13 版才自带编译好的文件，不用在每台电脑上编译。
+  better-sqlite3: 13.2.0
+
+allowBuilds:
+  # 下载生成迁移文件用的程序。
+  '@prisma/engines': true
+  prisma: false
+  better-sqlite3: false

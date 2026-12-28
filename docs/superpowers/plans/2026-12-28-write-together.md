@@ -253,7 +253,7 @@
 
 ### Task 1: 工作区、剧本结构、镜号和合计
 
-- [ ] 内容：[2026-12-28-write-together/task-01.md](2026-12-28-write-together/task-01.md)
+- [x] 内容：[2026-12-28-write-together/task-01.md](2026-12-28-write-together/task-01.md)
 - 做完能看到：项目能装依赖、跑测试。给一份剧本，能算出每格的镜号、合计和目标、几镜没填时长，能从文字里认出景别。
 - 怎么验证：`pnpm test`，13 条。
 
