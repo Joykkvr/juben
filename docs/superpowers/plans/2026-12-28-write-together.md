@@ -325,7 +325,7 @@
 
 ### Task 13: 编辑命令
 
-- [ ] 内容：[2026-12-28-write-together/task-13.md](2026-12-28-write-together/task-13.md)
+- [x] 内容：[2026-12-28-write-together/task-13.md](2026-12-28-write-together/task-13.md)
 - 做完能看到：回车、退格、切成镜头、换单元格这些规则都写成不依赖界面的函数，每条都有测试。下一个任务把它们接到编辑器上。
 - 怎么验证：`pnpm test`，新增 16 条。
 

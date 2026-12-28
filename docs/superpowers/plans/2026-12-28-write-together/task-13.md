@@ -93,7 +93,7 @@ interface CellTarget {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 新建 `apps/web/test/commands.test.ts`：
 
@@ -296,7 +296,7 @@ describe('Tab 换单元格', () => {
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -306,7 +306,7 @@ pnpm vitest run apps/web/test/commands.test.ts
 
 预期：失败，提示 `Cannot find module '../src/script/editor/commands.ts'`。
 
-- [ ] **Step 3: 写编辑命令**
+- [x] **Step 3: 写编辑命令**
 
 「切成两镜」的改动带一个标记，值是被分开的那一镜的编号。下一个任务靠它拦下「别人正在写时切镜」。
 
@@ -597,7 +597,7 @@ export function focusKind(state: EditorState, shotPos: number, kind: FieldKind):
 }
 ```
 
-- [ ] **Step 4: 运行，确认通过**
+- [x] **Step 4: 运行，确认通过**
 
 运行：
 
@@ -607,7 +607,7 @@ pnpm vitest run apps/web/test/commands.test.ts
 
 预期：通过，显示 `Tests 16 passed (16)`。
 
-- [ ] **Step 5: 全部检查一遍并提交**
+- [x] **Step 5: 全部检查一遍并提交**
 
 运行：
 
