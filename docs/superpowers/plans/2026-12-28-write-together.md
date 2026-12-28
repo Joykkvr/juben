@@ -307,7 +307,7 @@
 
 ### Task 10: 参考图的上传和下载
 
-- [ ] 内容：[2026-12-28-write-together/task-10.md](2026-12-28-write-together/task-10.md)
+- [x] 内容：[2026-12-28-write-together/task-10.md](2026-12-28-write-together/task-10.md)
 - 做完能看到：能上传、取回参考图和缩略图；不是图片的、超过 20 MB 的拒收；同一张图只存一份。
 - 怎么验证：`pnpm test`，新增 4 条。
 

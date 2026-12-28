@@ -88,7 +88,7 @@ function startTeam(): Promise<{
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 新建 `apps/server/test/assets.test.ts`：
 
@@ -152,7 +152,7 @@ it('没登录看不到图片，只读身份不能上传，编号不能写成路�
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -162,7 +162,7 @@ pnpm vitest run apps/server/test/assets.test.ts
 
 预期：失败，接口还不存在，`Tests 4 failed (4)`。
 
-- [ ] **Step 3: 写图片接口**
+- [x] **Step 3: 写图片接口**
 
 按文件内容判断格式，不信文件名和浏览器说的类型。文件用内容的 SHA-256 命名，先写临时文件再改名，中途断电也不会留下写了一半的图片。缩略图由页面做好一起传，主机不需要图像处理组件。
 
@@ -273,7 +273,7 @@ export function assetRoutes(app: App, { db, assets }: Services): void {
 }
 ```
 
-- [ ] **Step 4: 接到主机上**
+- [x] **Step 4: 接到主机上**
 
 修改 `apps/server/src/services.ts`：
 
@@ -329,7 +329,7 @@ export function assetRoutes(app: App, { db, assets }: Services): void {
      const server = await new Promise<Server>((done, fail) => {
 ```
 
-- [ ] **Step 5: 运行，确认通过**
+- [x] **Step 5: 运行，确认通过**
 
 运行：
 
@@ -339,7 +339,7 @@ pnpm vitest run apps/server/test/assets.test.ts
 
 预期：通过，显示 `Tests 4 passed (4)`。
 
-- [ ] **Step 6: 全部检查一遍并提交**
+- [x] **Step 6: 全部检查一遍并提交**
 
 运行：
 

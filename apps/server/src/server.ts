@@ -1,8 +1,10 @@
 import type { Server } from 'node:http'
+import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { healthSchema, paths } from '@juben/contract'
 import { newId } from '@juben/script'
 import { Hono } from 'hono'
+import { AssetStore, assetRoutes } from './assets.ts'
 import { authRoutes } from './auth/routes.ts'
 import { Collab } from './collab/collab.ts'
 import { openDatabase } from './db/open.ts'
@@ -35,6 +37,7 @@ export async function startServer(options: ServerOptions) {
     const services: Services = {
       db,
       collab,
+      assets: new AssetStore(join(options.dataDir, 'images')),
       ownerKey: options.ownerKey,
       hostId,
       version: options.version,
@@ -53,6 +56,7 @@ export async function startServer(options: ServerOptions) {
     memberRoutes(app, services)
     projectRoutes(app, services)
     scriptRoutes(app, services)
+    assetRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 
     const server = await new Promise<Server>((done, fail) => {

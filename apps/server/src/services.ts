@@ -1,3 +1,4 @@
+import type { AssetStore } from './assets.ts'
 import type { Collab } from './collab/collab.ts'
 import type { Db } from './db/open.ts'
 
@@ -5,6 +6,7 @@ import type { Db } from './db/open.ts'
 export interface Services {
   db: Db
   collab: Collab
+  assets: AssetStore
   /** 只有本机知道的钥匙，用来首次设置和以第一位管理员的身份进入。 */
   ownerKey: string
   hostId: string
