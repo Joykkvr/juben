@@ -73,7 +73,7 @@ function story(no: number): string
 
 ---
 
-- [ ] **Step 1: 放好测试样本，写测试**
+- [x] **Step 1: 放好测试样本，写测试**
 
 样本在这份计划旁边的 `samples` 文件夹里，搬进测试目录。它们的格、镜、时长、景别、标点和每段的长度都和真实剧本一样，其余的字换成了无关的字，因为真实剧本不能进仓库。
 
@@ -204,7 +204,7 @@ ls packages/script/test/fixtures
 
 预期：列出 `1.md`、`2.md`、`3.md`。
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -214,7 +214,7 @@ pnpm vitest run packages/script/test/import.test.ts
 
 预期：失败，提示 `importMarkdown is not a function`。
 
-- [ ] **Step 3: 写各种行的写法**
+- [x] **Step 3: 写各种行的写法**
 
 导入和导出都从这里取写法，保证两边一致。没加粗的镜头标记必须独占一行，免得把「3（2s）后它停下来」这种句子当成镜头。
 
@@ -299,7 +299,7 @@ export function matchFence(line: string): string | null {
 }
 ```
 
-- [ ] **Step 4: 写行内文字的识别**
+- [x] **Step 4: 写行内文字的识别**
 
 不用现成组件，因为它们会改动原文：丢掉图片地址、把 `<` 写成 `&lt;`、认不出「**“你好”**他说」里的加粗。认不出的写法一律当普通文字保留。
 
@@ -484,7 +484,7 @@ export function plainText(src: string): string {
 }
 ```
 
-- [ ] **Step 5: 写说明文字的识别**
+- [x] **Step 5: 写说明文字的识别**
 
 `marked` 只用来分块，行内文字交给上一步写的 `inline.ts`。
 
@@ -603,7 +603,7 @@ export function parseNotes(markdown: string): JSONContent[] {
 }
 ```
 
-- [ ] **Step 6: 写导入**
+- [x] **Step 6: 写导入**
 
 `importMarkdown` 得到一份新剧本；`importInto` 给粘贴用，一级标题留成一行标题，不当剧本名。
 
@@ -852,7 +852,7 @@ function withBlockIds(content: JSONContent[]): JSONContent[] {
 +export { matchFieldLine, matchShotMarker } from './markdown/syntax.ts'
 ```
 
-- [ ] **Step 7: 运行，确认通过**
+- [x] **Step 7: 运行，确认通过**
 
 运行：
 
@@ -862,7 +862,7 @@ pnpm vitest run packages/script/test/import.test.ts
 
 预期：通过，显示 `Tests 12 passed (12)`。
 
-- [ ] **Step 8: 全部检查一遍并提交**
+- [x] **Step 8: 全部检查一遍并提交**
 
 运行：
 

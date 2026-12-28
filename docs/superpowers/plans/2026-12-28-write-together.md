@@ -259,7 +259,7 @@
 
 ### Task 2: 导入 Markdown
 
-- [ ] 内容：[2026-12-28-write-together/task-02.md](2026-12-28-write-together/task-02.md)
+- [x] 内容：[2026-12-28-write-together/task-02.md](2026-12-28-write-together/task-02.md)
 - 做完能看到：三份「纯剧本」格式的稿子能认出格、镜、时长、景别，认不出的内容都留在说明文字里，一行不丢。
 - 怎么验证：`pnpm test`，新增 12 条。
 
