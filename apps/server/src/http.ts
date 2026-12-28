@@ -1,0 +1,93 @@
+import { ERROR_STATUS } from '@juben/contract'
+import type { ErrorCode, Role, Route } from '@juben/contract'
+import type { Context, Hono } from 'hono'
+import type { z } from 'zod'
+import type { Session } from './auth/session.ts'
+import { isSameOrigin, sessionFrom } from './auth/session.ts'
+import type { Db } from './db/open.ts'
+import { ApiError } from './errors.ts'
+
+export type Env = { Variables: { session: Session | null } }
+export type App = Hono<Env>
+
+const LEVEL: Record<Role, number> = { viewer: 0, editor: 1, admin: 2 }
+
+export function requireRole(session: Session | null, role: Role): Session {
+  if (!session) throw new ApiError('unauthorized', '还没有加入，或者这台电脑已经被退出')
+  if (LEVEL[session.user.role] < LEVEL[role]) throw new ApiError('forbidden', '你的身份不能做这个操作')
+  return session
+}
+
+function check<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const result = schema.safeParse(value)
+  if (result.success) return result.data
+  throw new ApiError('invalid', result.error.issues[0]?.message ?? '内容格式不对')
+}
+
+async function readBody(c: Context): Promise<unknown> {
+  if (c.req.method === 'GET') return {}
+  const text = await c.req.text()
+  if (!text) return {}
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new ApiError('invalid', '内容格式不对')
+  }
+}
+
+interface Input<P extends z.ZodType, B extends z.ZodType> {
+  params: z.output<P>
+  body: z.output<B>
+  c: Context<Env>
+}
+
+/** 按约定注册一个要登录的接口：先核对身份，再校验参数，返回前核对结果。 */
+export function mount<P extends z.ZodType, B extends z.ZodType, R extends z.ZodType>(
+  app: App,
+  route: Route<P, B, R>,
+  handler: (input: Input<P, B> & { session: Session }) => Promise<z.input<R>>,
+): void {
+  const { access } = route
+  if (access === 'public') throw new Error(`${route.path} 不用登录，请用 mountPublic`)
+  app.on(route.method, route.path, async (c) => {
+    const session = requireRole(c.get('session'), access)
+    const params = check(route.params, c.req.param())
+    const body = check(route.body, await readBody(c))
+    return c.json(route.response.parse(await handler({ params, body, session, c })) as object)
+  })
+}
+
+export function mountPublic<P extends z.ZodType, B extends z.ZodType, R extends z.ZodType>(
+  app: App,
+  route: Route<P, B, R>,
+  handler: (input: Input<P, B>) => Promise<z.input<R>>,
+): void {
+  if (route.access !== 'public') throw new Error(`${route.path} 要登录，请用 mount`)
+  app.on(route.method, route.path, async (c) => {
+    const params = check(route.params, c.req.param())
+    const body = check(route.body, await readBody(c))
+    return c.json(route.response.parse(await handler({ params, body, c })) as object)
+  })
+}
+
+/** 所有 /api 请求先过这里：核对来源、认出是谁。 */
+export function guard(app: App, db: Db): void {
+  app.use('/api/*', async (c, next) => {
+    if (c.req.method !== 'GET' && !isSameOrigin(c.req.header('origin'), c.req.header('host'))) {
+      throw new ApiError('forbidden', '请求不是从剧本应用的页面发出的')
+    }
+    c.set('session', await sessionFrom(db, c.req.header('cookie')))
+    await next()
+    c.header('Cache-Control', c.res.headers.get('Cache-Control') ?? 'no-store')
+  })
+}
+
+const reply = (c: Context, code: ErrorCode, message: string) => c.json({ error: { code, message } }, ERROR_STATUS[code])
+
+export function handleErrors(app: App): void {
+  app.onError((error, c) => {
+    if (error instanceof ApiError) return reply(c, error.code, error.message)
+    console.error(`[${c.req.method} ${c.req.path}]`, error)
+    return reply(c, 'internal', '主机出错了，请稍后再试')
+  })
+}

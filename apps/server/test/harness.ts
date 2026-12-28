@@ -1,0 +1,62 @@
+import { join } from 'node:path'
+import { api, createClient } from '@juben/contract'
+import type { Role } from '@juben/contract'
+import Database from 'better-sqlite3'
+import { startServer } from '../src/server.ts'
+import { later, temporaryDirectory } from './temporary.ts'
+
+export const OWNER_KEY = 'test-owner-key'
+
+/** 直接改数据库文件，用来造出正常操作做不出来的情况：过期、已批准、硬盘故障、数据损坏。 */
+export function tamper(dataDir: string, sql: string, ...values: unknown[]): void {
+  const db = new Database(join(dataDir, 'juben.db'))
+  db.prepare(sql).run(...values)
+  db.close()
+}
+
+/** 一台电脑：自己记着 cookie，像浏览器一样带上来源。 */
+export class Computer {
+  cookie = ''
+  readonly origin: string
+  readonly call = createClient((path, init) => this.fetch(path, init))
+
+  constructor(port: number) {
+    this.origin = `http://127.0.0.1:${port}`
+  }
+
+  async fetch(path: string, init: RequestInit = {}): Promise<Response> {
+    const headers = new Headers(init.headers)
+    if (!headers.has('origin')) headers.set('origin', this.origin)
+    if (this.cookie) headers.set('cookie', this.cookie)
+    const response = await fetch(this.origin + path, { ...init, headers })
+    const [cookie] = response.headers.getSetCookie()
+    if (cookie) this.cookie = cookie.split(';')[0]!
+    return response
+  }
+}
+
+export async function startHost(dataDir = temporaryDirectory()) {
+  const server = await startServer({
+    dataDir,
+    port: 0,
+    hostname: '127.0.0.1',
+    ownerKey: OWNER_KEY,
+    version: '1.0.0',
+  })
+  later(() => server.close())
+
+  const computer = () => new Computer(server.port)
+  const owner = computer()
+  const enter = () =>
+    owner.call(api.owner, {
+      body: { key: OWNER_KEY, deviceName: '主机', setup: { teamName: '青禾', name: '老张' } },
+    })
+  /** 请一个人加入，返回已经登录的电脑。 */
+  const invite = async (name: string, role: Role) => {
+    const { links } = await owner.call(api.createMember, { body: { name, role } })
+    const member = computer()
+    await member.call(api.join, { body: { code: links[0]!.split('#')[1]!, deviceName: `${name}的电脑` } })
+    return member
+  }
+  return { port: server.port, dataDir, computer, owner, enter, invite }
+}

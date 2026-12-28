@@ -171,7 +171,7 @@ class Computer {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 `harness.ts` 启动真实的主机，每个 `Computer` 是一台有自己 cookie 的电脑。
 
@@ -369,7 +369,7 @@ it('别的网站发来的修改请求会被拒绝', async () => {
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -379,7 +379,7 @@ pnpm vitest run apps/server/test/members.test.ts
 
 预期：失败，提示 `Cannot find module '../src/server.ts'`。
 
-- [ ] **Step 3: 写错误、密钥和登录**
+- [x] **Step 3: 写错误、密钥和登录**
 
 登录密钥是随机数，放在页面脚本读不到的 cookie 里，数据库只存摘要。
 
@@ -478,7 +478,7 @@ export async function writeSetting(db: Pick<Db, 'setting'>, key: string, value: 
 }
 ```
 
-- [ ] **Step 4: 写接口的统一处理**
+- [x] **Step 4: 写接口的统一处理**
 
 `mount` 按约定注册接口：先核对来源和身份，再校验参数，返回前核对结果。别的网站也能让浏览器往主机发请求，所以修改类请求要核对来源。
 
@@ -580,7 +580,7 @@ export function handleErrors(app: App): void {
 }
 ```
 
-- [ ] **Step 5: 写首次设置和加入**
+- [x] **Step 5: 写首次设置和加入**
 
 邀请码只能用一次。两台电脑同时用同一个邀请码时，靠数据库的条件更新保证只有一台成功。
 
@@ -675,7 +675,7 @@ export function authRoutes(app: App, services: Services): void {
 }
 ```
 
-- [ ] **Step 6: 写成员接口**
+- [x] **Step 6: 写成员接口**
 
 邀请链接把邀请码放在 `#` 后面，浏览器不会把这部分发给服务器，也就不会进日志。
 
@@ -823,7 +823,7 @@ export function memberRoutes(app: App, { db, port }: Services): void {
 }
 ```
 
-- [ ] **Step 7: 写启动主机**
+- [x] **Step 7: 写启动主机**
 
 新建 `apps/server/src/server.ts`：
 
@@ -904,7 +904,7 @@ export async function startServer(options: ServerOptions) {
 }
 ```
 
-- [ ] **Step 8: 运行，确认通过**
+- [x] **Step 8: 运行，确认通过**
 
 运行：
 
@@ -914,7 +914,7 @@ pnpm vitest run apps/server/test/members.test.ts
 
 预期：通过，显示 `Tests 9 passed (9)`。
 
-- [ ] **Step 9: 全部检查一遍并提交**
+- [x] **Step 9: 全部检查一遍并提交**
 
 运行：
 
