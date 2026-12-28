@@ -2,7 +2,12 @@ import { formatSeconds, parseSeconds, readShot, SHOT_SIZES } from '@juben/script
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { Decoration, EditorView, NodeView } from '@tiptap/pm/view'
 import { specOf } from './blocks.ts'
-import { h } from './dom.ts'
+import { h, icon } from './dom.ts'
+
+/** 镜和格上的按钮点了以后做什么，由页面提供。 */
+export interface BlockUi {
+  openMenu(id: string, anchor: HTMLElement): void
+}
 
 const WRITING = 'juben:writing'
 /** 在景别、时长这些控件里改了哪一镜。没有这个标记时，按光标位置算。 */
@@ -91,8 +96,10 @@ export class ShotView extends BlockView {
   private readonly size = h('select', { className: 'shot-size', ariaLabel: '景别' })
   private readonly seconds = this.secondsInput('seconds', '时长，秒')
 
-  constructor(node: PMNode, view: EditorView, getPos: () => number | undefined) {
+  constructor(node: PMNode, view: EditorView, getPos: () => number | undefined, ui: BlockUi) {
     super(node, view, getPos)
+    const more = h('button', { type: 'button', className: 'block-more', title: '更多操作' }, icon('more'))
+    more.addEventListener('click', () => ui.openMenu(this.id, more))
     this.size.addEventListener('focus', () => this.fillSizes())
     this.size.addEventListener('pointerdown', () => this.fillSizes())
     this.size.addEventListener('change', () => {
@@ -108,6 +115,7 @@ export class ShotView extends BlockView {
         { className: 'shot-head', contentEditable: 'false' },
         this.size,
         h('span', { className: 'shot-seconds' }, this.seconds),
+        more,
       ),
       this.contentDOM,
     )
@@ -140,13 +148,29 @@ export class SegmentView extends BlockView {
   private readonly total = h('span', { className: 'segment-total' })
   private readonly missing = h('span', { className: 'segment-missing' })
 
-  constructor(node: PMNode, decorations: readonly Decoration[], view: EditorView, getPos: () => number | undefined) {
+  constructor(
+    node: PMNode,
+    decorations: readonly Decoration[],
+    view: EditorView,
+    getPos: () => number | undefined,
+    ui: BlockUi,
+  ) {
     super(node, view, getPos)
+    const more = h('button', { type: 'button', className: 'block-more', title: '更多操作' }, icon('more'))
+    more.addEventListener('click', () => ui.openMenu(this.id, more))
     this.dom = h(
       'div',
       { className: 'segment', data: { segment: '' } },
       this.contentDOM,
-      h('div', { className: 'segment-tools', contentEditable: 'false' }, this.missing, this.total, this.target, '秒'),
+      h(
+        'div',
+        { className: 'segment-tools', contentEditable: 'false' },
+        this.missing,
+        this.total,
+        this.target,
+        '秒',
+        more,
+      ),
     )
     this.render()
     this.update(node, decorations)

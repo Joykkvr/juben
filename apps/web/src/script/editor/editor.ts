@@ -7,14 +7,16 @@ import { CollaborationCaret } from '@tiptap/extension-collaboration-caret'
 import type { Command } from '@tiptap/pm/state'
 import { isEditable } from '../session.ts'
 import type { ScriptSession } from '../session.ts'
+import { Actions } from './actions.ts'
 import { blockIdAt, blocksOf, blocksPlugin, changeBlocks, posOf } from './blocks.ts'
 import * as commands from './commands.ts'
 import { idsPlugin, isFromCollab, writersPlugin } from './guards.ts'
 import { kindLabelRule, shotMarkerRule } from './input-rules.ts'
 import { SegmentView, ShotView, writingTarget } from './views.ts'
+import type { BlockUi } from './views.ts'
 import { WritingMarks } from './writing.ts'
 
-export interface EditorUi {
+export interface EditorUi extends BlockUi {
   /** 别人正在写，操作被拦下。 */
   onBlocked(names: string[]): void
   onOutline(outline: Outline): void
@@ -23,6 +25,7 @@ export interface EditorUi {
 /** 剧本编辑器。 */
 export class ScriptEditor {
   readonly editor: Editor
+  readonly actions: Actions
   private readonly session: ScriptSession
   private readonly ui: EditorUi
   private readonly writing: WritingMarks
@@ -51,13 +54,13 @@ export class ScriptEditor {
             addNodeView:
               () =>
               ({ node, view, getPos }) =>
-                new ShotView(node, view, getPos),
+                new ShotView(node, view, getPos, ui),
           }),
           segment: Segment.extend({
             addNodeView:
               () =>
               ({ node, decorations, view, getPos }) =>
-                new SegmentView(node, decorations, view, getPos),
+                new SegmentView(node, decorations, view, getPos, ui),
           }),
         }),
         Collaboration.configure({
@@ -69,6 +72,7 @@ export class ScriptEditor {
         this.behaviour(),
       ],
     })
+    this.actions = new Actions(this.editor.view, session, (names) => ui.onBlocked(names))
 
     this.editor.on('transaction', ({ transaction, editor }) => {
       if (transaction.docChanged && !isFromCollab(transaction)) {
@@ -85,6 +89,11 @@ export class ScriptEditor {
 
   private behaviour(): Extension {
     const run = (command: Command) => () => command(this.editor.state, this.editor.view.dispatch, this.editor.view)
+    const shift = (direction: 1 | -1) => () => {
+      const shot = commands.shotAround(this.editor.state.selection.$head)
+      if (shot) this.actions.shift(String(shot.attrs.id), direction)
+      return shot !== null
+    }
     return Extension.create({
       name: 'juben',
       priority: 1000,
@@ -94,6 +103,8 @@ export class ScriptEditor {
         'Mod-Enter': run(commands.nextShot),
         Backspace: run(commands.backspace('script')),
         Delete: run(commands.forwardDelete),
+        'Alt-ArrowUp': shift(-1),
+        'Alt-ArrowDown': shift(1),
       }),
       addInputRules: () => [shotMarkerRule(), kindLabelRule(() => 'script')],
       addProseMirrorPlugins: () => [blocksPlugin(), idsPlugin(), writersPlugin((names) => this.ui.onBlocked(names))],

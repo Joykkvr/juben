@@ -8,14 +8,32 @@ const row =
 
 interface MenuProps {
   /** 点它打开菜单。 */
-  trigger: ReactNode
+  trigger?: ReactNode
+  /** 没有 trigger 时，菜单直接打开并贴着这个元素，用在编辑器里的按钮上。 */
+  anchor?: HTMLElement | undefined
+  onClose?: () => void
   children: ReactNode
 }
 
-export function Menu({ trigger, children }: MenuProps) {
+export function Menu({ trigger, anchor, onClose, children }: MenuProps) {
+  const box = anchor?.getBoundingClientRect()
   return (
-    <Primitive.Root modal={false}>
-      <Primitive.Trigger asChild>{trigger}</Primitive.Trigger>
+    <Primitive.Root {...(anchor ? { open: true } : {})} onOpenChange={(open) => !open && onClose?.()} modal={false}>
+      <Primitive.Trigger asChild>
+        {trigger ?? (
+          <span
+            aria-hidden
+            style={{
+              position: 'fixed',
+              left: box?.left,
+              top: box?.top,
+              width: box?.width,
+              height: box?.height,
+              pointerEvents: 'none',
+            }}
+          />
+        )}
+      </Primitive.Trigger>
       <Primitive.Portal>
         <Primitive.Content align="end" sideOffset={4} collisionPadding={8} className={surface}>
           {children}
@@ -44,6 +62,8 @@ export const MenuCheck = ({ children, ...props }: ComponentProps<typeof Primitiv
 export const MenuLabel = ({ children }: { children: ReactNode }) => (
   <Primitive.Label className="px-2.5 py-1.5 text-xs text-muted-foreground">{children}</Primitive.Label>
 )
+
+export const MenuSeparator = () => <Primitive.Separator className="my-1 border-t" />
 
 export const SubMenu = ({ label, children }: { label: string; children: ReactNode }) => (
   <Primitive.Sub>

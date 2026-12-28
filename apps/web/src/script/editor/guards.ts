@@ -6,7 +6,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { blocksOf } from './blocks.ts'
 import { SPLIT_META } from './commands.ts'
 
-/** 这次改动是从协作数据来的：别人写的，或者撤销这类直接改数据的操作。 */
+/** 这次改动是从协作数据来的：别人写的，或者移动、撤销这类直接改数据的操作。 */
 export const isFromCollab = (tr: Transaction): boolean =>
   Boolean((tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin)
 
@@ -29,7 +29,7 @@ export const idsPlugin = (): Plugin =>
 
 /**
  * 别人正在写的内容块不能删、不能分开，也不能换成别的类型：那样对方后面打的字会丢。改里面的文字不受限制。
- * 撤销不经过这里，由撤销管理器自己处理。
+ * 移动和撤销不经过这里，由 actions.ts 和撤销管理器各自处理。
  */
 export const writersPlugin = (onBlocked: (names: string[]) => void): Plugin =>
   new Plugin({

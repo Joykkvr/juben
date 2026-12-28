@@ -197,7 +197,7 @@ function splitShot(state: EditorState, tr: Transaction): Transaction {
   return insertShot(tr, tr.mapping.map(after), createShot(state.schema, {}, tail))
 }
 
-/** 标题或普通段落设为格。 */
+/** 标题设为格，格变回标题。 */
 export const headingToSegment: Command = (state, dispatch) => {
   const { $from } = state.selection
   const node = $from.depth === 1 ? $from.parent : null
@@ -211,6 +211,12 @@ export const headingToSegment: Command = (state, dispatch) => {
   )
   dispatch?.(tr.setSelection(TextSelection.create(tr.doc, $from.pos)))
   return true
+}
+
+export function segmentToHeading(state: EditorState, pos: number): Transaction {
+  const node = state.doc.nodeAt(pos)!
+  const heading = state.schema.nodes.heading!.create({ id: node.attrs.id as string | null, level: 2 }, node.content)
+  return state.tr.replaceWith(pos, pos + node.nodeSize, heading)
 }
 
 /** 新建一格，带一镜。放在光标所在那一格的末尾，没有格就放到最后。 */

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button.tsx'
 import type { ButtonProps } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
+import { Menu, MenuItem, MenuSeparator, SubMenu } from '@/components/ui/menu.tsx'
 import { headingToSegment, newSegment, toShots, whyNotToShots } from './editor/commands.ts'
 import type { Opened } from './editor/editor.ts'
 
@@ -56,5 +57,80 @@ export function EditTools({ opened: { editor, session } }: { opened: Opened }) {
         <Icon icon={Redo02Icon} />
       </ToolButton>
     </div>
+  )
+}
+
+/** 删除后给一个「撤销」。之后又改了别的，就不能直接撤这一步了。 */
+export function removeBlocks({ editor, session }: Opened, indexes: number[], what: string): void {
+  if (!editor.actions.remove(indexes)) return
+  const step = session.undo.undoStack.at(-1)
+  toast(`已删除${what}`, {
+    action: {
+      label: '撤销',
+      onClick: () => {
+        if (session.undo.undoStack.at(-1) === step) session.undo.undo()
+        else toast.info('之后又改了别的，请按 Ctrl/Cmd + Z 一步步撤销')
+      },
+    },
+  })
+}
+
+const segmentItems = (outline: Outline, onSelect: (segmentId: string) => void) =>
+  outline.segments.map(
+    ({ id, title }) =>
+      id && (
+        <MenuItem key={id} onSelect={() => onSelect(id)}>
+          {title || '没有标题的格'}
+        </MenuItem>
+      ),
+  )
+
+interface BlockMenuProps {
+  opened: Opened
+  outline: Outline
+  id: string
+  anchor: HTMLElement
+  onClose: () => void
+}
+
+/** 镜和格右边「…」的菜单。 */
+export function BlockMenu({ opened, outline, id, anchor, onClose }: BlockMenuProps) {
+  const { actions } = opened.editor
+  const isSegment = outline.segments.some((item) => item.id === id)
+  return (
+    <Menu anchor={anchor} onClose={onClose}>
+      {isSegment ? (
+        <SegmentItems opened={opened} id={id} />
+      ) : (
+        <>
+          <MenuItem onSelect={() => actions.shift(id, -1)}>上移</MenuItem>
+          <MenuItem onSelect={() => actions.shift(id, 1)}>下移</MenuItem>
+          <SubMenu label="移到另一格">{segmentItems(outline, (target) => actions.moveToSegment([id], target))}</SubMenu>
+          <MenuSeparator />
+          <MenuItem onSelect={() => actions.addShotAfter(id)}>在下面插入一镜</MenuItem>
+          <MenuItem onSelect={() => actions.duplicate(actions.indexesOf([id]))}>复制</MenuItem>
+          <MenuSeparator />
+          <MenuItem danger onSelect={() => removeBlocks(opened, actions.indexesOf([id]), '一镜')}>
+            删除
+          </MenuItem>
+        </>
+      )}
+    </Menu>
+  )
+}
+
+function SegmentItems({ opened, id }: { opened: Opened; id: string }) {
+  const { actions } = opened.editor
+  return (
+    <>
+      <MenuItem onSelect={() => actions.shiftSegment(id, -1)}>整格上移</MenuItem>
+      <MenuItem onSelect={() => actions.shiftSegment(id, 1)}>整格下移</MenuItem>
+      <MenuItem onSelect={() => actions.duplicate(actions.segmentIndexes(id))}>复制整格</MenuItem>
+      <MenuSeparator />
+      <MenuItem onSelect={() => actions.ungroup(id)}>取消这一格</MenuItem>
+      <MenuItem danger onSelect={() => removeBlocks(opened, actions.segmentIndexes(id), '一格')}>
+        删除整格和里面的镜
+      </MenuItem>
+    </>
   )
 }

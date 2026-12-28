@@ -11,7 +11,7 @@ import { useSignedIn } from '@/lib/me.ts'
 import { ScriptEditor } from './editor/editor.ts'
 import type { Opened } from './editor/editor.ts'
 import { isEditable, ScriptSession } from './session.ts'
-import { EditTools, SegmentTabs } from './tools.tsx'
+import { BlockMenu, EditTools, SegmentTabs } from './tools.tsx'
 import { TopBar } from './top-bar.tsx'
 
 const EMPTY: Outline = { segments: [], segmentCount: 0, shotCount: 0, totalTenths: 0 }
@@ -21,6 +21,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
   const mount = useRef<HTMLDivElement>(null)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [outline, setOutline] = useState(EMPTY)
+  const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null)
 
   useEffect(() => {
     // 断线可能是因为这台电脑被退出了，顺便核对一次身份。
@@ -30,6 +31,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
     const editor = new ScriptEditor(mount.current!, session, {
       onOutline: setOutline,
       onBlocked: (names) => toast.warning(`${names.join('、')}正在写，先别动这里`, { id: 'blocked' }),
+      openMenu: (blockId, anchor) => setMenu({ id: blockId, anchor }),
     })
     setOpened({ session, editor })
     return () => {
@@ -50,6 +52,9 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
       <footer className="flex h-8 shrink-0 items-center border-t bg-panel px-4 text-[13px] text-muted-foreground tabular-nums">
         {outline.segmentCount} 格 · {outline.shotCount} 镜 · 共 {formatTotal(outline.totalTenths)} 秒
       </footer>
+      {opened && menu && (
+        <BlockMenu opened={opened} outline={outline} id={menu.id} anchor={menu.anchor} onClose={() => setMenu(null)} />
+      )}
       {opened && <Unavailable opened={opened} />}
     </div>
   )

@@ -175,9 +175,40 @@
     font-size: 12px;
     color: var(--muted-foreground);
   }
+  & svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & .block-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    &:hover {
+      background: var(--secondary);
+      color: var(--foreground);
+    }
+  }
+  /* 这个图标是几个点，线要粗一些才看得清。 */
+  & .block-more svg {
+    stroke-width: 3;
+  }
   /* 只读或断线时，会改内容的控件不能点。 */
   &[contenteditable='false'] :is(.seconds-input, .shot-size) {
     pointer-events: none;
+  }
+  &[contenteditable='false'] .shot .block-more {
+    visibility: hidden;
   }
 }
 
@@ -222,6 +253,9 @@
     gap: 0.4rem;
     & .shot-size {
       width: 5.5rem;
+    }
+    & .block-more {
+      margin-left: auto;
     }
   }
   & .shot-body {

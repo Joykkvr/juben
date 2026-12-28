@@ -157,7 +157,7 @@ class ScriptEditor {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 新建 `apps/web/e2e/blocks.spec.ts`：
 
@@ -253,7 +253,7 @@ test('别人正在写的镜：能改字，不能移、删、切，提示是谁',
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -263,7 +263,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test blocks.spec -x
 
 预期：失败，`1 failed`。要等几秒到半分钟。加了 `-x`，第一条不通过就停。
 
-- [ ] **Step 3: 写整镜、整格的操作**
+- [x] **Step 3: 写整镜、整格的操作**
 
 都直接改协作数据，用第 4 个任务写好的函数。断线或只读时什么都不做，因为菜单可能是断线前打开的。移动后光标还留在原来那个字旁边。
 
@@ -441,7 +441,7 @@ export class Actions {
  /** 新建一格，带一镜。放在光标所在那一格的末尾，没有格就放到最后。 */
 ```
 
-- [ ] **Step 4: 加上「…」按钮和快捷键**
+- [x] **Step 4: 加上「…」按钮和快捷键**
 
 修改 `apps/web/src/script/editor/dom.ts`：
 
@@ -702,7 +702,7 @@ export class Actions {
      grid-area: 2 / 2;
 ```
 
-- [ ] **Step 5: 写菜单**
+- [x] **Step 5: 写菜单**
 
 菜单要贴着编辑器里的按钮打开，所以给 `Menu` 加上 `anchor`。
 
@@ -895,7 +895,7 @@ export class Actions {
    )
 ```
 
-- [ ] **Step 6: 运行，确认通过**
+- [x] **Step 6: 运行，确认通过**
 
 运行：
 
@@ -905,7 +905,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test blocks.spec
 
 预期：通过，显示 `3 passed`。
 
-- [ ] **Step 7: 全部检查一遍并提交**
+- [x] **Step 7: 全部检查一遍并提交**
 
 运行：
 
