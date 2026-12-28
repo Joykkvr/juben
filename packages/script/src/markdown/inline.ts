@@ -34,7 +34,7 @@ function codeSpanEnd(src: string, from: number, ticks: string): number {
   return -1
 }
 
-/** 从 from 开始找 delimiter 的收尾位置，找不到返回 -1。 */
+/** 从 from 开始找 delimiter 的收尾位置。这里不能当开头时返回 -1，一直找到末尾都没有时返回末尾的位置。 */
 function closingAt(src: string, from: number, delimiter: string, mode: InlineMode): number {
   if (from >= src.length || /\s/.test(src[from]!)) return -1
   let nestedBold = false
@@ -73,7 +73,7 @@ function closingAt(src: string, from: number, delimiter: string, mode: InlineMod
     }
     k += stars
   }
-  return -1
+  return src.length
 }
 
 const DELIMITERS: [string, Style][] = [
@@ -89,6 +89,8 @@ function parseRuns(src: string, style: Style, mode: InlineMode, out: Run[]): voi
     if (plain) out.push({ ...style, text: plain })
     plain = ''
   }
+  // 找到末尾都没有收尾的记号，后面再遇到就不用找了。不记住的话，几万个没收尾的 ** 要算很久。
+  const unclosed = new Set<string>()
   let i = 0
   scan: while (i < src.length) {
     const ch = src[i]!
@@ -128,9 +130,10 @@ function parseRuns(src: string, style: Style, mode: InlineMode, out: Run[]): voi
       }
     }
     for (const [delimiter, added] of DELIMITERS) {
-      if (!src.startsWith(delimiter, i) || (added.strike && mode === 'field')) continue
+      if (!src.startsWith(delimiter, i) || (added.strike && mode === 'field') || unclosed.has(delimiter)) continue
       const end = closingAt(src, i + delimiter.length, delimiter, mode)
-      if (end === -1) continue
+      if (end === src.length) unclosed.add(delimiter)
+      if (end === -1 || end === src.length) continue
       flush()
       parseRuns(src.slice(i + delimiter.length, end), { ...style, ...added }, mode, out)
       i = end + delimiter.length
@@ -148,8 +151,8 @@ function toNodes(runs: Run[]): JSONContent[] {
     const marks: JSONContent['marks'] = []
     if (style.href) marks.push({ type: 'link', attrs: { href: style.href } })
     if (style.bold) marks.push({ type: 'bold' })
-    // 代码不能和斜体、删除线叠加，这是编辑器的规则。
-    if (style.code) nodes.push({ type: 'text', text, marks: [{ type: 'code' }] })
+    // 代码不能和别的格式叠加，这是编辑器的规则。代码上有链接时留链接，地址才不会丢。
+    if (style.code && !style.href) nodes.push({ type: 'text', text, marks: [{ type: 'code' }] })
     else {
       if (style.italic) marks.push({ type: 'italic' })
       if (style.strike) marks.push({ type: 'strike' })

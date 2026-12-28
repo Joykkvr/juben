@@ -43,19 +43,26 @@ function parseListItem(item: Tokens.ListItem): JSONContent {
   return { type: 'listItem', content: blocks }
 }
 
+/** 按竖线拆开一行表格，\| 是格子里的竖线。marked 拆的不能用：比表头多出来的格子它直接丢掉。 */
+function splitRow(line: string): string[] {
+  const cells = line.trim().split(/(?<=(?:^|[^\\])(?:\\\\)*)\|/)
+  if (!cells[0]!.trim()) cells.shift()
+  if (cells.length > 0 && !cells.at(-1)!.trim()) cells.pop()
+  return cells.map((cell) => cell.replace(/\\\|/g, '|'))
+}
+
 function parseTable(table: Tokens.Table): JSONContent {
-  const row = (type: 'tableHeader' | 'tableCell', cells: Tokens.TableCell[]): JSONContent => ({
+  const [header = [], , ...body] = table.raw.trim().split('\n').map(splitRow)
+  const width = body.reduce((most, cells) => Math.max(most, cells.length), header.length)
+  const row = (type: 'tableHeader' | 'tableCell', cells: string[]): JSONContent => ({
     type: 'tableRow',
-    content: cells.map((cell, index) => ({
+    content: Array.from({ length: width }, (_, index) => ({
       type,
       attrs: { align: table.align[index] ?? null },
-      content: [richParagraph(cell.text.replace(/<br\s*\/?>/gi, '\n'))],
+      content: [richParagraph((cells[index] ?? '').replace(/<br\s*\/?>/gi, '\n'))],
     })),
   })
-  return {
-    type: 'table',
-    content: [row('tableHeader', table.header), ...table.rows.map((cells) => row('tableCell', cells))],
-  }
+  return { type: 'table', content: [row('tableHeader', header), ...body.map((cells) => row('tableCell', cells))] }
 }
 
 function parseBlocks(tokens: Token[]): JSONContent[] {
@@ -99,15 +106,29 @@ function parseBlocks(tokens: Token[]): JSONContent[] {
   })
 }
 
-/** 不单独识别「[1]: 地址」这种定义：marked 会把重复的定义直接丢掉。当普通段落就不会丢。 */
-class KeepDefinitions extends Tokenizer {
+// 一行开头连着 10 个以上的 > 或 -，多半是当分隔线画的。
+const PILED_UP = /^ {0,3}(?:(?:>|(?:[-+*]|\d{1,9}[.)])[ \t])[ \t]*){10,}.*(?:\n|$)/
+
+class NotesTokenizer extends Tokenizer {
+  /** 不单独识别「[1]: 地址」这种定义：marked 会把重复的定义直接丢掉。当普通段落就不会丢。 */
   override def(): undefined {
     return undefined
+  }
+  override blockquote(src: string): Tokens.Blockquote | undefined {
+    return this.pileUp<Tokens.Blockquote>(src) ?? super.blockquote(src)
+  }
+  override list(src: string): Tokens.List | undefined {
+    return this.pileUp<Tokens.List>(src) ?? super.list(src)
+  }
+  /** 整行当文字留下。真的一层套一层，几千个会让程序出错。 */
+  private pileUp<T extends Token>(src: string): T | undefined {
+    const raw = PILED_UP.exec(src)?.[0]
+    return raw === undefined ? undefined : ({ type: 'pileUp', raw, text: raw } as unknown as T)
   }
 }
 
 export function parseNotes(markdown: string): JSONContent[] {
-  return parseBlocks(new Lexer({ gfm: true, tokenizer: new KeepDefinitions() }).blockTokens(markdown, []))
+  return parseBlocks(new Lexer({ gfm: true, tokenizer: new NotesTokenizer() }).blockTokens(markdown, []))
 }
 
 /** 行首的符号会让这一行变成标题、列表、引用等，前面加反斜杠。 */

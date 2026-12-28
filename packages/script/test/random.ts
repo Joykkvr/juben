@@ -68,8 +68,11 @@ export function randomScript(seed: number) {
   const FIELD_MARKS = ['bold', 'italic']
   const NOTE_MARKS = ['bold', 'italic', 'strike']
   const note = () => p(runs(NOTE_MARKS))
-  const item = (): JSONContent => ({ type: 'listItem', content: [note(), ...(next() < 0.2 ? [note()] : [])] })
-  const cell = (type: string): JSONContent => ({ type, content: [note()] })
+  const item = (): JSONContent => ({
+    type: 'listItem',
+    content: [next() < 0.1 ? p([]) : note(), ...(next() < 0.2 ? [note()] : [])],
+  })
+  const cell = (type: string): JSONContent => ({ type, content: [next() < 0.2 ? p([]) : note()] })
 
   const block = (): JSONContent => {
     const kind = int(12)

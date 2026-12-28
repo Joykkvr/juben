@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
-import { exportMarkdown, exportSegment, importMarkdown } from '../src/index.ts'
+import { exportMarkdown, exportSegment, importMarkdown, scriptSchema } from '../src/index.ts'
 import { docJSON, field, h, p, segment, shot, text } from './build.ts'
 import { normalize, randomScript } from './random.ts'
 import { story } from './story.ts'
@@ -84,6 +84,7 @@ describe('往返', () => {
     for (let seed = 1; seed <= 3000; seed += 1) {
       const { title, defaultTarget, doc } = randomScript(seed)
       const back = roundTrip(doc, title, defaultTarget)
+      scriptSchema.nodeFromJSON(back.doc).check()
       expect([seed, back.title, back.defaultTarget, normalize(back.doc, defaultTarget)]).toEqual([
         seed,
         title,

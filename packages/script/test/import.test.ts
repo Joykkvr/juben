@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { buildOutline, importInto, importMarkdown, scriptSchema } from '../src/index.ts'
+import {
+  buildOutline,
+  createScriptDoc,
+  exportMarkdown,
+  importInto,
+  importMarkdown,
+  readScriptDoc,
+  scriptSchema,
+} from '../src/index.ts'
 import { story } from './story.ts'
 
 const outlineOf = (source: string) => {
@@ -64,6 +72,43 @@ describe('识别', () => {
 
   it('空白内容得到一个空段落', () => {
     expect(importMarkdown('').doc.content).toHaveLength(1)
+  })
+
+  it('空格子、直接套着子列表的一项、比表头多出来的格子，存进主机以后都还在', () => {
+    const table = '| 角色 | 年龄 | 说明 |\n| --- | --- | --- |\n| 小林 |  | 主角 |\n| 阿青 | 8 | 配角 | 会飞 |'
+    const saved = readScriptDoc(createScriptDoc(importMarkdown(`${table}\n\n- - 子项一\n- 普通一项`).doc))
+    const rows = saved.child(0).children.map((row) => row.children.map((cell) => cell.textContent))
+    expect(rows).toEqual([
+      ['角色', '年龄', '说明', ''],
+      ['小林', '', '主角', ''],
+      ['阿青', '8', '配角', '会飞'],
+    ])
+    expect(saved.child(1).children.map((item) => item.textContent)).toEqual(['子项一', '普通一项'])
+  })
+
+  it('链接文字写成代码样式时，地址不丢', () => {
+    const { doc } = importMarkdown('看[`说明`](https://example.com/a)')
+    expect(doc.content![0]!.content![1]).toEqual({
+      type: 'text',
+      text: '说明',
+      marks: [{ type: 'link', attrs: { href: 'https://example.com/a' } }],
+    })
+  })
+
+  it('一段里有几万个没收尾的星号和波浪线，也很快', () => {
+    const started = performance.now()
+    for (const piece of ['**甲 ', '*甲 ', '~~甲 ', '**甲 *乙 ']) importMarkdown(piece.repeat(20_000))
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
+  it('用一长串 > 或 - 画的分隔线当文字留下，不会套成几千层', () => {
+    const lines = [`${'>'.repeat(5_000)} 第一场`, `${'- '.repeat(5_000)}第二场`]
+    const { doc } = importMarkdown(lines.join('\n\n'))
+    expect(doc.content!.map((node) => [node.type, node.content![0]!.text])).toEqual(
+      lines.map((line) => ['paragraph', line]),
+    )
+    const again = importMarkdown(exportMarkdown({ title: '剧本', defaultTarget: 15, doc })).doc
+    expect(again.content!.map((node) => node.content)).toEqual(doc.content!.map((node) => node.content))
   })
 
   it('代码块里的内容不当成标题和镜头', () => {

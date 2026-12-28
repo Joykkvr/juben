@@ -49,7 +49,8 @@ function shotNode(marker: ShotMarker, fields: DraftField[]): JSONContent {
 /** 从标题往下看，在下一个一、二级标题之前有没有镜头标记。 */
 function hasShotsBelow(lines: string[], from: number): boolean {
   let fence: string | null = null
-  for (const line of lines.slice(from)) {
+  for (let i = from; i < lines.length; i += 1) {
+    const line = lines[i]!
     const mark = matchFence(line)
     if (fence) {
       if (mark?.startsWith(fence)) fence = null
@@ -95,7 +96,7 @@ export function importMarkdown(markdown: string): ImportedScript {
   const { title, statedDefault, content } = parse(markdown)
   const defaultTarget = statedDefault ?? DEFAULT_TARGET_SECONDS
   setTargets(content, defaultTarget, null)
-  return { title, defaultTarget, doc: { type: 'doc', content: withBlockIds(content) } }
+  return { title, defaultTarget, doc: { type: 'doc', content: finish(content) } }
 }
 
 /** 粘贴进已有的剧本时用：一级标题留成一行标题，原文写明的默认目标时长记到每一格上。 */
@@ -103,7 +104,7 @@ export function importInto(markdown: string, scriptDefault: number): JSONContent
   const { title, statedDefault, content } = parse(markdown)
   setTargets(content, scriptDefault, statedDefault)
   const heading = title ? [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: title }] }] : []
-  return withBlockIds([...heading, ...content])
+  return finish([...heading, ...content])
 }
 
 /** 和剧本默认值一样的不单独记，以后改默认值时它会跟着变。 */
@@ -134,7 +135,7 @@ function parse(markdown: string): Parsed {
   const flushNotes = () => {
     const text = notes.join('\n')
     if (!started) prelude += `${text}\n`
-    if (text.trim()) content.push(...parseNotes(text))
+    if (text.trim()) for (const node of parseNotes(text)) content.push(node)
     notes = []
   }
   const flushShot = () => {
@@ -215,12 +216,14 @@ function parse(markdown: string): Parsed {
   return { title, statedDefault: explicitDefault ?? matchDefaultTarget(prelude), content }
 }
 
-function withBlockIds(content: JSONContent[]): JSONContent[] {
-  const nodes = content.map((node): JSONContent => {
-    const next = { ...node }
-    if (node.type === 'paragraph' || node.type === 'heading') next.attrs = { ...node.attrs, id: newId() }
-    if (node.content && node.type !== 'shot' && node.type !== 'segment') next.content = withBlockIds(node.content)
-    return next
+/** 每段文字、每个标题带上编号。里面空着的（表格的空格子、空的一项）照原样留着，再塞东西就不合结构了。 */
+const withBlockIds = (content: JSONContent[]): JSONContent[] =>
+  content.map((node) => {
+    if (node.type === 'paragraph' || node.type === 'heading') return { ...node, attrs: { ...node.attrs, id: newId() } }
+    if (!node.content || node.type === 'shot' || node.type === 'segment') return node
+    return { ...node, content: withBlockIds(node.content) }
   })
-  return nodes.length > 0 ? nodes : [{ type: 'paragraph', attrs: { id: newId() } }]
-}
+
+/** 什么内容都没有时，放一个空段落。 */
+const finish = (content: JSONContent[]): JSONContent[] =>
+  withBlockIds(content.length > 0 ? content : [{ type: 'paragraph' }])
