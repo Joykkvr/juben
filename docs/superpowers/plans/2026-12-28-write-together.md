@@ -319,7 +319,7 @@
 
 ### Task 12: 剧本列表、导入和回收站
 
-- [ ] 内容：[2026-12-28-write-together/task-12.md](2026-12-28-write-together/task-12.md)
+- [x] 内容：[2026-12-28-write-together/task-12.md](2026-12-28-write-together/task-12.md)
 - 做完能看到：点进项目看到剧本列表，能导入 Markdown 并先预览；删掉的在回收站里能恢复，彻底删除要再确认。
 - 怎么验证：`pnpm e2e`，新增 3 条。
 

@@ -44,3 +44,17 @@ export const MenuCheck = ({ children, ...props }: ComponentProps<typeof Primitiv
 export const MenuLabel = ({ children }: { children: ReactNode }) => (
   <Primitive.Label className="px-2.5 py-1.5 text-xs text-muted-foreground">{children}</Primitive.Label>
 )
+
+export const SubMenu = ({ label, children }: { label: string; children: ReactNode }) => (
+  <Primitive.Sub>
+    <Primitive.SubTrigger className={cn(row, 'justify-between')}>
+      {label}
+      <span aria-hidden>›</span>
+    </Primitive.SubTrigger>
+    <Primitive.Portal>
+      <Primitive.SubContent sideOffset={4} collisionPadding={8} className={surface}>
+        {children}
+      </Primitive.SubContent>
+    </Primitive.Portal>
+  </Primitive.Sub>
+)

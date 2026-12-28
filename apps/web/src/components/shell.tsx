@@ -50,7 +50,7 @@ interface ShellProps {
   children: ReactNode
 }
 
-/** 首页、成员共用的外框。剧本页自己排版，不用它。 */
+/** 首页、成员、回收站共用的外框。剧本页自己排版，不用它。 */
 export function Shell({ title, actions, children }: ShellProps) {
   const { user, teamName } = useSignedIn()
   return (
@@ -60,6 +60,11 @@ export function Shell({ title, actions, children }: ShellProps) {
         <NavLink href="/" pattern="/">
           项目
         </NavLink>
+        {user.role !== 'viewer' && (
+          <NavLink href="/trash" pattern="/trash">
+            回收站
+          </NavLink>
+        )}
         {user.role === 'admin' && (
           <NavLink href="/members" pattern="/members">
             成员

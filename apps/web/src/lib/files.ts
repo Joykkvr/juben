@@ -13,3 +13,13 @@ export function copyText(text: string): boolean {
   area.remove()
   return copied
 }
+
+/** 读文字文件。Windows 记事本存的旧文件可能是 GBK 编码，按 UTF-8 读不通时改用它。 */
+export async function readText(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer()
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('gb18030').decode(bytes)
+  }
+}

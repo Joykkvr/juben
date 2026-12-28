@@ -231,7 +231,7 @@ const SubMenu: ({ label, children }: { label: string; children: ReactNode }) => 
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 新建 `apps/web/e2e/library.spec.ts`：
 
@@ -323,7 +323,7 @@ test('导入文件：旧记事本的 GBK 文件也能认，没有镜头时说明
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -333,7 +333,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test library.spec -x
 
 预期：失败，`1 failed`。要等几秒到半分钟。加了 `-x`，第一条不通过就停。
 
-- [ ] **Step 3: 补上要用的组件和工具**
+- [x] **Step 3: 补上要用的组件和工具**
 
 Windows 记事本存的旧文件可能是 GBK 编码，按 UTF-8 读不通时改用它。
 
@@ -401,7 +401,7 @@ Windows 记事本存的旧文件可能是 GBK 编码，按 UTF-8 读不通时改
 +}
 ```
 
-- [ ] **Step 4: 写导入弹窗**
+- [x] **Step 4: 写导入弹窗**
 
 预览用的识别函数和主机写入时用的是同一个，所以看到的就是会得到的。
 
@@ -541,7 +541,7 @@ function Preview({ outline }: { outline: Outline }) {
 }
 ```
 
-- [ ] **Step 5: 写剧本列表和回收站**
+- [x] **Step 5: 写剧本列表和回收站**
 
 新建 `apps/web/src/pages/scripts.tsx`：
 
@@ -787,7 +787,7 @@ export function TrashPage() {
 }
 ```
 
-- [ ] **Step 6: 接到网址和导航上**
+- [x] **Step 6: 接到网址和导航上**
 
 修改 `apps/web/src/app.tsx`：
 
@@ -843,7 +843,7 @@ export function TrashPage() {
              成员
 ```
 
-- [ ] **Step 7: 运行，确认通过**
+- [x] **Step 7: 运行，确认通过**
 
 运行：
 
@@ -853,7 +853,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test library.spec
 
 预期：通过，显示 `3 passed`。
 
-- [ ] **Step 8: 全部检查一遍并提交**
+- [x] **Step 8: 全部检查一遍并提交**
 
 运行：
 
