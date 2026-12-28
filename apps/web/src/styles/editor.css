@@ -1,0 +1,299 @@
+/* 剧本视图和分镜表是同一份网页元素，由 data-layout 决定怎么排。 */
+.script-editor {
+  outline: none;
+  position: relative;
+  tab-size: 4;
+  /* 从这里到 hideselection 是编辑器自带的样式。页面不允许临时插入样式，所以抄在这里。 */
+  overflow-wrap: break-word;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  /* 编辑器放在句尾的占位图。不设成行内的话，别人的光标停在句尾时会多出一行空白。 */
+  & img.ProseMirror-separator {
+    display: inline;
+    width: 0;
+    height: 0;
+  }
+  &.ProseMirror-hideselection {
+    caret-color: transparent;
+    & ::selection {
+      background: transparent;
+    }
+  }
+  & [hidden] {
+    display: none;
+  }
+}
+
+/* ---------- 说明文字 ---------- */
+.script-editor {
+  & > :is(p, h1, h2, h3, h4, ul, ol, blockquote, pre, hr, .tableWrapper, table) {
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+  & > p {
+    margin-block: 0.5em;
+    position: relative;
+  }
+  & :is(h1, h2, h3, h4) {
+    font-weight: 600;
+    line-height: 1.4;
+    margin-block: 1.2em 0.5em;
+    position: relative;
+  }
+  & h1 {
+    font-size: 1.6em;
+  }
+  & h2 {
+    font-size: 1.35em;
+  }
+  & h3 {
+    font-size: 1.15em;
+  }
+  & :is(ul, ol) {
+    padding-left: 1.6em;
+    margin-block: 0.5em;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & blockquote {
+    border-left: 3px solid var(--border);
+    padding-left: 1em;
+    color: var(--muted-foreground);
+  }
+  & code {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--secondary);
+    border-radius: 4px;
+    padding: 0.1em 0.3em;
+  }
+  & pre {
+    background: var(--secondary);
+    border-radius: 8px;
+    padding: 0.8em 1em;
+    white-space: pre-wrap;
+    & code {
+      background: none;
+      padding: 0;
+    }
+  }
+  & hr {
+    border-top: 1px solid var(--border);
+    margin-block: 1.5em;
+  }
+  & a {
+    text-decoration: underline;
+  }
+  & table {
+    border-collapse: collapse;
+    & :is(td, th) {
+      border: 1px solid var(--border);
+      padding: 0.4em 0.7em;
+      vertical-align: top;
+      min-width: 4em;
+    }
+  }
+}
+
+/* ---------- 格 ---------- */
+.script-editor .segment {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  position: relative;
+  & .segment-title {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    &.is-blank::before {
+      content: '这一格的标题，例如：A · 白天 · 室内 · 出门';
+      color: var(--muted-foreground);
+      font-weight: 400;
+      float: left;
+      height: 0;
+      pointer-events: none;
+    }
+  }
+  & .segment-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted-foreground);
+    user-select: none;
+  }
+  & .segment-missing {
+    margin-right: 0.5rem;
+  }
+  &[data-status='missing'] .segment-missing,
+  &:is([data-status='mismatch'], [data-status='missing']) .segment-total {
+    color: var(--destructive);
+  }
+}
+
+/* ---------- 镜的控件 ---------- */
+.script-editor {
+  & .shot-head {
+    user-select: none;
+  }
+  & .seconds-input,
+  & .shot-size {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    height: 28px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    &:hover {
+      border-color: var(--input);
+    }
+    &:focus {
+      border-color: var(--primary);
+      outline: none;
+    }
+  }
+  & .seconds-input {
+    width: 3.2rem;
+    padding: 0 0.4rem;
+    text-align: right;
+  }
+  & .shot-size {
+    max-width: 100%;
+    padding: 0 0.25rem;
+    &.is-blank {
+      color: var(--muted-foreground);
+    }
+  }
+  & .shot-seconds::after {
+    content: ' 秒';
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  /* 只读或断线时，会改内容的控件不能点。 */
+  &[contenteditable='false'] :is(.seconds-input, .shot-size) {
+    pointer-events: none;
+  }
+}
+
+/* ---------- 剧本视图 ---------- */
+.script-editor[data-layout='script'] {
+  font-size: 16px;
+  line-height: 1.85;
+  padding: 2rem 1.5rem 40vh;
+  & .segment {
+    max-width: 48rem;
+    margin: 2.2em auto 0.6em;
+    padding-bottom: 0.4em;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.1em;
+  }
+  & .shot {
+    display: grid;
+    grid-template-columns: 2.6rem minmax(0, 1fr);
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 0.4rem 0.75rem 0.6rem 0;
+    border-radius: 10px;
+    position: relative;
+    &::before {
+      content: attr(data-no);
+      grid-area: 1 / 1;
+      line-height: 28px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
+    &.is-active {
+      background: var(--panel);
+    }
+  }
+  & .shot-head {
+    grid-area: 1 / 2;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    & .shot-size {
+      width: 5.5rem;
+    }
+  }
+  & .shot-body {
+    grid-area: 2 / 2;
+    & p[data-kind] {
+      padding-inline: 0.25rem;
+      position: relative;
+    }
+    & p[data-kind]:not([data-kind='visual'])::before {
+      color: var(--muted-foreground);
+      font-size: 0.85em;
+      margin-right: 0.5em;
+    }
+    & p[data-kind='camera']::before {
+      content: '镜头';
+    }
+    & p[data-kind='sound']::before {
+      content: '音效';
+    }
+    & p[data-kind='dialogue']::before {
+      content: '对白';
+    }
+    & p[data-kind='note']::before {
+      content: '备注';
+    }
+  }
+  /* 没写内容的镜头、音效行，只在光标进到这一镜时才显示。 */
+  & .shot:not(.is-active) p[data-kind]:not([data-kind='visual']):has(> br:only-child) {
+    display: none;
+  }
+}
+
+/* ---------- 多人 ---------- */
+.script-editor {
+  & [data-writer] {
+    box-shadow: inset 3px 0 0 var(--writer);
+  }
+  & .shot[data-writer]::after,
+  & .segment[data-writer]::after,
+  & :is(p, h1, h2, h3, h4)[data-writer]:not([data-kind])::after {
+    content: attr(data-writer);
+    position: absolute;
+    right: 0.5rem;
+    top: -0.6rem;
+    z-index: 4;
+    padding: 0 0.4rem;
+    border-radius: 4px;
+    background: var(--writer);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.6;
+    pointer-events: none;
+  }
+}
+.collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline: 1px solid;
+  pointer-events: none;
+  word-break: normal;
+}
+.collaboration-carets__label {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  padding: 0 0.35rem;
+  border-radius: 4px 4px 4px 0;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  user-select: none;
+}

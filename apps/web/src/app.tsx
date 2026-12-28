@@ -12,6 +12,7 @@ import { MembersPage } from './pages/members.tsx'
 import { ProjectsPage } from './pages/projects.tsx'
 import { ScriptsPage } from './pages/scripts.tsx'
 import { TrashPage } from './pages/trash.tsx'
+import { ScriptPage } from './script/page.tsx'
 
 export function App() {
   const theme = usePreferences((state) => state.theme)
@@ -41,6 +42,7 @@ function SignedIn() {
         <Switch>
           <Route path="/" component={ProjectsPage} />
           <Route path="/projects/:id">{({ id }) => <ScriptsPage key={id} projectId={id} />}</Route>
+          <Route path="/scripts/:id">{({ id }) => <ScriptPage key={id} scriptId={id} />}</Route>
           {role === 'admin' && <Route path="/members" component={MembersPage} />}
           {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
           <Route>

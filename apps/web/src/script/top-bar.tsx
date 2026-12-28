@@ -1,0 +1,131 @@
+import { ArrowLeft01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
+import { api, scriptTitle, targetSeconds } from '@juben/contract'
+import { formatSeconds, parseSeconds } from '@juben/script'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'wouter'
+import { z } from 'zod'
+import { useStore } from 'zustand'
+import { askText } from '@/components/ask.tsx'
+import { Avatar } from '@/components/avatar.tsx'
+import { UserMenu } from '@/components/shell.tsx'
+import { Button } from '@/components/ui/button.tsx'
+import { Icon } from '@/components/ui/icon.tsx'
+import { Menu, MenuItem } from '@/components/ui/menu.tsx'
+import { call, useAction } from '@/lib/api.ts'
+import { cn } from '@/lib/cn.ts'
+import { formatClock } from '@/lib/format.ts'
+import type { Opened } from './editor/editor.ts'
+import { isEditable } from './session.ts'
+
+/** 输入「12」「12.5 秒」都行。 */
+const targetText = z
+  .string()
+  .refine((text) => targetSeconds.safeParse(parseSeconds(text)).success, '请填 0.1 到 600 之间的秒数')
+
+interface TopBarProps {
+  scriptId: string
+  opened: Opened
+}
+
+export function TopBar({ scriptId, opened }: TopBarProps) {
+  const state = useStore(opened.session.store)
+  const { title, defaultTarget } = state
+  const script = useQuery({
+    queryKey: ['script', scriptId],
+    queryFn: () => call(api.script, { params: { id: scriptId } }),
+  })
+  const { run } = useAction()
+  const update = (body: { title?: string; defaultTarget?: number }) =>
+    run(() => call(api.updateScript, { params: { id: scriptId }, body }))
+
+  const rename = async () => {
+    const next = await askText({
+      title: '改剧本名',
+      text: { label: '剧本名', initial: title, schema: scriptTitle },
+      action: '保存',
+    })
+    if (next) update({ title: next })
+  }
+  const retarget = async () => {
+    const next = await askText({
+      title: '每格默认目标时长',
+      description: '没有单独设过目标时长的格都用这个值。',
+      text: { label: '秒', initial: formatSeconds(defaultTarget), schema: targetText },
+      action: '保存',
+    })
+    if (next) update({ defaultTarget: parseSeconds(next)! })
+  }
+
+  return (
+    <header className="flex h-13 shrink-0 items-center gap-3 border-b bg-panel px-3">
+      <Button asChild variant="ghost" size="icon">
+        <Link href={script.data ? `/projects/${script.data.projectId}` : '/'} aria-label="回到剧本列表">
+          <Icon icon={ArrowLeft01Icon} />
+        </Link>
+      </Button>
+      <h1 className="max-w-72 truncate font-semibold" title={title}>
+        {title}
+      </h1>
+      <div className="ml-auto flex items-center gap-2">
+        <SaveStatus opened={opened} />
+        <People opened={opened} />
+        {isEditable(state) && (
+          <Menu
+            trigger={
+              <Button variant="ghost" size="icon" aria-label="剧本设置">
+                <Icon icon={MoreHorizontalIcon} />
+              </Button>
+            }
+          >
+            <MenuItem onSelect={rename}>改剧本名</MenuItem>
+            <MenuItem onSelect={retarget}>每格默认 {formatSeconds(defaultTarget)} 秒…</MenuItem>
+          </Menu>
+        )}
+        <UserMenu />
+      </div>
+    </header>
+  )
+}
+
+function SaveStatus({ opened }: { opened: Opened }) {
+  const { phase, online, save } = useStore(opened.session.store)
+  const text =
+    phase === 'opening'
+      ? '正在打开…'
+      : !online
+        ? '和主机断开了'
+        : save.state === 'saved'
+          ? `已保存 ${formatClock(save.at)}`
+          : save.state === 'saving'
+            ? '保存中'
+            : '保存失败'
+  const isBad = phase !== 'opening' && (!online || save.state === 'failed')
+  return (
+    <span
+      role="status"
+      className={cn(
+        'mr-1 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums',
+        isBad && 'text-destructive',
+      )}
+    >
+      {text}
+    </span>
+  )
+}
+
+/** 其他正开着这份剧本的人，同一个人开几个窗口只显示一次。 */
+function People({ opened }: { opened: Opened }) {
+  const others = useStore(opened.session.store, (state) => state.others)
+  const people = new Map(others.map(({ user }) => [user.id, user]))
+  people.delete(opened.session.me.id)
+  return (
+    <div
+      className="flex -space-x-1.5"
+      aria-label={people.size > 0 ? `在线：${[...people.values()].map(({ name }) => name).join('、')}` : undefined}
+    >
+      {[...people.values()].map((person) => (
+        <Avatar key={person.id} person={person} />
+      ))}
+    </div>
+  )
+}

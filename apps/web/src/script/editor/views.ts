@@ -1,0 +1,168 @@
+import { formatSeconds, parseSeconds, readShot, SHOT_SIZES } from '@juben/script'
+import type { Node as PMNode } from '@tiptap/pm/model'
+import type { Decoration, EditorView, NodeView } from '@tiptap/pm/view'
+import { specOf } from './blocks.ts'
+import { h } from './dom.ts'
+
+const WRITING = 'juben:writing'
+/** 在景别、时长这些控件里改了哪一镜。没有这个标记时，按光标位置算。 */
+export const writingTarget = (tr: { getMeta(key: string): unknown }) => tr.getMeta(WRITING) as string | undefined
+
+/** 镜和格共同的部分：控件里的操作不交给编辑器，改值时写进文档。 */
+abstract class BlockView implements NodeView {
+  abstract dom: HTMLElement
+  abstract contentDOM: HTMLElement
+  protected node: PMNode
+  protected readonly view: EditorView
+  private readonly getPos: () => number | undefined
+
+  constructor(node: PMNode, view: EditorView, getPos: () => number | undefined) {
+    this.node = node
+    this.view = view
+    this.getPos = getPos
+  }
+
+  protected abstract render(): void
+
+  protected get id(): string {
+    return String(this.node.attrs.id ?? '')
+  }
+
+  protected get pos(): number {
+    return this.getPos() ?? 0
+  }
+
+  update(node: PMNode, _decorations?: readonly Decoration[]): boolean {
+    if (node.type !== this.node.type) return false
+    if (node !== this.node) {
+      this.node = node
+      this.render()
+    }
+    return true
+  }
+
+  stopEvent(event: Event): boolean {
+    return !this.contentDOM.contains(event.target as Node)
+  }
+
+  ignoreMutation(mutation: MutationRecord | { type: 'selection'; target: Node }): boolean {
+    return !this.contentDOM.contains(mutation.target)
+  }
+
+  protected set(name: string, value: unknown): void {
+    if (this.node.attrs[name] === value || !this.view.editable) return
+    this.view.dispatch(this.view.state.tr.setNodeAttribute(this.pos, name, value).setMeta(WRITING, this.id))
+  }
+
+  /** 填秒数的输入框：回车或离开时生效，填错就恢复原来的值，清空表示不填。 */
+  protected secondsInput(name: string, label: string): HTMLInputElement {
+    const input = h('input', { className: 'seconds-input', inputMode: 'decimal', ariaLabel: label })
+    input.addEventListener('blur', () => {
+      const text = input.value.trim()
+      const value = text ? parseSeconds(text) : null
+      if (value !== null || !text) this.set(name, value)
+      this.render()
+    })
+    input.addEventListener('keydown', (event) => {
+      if (event.isComposing) return
+      if (event.key === 'Enter') input.blur()
+      if (event.key === 'Escape') {
+        this.showSeconds(input, name)
+        input.blur()
+      }
+    })
+    return input
+  }
+
+  protected showSeconds(input: HTMLInputElement, name: string): void {
+    const value = this.node.attrs[name] as number | null
+    input.value = value ? formatSeconds(value) : ''
+  }
+
+  /** 正在填的输入框不刷新，免得别人一改就把自己打到一半的内容冲掉。 */
+  protected refreshSeconds(input: HTMLInputElement, name: string): void {
+    if (document.activeElement !== input) this.showSeconds(input, name)
+  }
+}
+
+export class ShotView extends BlockView {
+  readonly dom: HTMLElement
+  readonly contentDOM = h('div', { className: 'shot-body' })
+  private readonly size = h('select', { className: 'shot-size', ariaLabel: '景别' })
+  private readonly seconds = this.secondsInput('seconds', '时长，秒')
+
+  constructor(node: PMNode, view: EditorView, getPos: () => number | undefined) {
+    super(node, view, getPos)
+    this.size.addEventListener('focus', () => this.fillSizes())
+    this.size.addEventListener('pointerdown', () => this.fillSizes())
+    this.size.addEventListener('change', () => {
+      this.set('size', this.size.value || null)
+      this.render()
+    })
+
+    this.dom = h(
+      'section',
+      { className: 'shot', data: { shot: '' } },
+      h(
+        'div',
+        { className: 'shot-head', contentEditable: 'false' },
+        this.size,
+        h('span', { className: 'shot-seconds' }, this.seconds),
+      ),
+      this.contentDOM,
+    )
+    this.render()
+  }
+
+  protected render(): void {
+    const { size } = readShot(this.node)
+    // 下拉框平时只放当前这一个选项，几百镜时能少建几千个元素。
+    this.size.replaceChildren(h('option', { value: size ?? '', textContent: size ?? '景别' }))
+    this.size.classList.toggle('is-blank', size === null)
+    this.refreshSeconds(this.seconds, 'seconds')
+  }
+
+  private fillSizes(): void {
+    if (this.size.options.length > 1) return
+    const { size } = readShot(this.node)
+    this.size.replaceChildren(
+      h('option', { value: '', textContent: '不选' }),
+      ...SHOT_SIZES.map((name) => h('option', { value: name, textContent: name })),
+    )
+    this.size.value = size ?? ''
+  }
+}
+
+export class SegmentView extends BlockView {
+  readonly dom: HTMLElement
+  readonly contentDOM = h('div', { className: 'segment-title' })
+  private readonly target = this.secondsInput('targetSeconds', '这一格的目标时长，秒')
+  private readonly total = h('span', { className: 'segment-total' })
+  private readonly missing = h('span', { className: 'segment-missing' })
+
+  constructor(node: PMNode, decorations: readonly Decoration[], view: EditorView, getPos: () => number | undefined) {
+    super(node, view, getPos)
+    this.dom = h(
+      'div',
+      { className: 'segment', data: { segment: '' } },
+      this.contentDOM,
+      h('div', { className: 'segment-tools', contentEditable: 'false' }, this.missing, this.total, this.target, '秒'),
+    )
+    this.render()
+    this.update(node, decorations)
+  }
+
+  override update(node: PMNode, decorations: readonly Decoration[]): boolean {
+    const { total = '', missing = 0, target = '' } = specOf(decorations)
+    this.total.textContent = `合计 ${total} /`
+    this.missing.textContent = missing > 0 ? `${missing} 镜没填时长` : ''
+    // 没有单独设过时，用浅色显示整份剧本的默认值。
+    this.target.placeholder = target
+    return super.update(node)
+  }
+
+  protected render(): void {
+    this.refreshSeconds(this.target, 'targetSeconds')
+    this.contentDOM.classList.toggle('is-blank', this.node.content.size === 0)
+  }
+}

@@ -329,7 +329,7 @@ type SaveState = { state: 'saving' } | { state: 'saved'; at: Date } | { state: '
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 `e2e/editor.ts` 里的 `caret` 放好光标前会等 50 毫秒：编辑器刚拿到焦点时，会把自己记着的光标位置放回来。真人用鼠标点击不受影响，只有脚本直接改选区才要等。
 
@@ -608,7 +608,7 @@ test('两个人都能看到对方在线、光标和名字，光标不撑高那�
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -618,7 +618,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test writing.spec togethe
 
 预期：失败，`1 failed`。要等几秒到半分钟。加了 `-x`，第一条不通过就停。
 
-- [ ] **Step 3: 写和主机的连接**
+- [x] **Step 3: 写和主机的连接**
 
 拼音还没选成字时，先收着别人的改动，选完字再合并。不然两个人写到同一处时，输入法会被打断，把拼音留在正文里。心跳和保存状态不受影响。
 
@@ -666,7 +666,7 @@ export class PausableProvider extends HocuspocusProvider {
 }
 ```
 
-- [ ] **Step 4: 写会话**
+- [x] **Step 4: 写会话**
 
 保存状态、在线的人、只读、升级都从这里取。「已保存」要等主机说写进了硬盘才显示。
 
@@ -856,7 +856,7 @@ function upgradeFor({ version, format }: { version: string; format: number }): S
 }
 ```
 
-- [ ] **Step 5: 把镜号、合计和谁在写挂到内容块上**
+- [x] **Step 5: 把镜号、合计和谁在写挂到内容块上**
 
 这些都不存进文档，作为属性挂在网页元素上，由样式表显示。
 
@@ -1029,7 +1029,7 @@ export class WritingMarks {
 }
 ```
 
-- [ ] **Step 6: 写拦截和自动识别**
+- [x] **Step 6: 写拦截和自动识别**
 
 别人正在写的内容块不能删、不能分开、不能换类型，改里面的字不受限制。
 
@@ -1157,7 +1157,7 @@ export const kindLabelRule = (layout: () => Layout) =>
   })
 ```
 
-- [ ] **Step 7: 写镜、格和说明文字的样子**
+- [x] **Step 7: 写镜、格和说明文字的样子**
 
 新建 `apps/web/src/script/editor/views.ts`：
 
@@ -1332,7 +1332,7 @@ export class SegmentView extends BlockView {
 }
 ```
 
-- [ ] **Step 8: 组装编辑器**
+- [x] **Step 8: 组装编辑器**
 
 `injectCSS` 关掉了，因为内容安全策略不允许页面自己加样式，需要的几条抄进了 `editor.css`。
 
@@ -1521,7 +1521,7 @@ const sameWriters = (a: ReadonlyMap<string, Person>, b: ReadonlyMap<string, Pers
   a.size === b.size && [...a].every(([id, person]) => b.get(id)?.id === person.id)
 ```
 
-- [ ] **Step 9: 写正文的排版**
+- [x] **Step 9: 写正文的排版**
 
 新建 `apps/web/src/styles/editor.css`：
 
@@ -1842,7 +1842,7 @@ const sameWriters = (a: ReadonlyMap<string, Person>, b: ReadonlyMap<string, Pers
    * {
 ```
 
-- [ ] **Step 10: 写剧本页**
+- [x] **Step 10: 写剧本页**
 
 修改 `apps/web/src/lib/format.ts`：
 
@@ -2209,7 +2209,7 @@ function Banner({ opened }: { opened: Opened }) {
            <Route>
 ```
 
-- [ ] **Step 11: 运行，确认通过**
+- [x] **Step 11: 运行，确认通过**
 
 运行：
 
@@ -2219,7 +2219,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test writing.spec togethe
 
 预期：通过，显示 `12 passed`。
 
-- [ ] **Step 12: 全部检查一遍并提交**
+- [x] **Step 12: 全部检查一遍并提交**
 
 运行：
 
