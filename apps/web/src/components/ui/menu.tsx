@@ -1,0 +1,46 @@
+import * as Primitive from '@radix-ui/react-dropdown-menu'
+import type { ComponentProps, ReactNode } from 'react'
+import { cn } from '@/lib/cn.ts'
+
+const surface = 'z-50 max-h-[70vh] min-w-40 overflow-auto rounded-lg border bg-card p-1 text-[13px] shadow-float'
+const row =
+  'flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 outline-none select-none data-highlighted:bg-secondary data-disabled:pointer-events-none data-disabled:opacity-45'
+
+interface MenuProps {
+  /** 点它打开菜单。 */
+  trigger: ReactNode
+  children: ReactNode
+}
+
+export function Menu({ trigger, children }: MenuProps) {
+  return (
+    <Primitive.Root modal={false}>
+      <Primitive.Trigger asChild>{trigger}</Primitive.Trigger>
+      <Primitive.Portal>
+        <Primitive.Content align="end" sideOffset={4} collisionPadding={8} className={surface}>
+          {children}
+        </Primitive.Content>
+      </Primitive.Portal>
+    </Primitive.Root>
+  )
+}
+
+export const MenuItem = ({
+  className,
+  danger,
+  ...props
+}: ComponentProps<typeof Primitive.Item> & { danger?: boolean }) => (
+  <Primitive.Item className={cn(row, danger && 'text-destructive', className)} {...props} />
+)
+
+export const MenuCheck = ({ children, ...props }: ComponentProps<typeof Primitive.CheckboxItem>) => (
+  // 勾选后不关菜单，方便一次开关好几项。
+  <Primitive.CheckboxItem className={cn(row, 'pl-7')} onSelect={(event) => event.preventDefault()} {...props}>
+    <Primitive.ItemIndicator className="absolute left-3">✓</Primitive.ItemIndicator>
+    {children}
+  </Primitive.CheckboxItem>
+)
+
+export const MenuLabel = ({ children }: { children: ReactNode }) => (
+  <Primitive.Label className="px-2.5 py-1.5 text-xs text-muted-foreground">{children}</Primitive.Label>
+)

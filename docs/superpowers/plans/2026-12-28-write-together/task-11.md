@@ -264,7 +264,7 @@ interface Preferences {
 
 ---
 
-- [ ] **Step 1: 建页面包，装依赖**
+- [x] **Step 1: 建页面包，装依赖**
 
 开发时页面由 Vite 提供，在 5193 端口，接口和协作转给 5190 端口的主机。正式使用时页面由主机提供，只有一个端口。浏览器测试在这台电脑上用装好的 Chrome，不另外下载。
 
@@ -455,7 +455,7 @@ pnpm install
 
 预期：最后一行以 `Done in` 开头。
 
-- [ ] **Step 2: 写测试**
+- [x] **Step 2: 写测试**
 
 `host.ts` 给每条测试开一台全新的主机，`member()` 得到一个已经加入的同事的窗口。测试结束时检查页面有没有报错。
 
@@ -673,7 +673,7 @@ test('主机没开时说清楚，开了以后能重试', async ({ host }) => {
 })
 ```
 
-- [ ] **Step 3: 运行，确认失败**
+- [x] **Step 3: 运行，确认失败**
 
 运行：
 
@@ -683,7 +683,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test team.spec
 
 预期：失败，打包时找不到 `/src/main.tsx`。
 
-- [ ] **Step 4: 让主机提供页面**
+- [x] **Step 4: 让主机提供页面**
 
 页面文件不缓存，主机升级后刷新就是新版；带摘要的 `/assets` 可以一直缓存。加上内容安全策略，只允许运行主机自己的脚本。
 
@@ -790,7 +790,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test team.spec
    console.log(`在这台电脑上打开：http://127.0.0.1:${server.port}/owner#${values['owner-key']}`)
 ```
 
-- [ ] **Step 5: 写样式**
+- [x] **Step 5: 写样式**
 
 颜色沿用 Atelier，深浅两套，默认跟随系统。
 
@@ -878,7 +878,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test team.spec
 }
 ```
 
-- [ ] **Step 6: 写调用接口和几个小工具**
+- [x] **Step 6: 写调用接口和几个小工具**
 
 任何请求发现登录失效，都回到「还没有加入」的页面。复制文字借用一个看不见的输入框，因为页面从内网 HTTP 打开时，浏览器禁用新的剪贴板接口。
 
@@ -1010,7 +1010,7 @@ applyTheme(usePreferences.getState())
 usePreferences.subscribe(applyTheme)
 ```
 
-- [ ] **Step 7: 写基础组件**
+- [x] **Step 7: 写基础组件**
 
 用的是和 Atelier 相同的 Radix 底层，只留这个应用用得到的部分。
 
@@ -1202,7 +1202,7 @@ export const MenuLabel = ({ children }: { children: ReactNode }) => (
 )
 ```
 
-- [ ] **Step 8: 写头像、提示、问答弹窗和页面外框**
+- [x] **Step 8: 写头像、提示、问答弹窗和页面外框**
 
 新建 `apps/web/src/components/avatar.tsx`：
 
@@ -1421,7 +1421,7 @@ export function ListState({ query, isEmpty, empty, children }: ListStateProps) {
 }
 ```
 
-- [ ] **Step 9: 写首次设置和加入**
+- [x] **Step 9: 写首次设置和加入**
 
 新建 `apps/web/src/pages/enter.tsx`：
 
@@ -1560,7 +1560,7 @@ function OwnerEntry() {
 }
 ```
 
-- [ ] **Step 10: 写项目列表和成员页**
+- [x] **Step 10: 写项目列表和成员页**
 
 项目卡片先不能点进去，下一个任务加上剧本列表。
 
@@ -1891,7 +1891,7 @@ function InviteDialog({ invite, onClose }: { invite: Invite; onClose: () => void
 }
 ```
 
-- [ ] **Step 11: 接到网址上**
+- [x] **Step 11: 接到网址上**
 
 新建 `apps/web/src/app.tsx`：
 
@@ -1978,7 +1978,7 @@ createRoot(document.getElementById('root')!).render(
 )
 ```
 
-- [ ] **Step 12: 运行，确认通过**
+- [x] **Step 12: 运行，确认通过**
 
 运行：
 
@@ -1988,7 +1988,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test team.spec
 
 预期：通过，显示 `3 passed`。
 
-- [ ] **Step 13: 打开看一眼**
+- [x] **Step 13: 打开看一眼**
 
 打开 <http://localhost:5193/owner#dev>，填团队名和名字，建一个项目，再到「成员」页生成一个邀请链接。切换系统的深色和浅色，两种都要看得清。看完按 `Ctrl + C` 停掉。
 
@@ -2000,7 +2000,7 @@ pnpm dev
 
 预期：终端里主机和页面两行都启动了，没有报错。
 
-- [ ] **Step 14: 全部检查一遍并提交**
+- [x] **Step 14: 全部检查一遍并提交**
 
 运行：
 

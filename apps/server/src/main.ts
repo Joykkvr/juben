@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { newSecret } from './auth/secrets.ts'
 import { startServer } from './server.ts'
@@ -12,9 +13,8 @@ const { values } = parseArgs({
     'owner-key': { type: 'string', default: newSecret() },
   },
 })
-const { version } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
-  version: string
-}
+const root = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+const { version } = JSON.parse(readFileSync(root('../../../package.json'), 'utf8')) as { version: string }
 
 try {
   const server = await startServer({
@@ -22,6 +22,7 @@ try {
     port: Number(values.port),
     ownerKey: values['owner-key'],
     version,
+    webDir: root('../../web/dist'),
   })
   console.log(`主机已启动，数据在 ${values.data}`)
   console.log(`在这台电脑上打开：http://127.0.0.1:${server.port}/owner#${values['owner-key']}`)

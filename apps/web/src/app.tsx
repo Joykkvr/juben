@@ -1,0 +1,65 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { Toaster } from 'sonner'
+import { Redirect, Route, Switch, useLocation } from 'wouter'
+import { Asker } from './components/ask.tsx'
+import { Notice } from './components/notice.tsx'
+import { Button } from './components/ui/button.tsx'
+import { messageOf, queryClient, useMe } from './lib/api.ts'
+import { MeContext } from './lib/me.ts'
+import { usePreferences } from './lib/preferences.ts'
+import { JoinPage, OwnerPage } from './pages/enter.tsx'
+import { MembersPage } from './pages/members.tsx'
+import { ProjectsPage } from './pages/projects.tsx'
+
+export function App() {
+  const theme = usePreferences((state) => state.theme)
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Entry />
+      <Asker />
+      <Toaster position="bottom-center" theme={theme} />
+    </QueryClientProvider>
+  )
+}
+
+function Entry() {
+  const [path] = useLocation()
+  if (path === '/owner') return <OwnerPage />
+  if (path === '/join') return <JoinPage />
+  return <SignedIn />
+}
+
+function SignedIn() {
+  const me = useMe()
+  // 曾经登录成功过就继续显示，中途连不上由各个页面自己提示。
+  if (me.data) {
+    const { role } = me.data.user
+    return (
+      <MeContext value={me.data}>
+        <Switch>
+          <Route path="/" component={ProjectsPage} />
+          {role === 'admin' && <Route path="/members" component={MembersPage} />}
+          <Route>
+            <Redirect to="/" replace />
+          </Route>
+        </Switch>
+      </MeContext>
+    )
+  }
+  if (me.isPending) return <Notice title="正在打开…" />
+  if (me.isError) {
+    return (
+      <Notice title="连不上主机">
+        <p className="text-muted-foreground">{messageOf(me.error)}</p>
+        <Button variant="primary" onClick={() => me.refetch()}>
+          再试一次
+        </Button>
+      </Notice>
+    )
+  }
+  return (
+    <Notice title="这台电脑还没有加入">
+      <p className="text-muted-foreground">请管理员在「成员」页给你发一个邀请链接，用浏览器打开就能进来。</p>
+    </Notice>
+  )
+}

@@ -1,0 +1,46 @@
+/* 配色沿用 Atelier，左边是浅色，右边是深色。默认跟随系统，手动选择时由 data-theme 决定。 */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#f2f2f3, #0a0a0b);
+  --foreground: light-dark(#111112, #ededef);
+  --panel: light-dark(#ffffff, #111113);
+  --card: light-dark(#ffffff, #18181b);
+  --secondary: light-dark(#e9e9eb, #26262a);
+  --muted-foreground: light-dark(#5e5e63, #98989e);
+  --primary: light-dark(oklch(from #d4f53c 0.5 c h), #d4f53c);
+  --primary-foreground: light-dark(#ffffff, #0a0a0b);
+  --destructive: light-dark(#b04a4a, #e5534b);
+  --warning: light-dark(#8f6420, #f2a33a);
+  --success: light-dark(#3f7030, #52ab69);
+  --border: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.1));
+  --input: light-dark(rgb(0 0 0 / 0.18), rgb(255 255 255 / 0.18));
+  --scrim: light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.62));
+  --float: light-dark(0 4px 16px rgb(0 0 0 / 0.1), 0 4px 16px rgb(0 0 0 / 0.5));
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-secondary: var(--secondary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-scrim: var(--scrim);
+  --shadow-float: var(--float);
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --font-sans: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}

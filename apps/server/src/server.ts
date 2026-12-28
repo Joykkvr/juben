@@ -1,6 +1,9 @@
 import type { Server } from 'node:http'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { serve } from '@hono/node-server'
+import { serveStatic } from '@hono/node-server/serve-static'
 import { healthSchema, paths } from '@juben/contract'
 import { newId } from '@juben/script'
 import { Hono } from 'hono'
@@ -23,7 +26,16 @@ export interface ServerOptions {
   hostname?: string
   ownerKey: string
   version: string
+  /** 页面文件所在的文件夹，开发时可以不填。 */
+  webDir?: string
 }
+
+const CONTENT_POLICY = [
+  "default-src 'self'",
+  "img-src 'self' blob: data:",
+  "style-src 'self' 'unsafe-inline'",
+  "frame-ancestors 'none'",
+].join('; ')
 
 export async function startServer(options: ServerOptions) {
   const database = await openDatabase(options.dataDir)
@@ -46,6 +58,12 @@ export async function startServer(options: ServerOptions) {
 
     const app = new Hono<Env>()
     handleErrors(app)
+    app.use(async (c, next) => {
+      await next()
+      c.header('Content-Security-Policy', CONTENT_POLICY)
+      c.header('Referrer-Policy', 'same-origin')
+      c.header('X-Content-Type-Options', 'nosniff')
+    })
     app.get(paths.health, async (c) =>
       c.json(
         healthSchema.parse({ hostId, teamName: await readSetting(db, SETTINGS.teamName), version: options.version }),
@@ -58,6 +76,19 @@ export async function startServer(options: ServerOptions) {
     scriptRoutes(app, services)
     assetRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
+
+    if (options.webDir && existsSync(join(options.webDir, 'index.html'))) {
+      const root = resolve(options.webDir)
+      app.use('/assets/*', async (c, next) => {
+        await next()
+        if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable')
+      })
+      app.use(serveStatic({ root }))
+      // 其他地址都交给页面自己处理。不缓存，主机升级后刷新就是新版。
+      app.get('*', async (c) =>
+        c.html(await readFile(join(root, 'index.html'), 'utf8'), 200, { 'Cache-Control': 'no-cache' }),
+      )
+    }
 
     const server = await new Promise<Server>((done, fail) => {
       const listening = serve({ fetch: app.fetch, port, hostname: options.hostname ?? '0.0.0.0' }, (info) => {

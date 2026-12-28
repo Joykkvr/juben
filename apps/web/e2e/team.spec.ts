@@ -1,0 +1,56 @@
+import { api } from '@juben/contract'
+import { expect, OWNER_KEY, test } from './host.ts'
+import { small } from './samples.ts'
+
+test('第一次设置团队，邀请同事，同事打开链接就进来', async ({ host }) => {
+  const { page: owner } = await host.stranger()
+  await owner.goto(`/owner#${OWNER_KEY}`)
+  await owner.getByLabel('团队名').fill('青禾')
+  await owner.getByRole('button', { name: '开始使用' }).click()
+  await expect(owner.getByRole('alert')).toHaveText('名字不能为空')
+  await owner.getByLabel('你的名字').fill('老张')
+  await owner.getByRole('button', { name: '开始使用' }).click()
+
+  await owner.getByRole('link', { name: '成员' }).click()
+  await owner.getByRole('button', { name: '邀请成员' }).click()
+  await owner.getByLabel('名字').fill('小林')
+  await owner.getByRole('button', { name: '生成邀请链接' }).click()
+  const link = new URL(await owner.getByLabel('邀请链接').first().inputValue())
+  await owner.getByRole('button', { name: '复制' }).first().click()
+  await expect(owner.getByText('已复制')).toBeVisible()
+
+  const { page: colleague } = await host.stranger()
+  await colleague.goto(link.pathname + link.hash)
+  await expect(colleague.getByRole('heading')).toHaveText('加入「青禾」')
+  await colleague.getByRole('button', { name: '加入' }).click()
+  await expect(colleague.getByRole('button', { name: '新建项目' })).toBeVisible()
+
+  // 同一个链接第二次就不能用了。
+  const { page: other } = await host.stranger()
+  await other.goto(link.pathname + link.hash)
+  await other.getByRole('button', { name: '加入' }).click()
+  await expect(other.getByText('这个邀请码已经用过了')).toBeVisible()
+})
+
+test('只读的人看不到会改内容的入口', async ({ host }) => {
+  await host.script(small('甲'))
+  const { page } = await host.member('观众', 'viewer')
+  await page.goto('/')
+  await expect(page.getByText('1 份剧本')).toBeVisible()
+  await expect(page.getByRole('button', { name: '新建项目' })).toBeHidden()
+  await expect(page.getByRole('link', { name: '回收站' })).toBeHidden()
+  await page.goto('/members')
+  await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
+})
+
+test('主机没开时说清楚，开了以后能重试', async ({ host }) => {
+  const { page } = await host.member('小林')
+  // 页面文件先打开过，再让接口连不上。
+  await page.route('**/api/me', (route) => route.abort())
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '连不上主机' })).toBeVisible()
+  await page.unroute('**/api/me')
+  await page.getByRole('button', { name: '再试一次' }).click()
+  await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
+  expect(await host.owner().then(({ call }) => call(api.members))).toHaveLength(2)
+})

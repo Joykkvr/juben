@@ -8,18 +8,23 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "dev": "concurrently -k -n 主机,页面 -c blue,green \"pnpm dev:host\" \"pnpm dev:web\"",
     "dev:host": "node --watch apps/server/src/main.ts --data .data --owner-key dev",
+    "dev:web": "pnpm --filter @juben/web exec vite",
     "start": "node apps/server/src/main.ts",
+    "build": "pnpm --filter @juben/web exec vite build",
     "db:generate": "pnpm --filter @juben/server exec prisma generate",
     "typecheck": "pnpm -r --parallel exec tsc -p .",
     "lint": "eslint . && prettier --check .",
     "format": "eslint --fix . && prettier --write .",
     "test": "vitest run",
+    "e2e": "pnpm build && pnpm --filter @juben/web exec playwright test",
     "prepare": "husky && pnpm db:generate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.5",
+    "concurrently": "10.1.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "husky": "9.1.7",
