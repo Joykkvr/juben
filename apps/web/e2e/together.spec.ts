@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { api } from '@juben/contract'
-import { caret, cell, editorOf, openScript, openTogether, same, shotAt, textOf } from './editor.ts'
+import { caret, cell, editorOf, openScript, openTogether, same, shotAt, textOf, visuals } from './editor.ts'
 import { expect, test } from './host.ts'
 import type { Host } from './host.ts'
 import { small } from './samples.ts'
@@ -60,6 +60,26 @@ test('两个人在同一段里各写 200 字，一个用输入法，400 字都�
   await same(a, b)
 })
 
+test('别人在同一行前面加字，自己接着打的字不会散开', async ({ host }) => {
+  // 镜头、音效这些行没有编号，各镜的又常常一样，协作库最容易认错。第一镜里还有两行一样的。
+  const [a, b] = await openTogether(host, small('甲乙').replace('镜头：固定', '镜头：固定\n镜头：固定'))
+  for (const [no, kind] of [
+    [1, 'camera'],
+    [2, 'camera'],
+    [2, 'sound'],
+    [2, 'visual'],
+  ] as const) {
+    const before = await textOf(cell(b, no, kind))
+    await caret(cell(b, no, kind))
+    await caret(cell(a, no, kind), 'start')
+    const typing = b.keyboard.type('一二三四五六七八九十', { delay: 30 })
+    await a.keyboard.type('加在前面', { delay: 40 })
+    await typing
+    await expect.poll(() => textOf(cell(a, no, kind))).toBe(`加在前面${before}一二三四五六七八九十`)
+  }
+  await same(a, b)
+})
+
 /** 管理员从一根网线连主机，小林直接连。 */
 async function openWired(host: Host) {
   const id = await host.script(small('甲乙'))
@@ -69,23 +89,28 @@ async function openWired(host: Host) {
   return { a, b, wire }
 }
 
-test('断网时锁住，恢复后自动合并，断网前后写的都在', async ({ host }) => {
+test('断网时锁住，恢复后自动合并，光标还在原来的字后面', async ({ host }) => {
   const { a, b, wire } = await openWired(host)
-  await caret(cell(a, 1))
+  await caret(cell(a, 1, 'camera'))
   await a.keyboard.type('断网前')
   wire.cut()
   await a.keyboard.type('刚断网')
   await expect(editorOf(a)).toHaveAttribute('contenteditable', 'false', { timeout: 10_000 })
   await expect(a.getByRole('alert')).toContainText('和主机断开了')
+  // 断网时别人又加了一镜，还在自己这一行的前面加了字。恢复以后这些会一次补上。
   await caret(cell(b, 2))
+  await b.keyboard.press('ControlOrMeta+Enter')
   await b.keyboard.type('断网时别人写的')
+  await caret(cell(b, 1, 'camera'), 'start')
+  await b.keyboard.type('别人加的')
 
   wire.restore()
   await expect(editorOf(a)).toHaveAttribute('contenteditable', 'true', { timeout: 10_000 })
-  await expect.poll(() => textOf(cell(a, 2))).toBe('乙断网时别人写的')
-  await caret(cell(a, 1))
+  await expect.poll(() => visuals(a)).toEqual(['甲', '乙', '断网时别人写的'])
+  await editorOf(a).focus()
+  await a.waitForTimeout(50)
   await a.keyboard.type('恢复后')
-  await expect.poll(() => textOf(cell(b, 1))).toBe('甲断网前刚断网恢复后')
+  await expect.poll(() => textOf(cell(b, 1, 'camera'))).toBe('别人加的固定断网前刚断网恢复后')
   await same(a, b)
 })
 

@@ -1,0 +1,26 @@
+diff --git a/dist/index.js b/dist/index.js
+index d16fd4cd6e9517fab63faccf21788640bf840ca9..24513cb3f55bb49c96ee6ddad04667a3a25a1ccd 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -654,7 +654,9 @@ const restoreRelativeBookmark = (tr, { bookmark, positions, blocks }, binding) =
+ 	}
+ };
+ // src/lib/utils/positions/restoreRelativeSelection.ts
+-const recoverSelectionEndpoint = (newDoc, oldDoc, oldAbs, resolved) => {
++const recoverSelectionEndpoint = (newDoc, oldDoc, oldAbs, resolved, isDeleted) => {
++	// What the cursor is attached to still exists, so the resolved position is exact.
++	if (resolved !== null && !isDeleted) return resolved;
+ 	if (oldAbs == null || oldAbs < 0 || oldAbs > oldDoc.content.size) return resolved;
+ 	if (!(resolved === null || oldAbs > 1 && resolved <= 1 || isMisresolvedAfterStructuralChange(oldDoc, newDoc, oldAbs, resolved))) return resolved;
+ 	const recovered = findAbsolutePositionAfterStructuralChange(oldDoc, newDoc, oldAbs);
+@@ -678,8 +680,8 @@ const restoreRelativeSelection = (tr, relSel, binding, oldDoc) => {
+ 			let head = relativePositionToAbsolutePosition(binding.doc, binding.type, relSel.head, binding.mapping);
+ 			if (oldDoc != null) {
+ 				const collapsed = relSel.absAnchor === relSel.absHead && anchor === head;
+-				anchor = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absAnchor, anchor);
+-				head = collapsed ? anchor : recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absHead, head);
++				anchor = recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absAnchor, anchor, isRelativePositionDeleted(binding.doc, relSel.anchor));
++				head = collapsed ? anchor : recoverSelectionEndpoint(tr.doc, oldDoc, relSel.absHead, head, isRelativePositionDeleted(binding.doc, relSel.head));
+ 			}
+ 			(_anchor = anchor) !== null && _anchor !== void 0 || (anchor = head);
+ 			(_head = head) !== null && _head !== void 0 || (head = anchor);
