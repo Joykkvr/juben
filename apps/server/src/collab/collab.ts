@@ -60,7 +60,10 @@ export class Collab {
       quiet: true,
       debounce: SAVE_DELAY_MS,
       maxDebounce: SAVE_MAX_DELAY_MS,
-      onAuthenticate: async ({ documentName: name, context }) => this.assertReadable(name, context),
+      // 页面登录后面可能紧跟着改动，所以这时就要定好能不能写，不能等到连上以后。
+      onAuthenticate: async ({ documentName: name, context, connectionConfig }) => {
+        connectionConfig.readOnly = !(await this.admit(name, context))
+      },
       onLoadDocument: async ({ documentName: name, document }) => {
         const { state, savedAt } = await this.stored(scriptIdOf(name)!)
         Y.applyUpdate(document, state)
@@ -96,7 +99,11 @@ export class Collab {
       const client = this.hocuspocus.handleConnection(ws, new Request(url), context)
       const entry = { ...session, silentBeats: 0 }
       this.open.set(ws, entry)
-      ws.on('pong', () => (entry.silentBeats = 0))
+      ws.on('pong', () => {
+        entry.silentBeats = 0
+        // 页面切到后台后，浏览器会让它很久才发一次消息。告诉协作库这个连接还在，不然 60 秒没消息就会被断开。
+        client.touch()
+      })
       ws.on('message', (data: Buffer) => client.handleMessage(new Uint8Array(data)))
       ws.on('close', (code, reason) => {
         this.open.delete(ws)
@@ -106,27 +113,29 @@ export class Collab {
     })
   }
 
-  /** 打不开时抛出带 reason 的错误，页面据此显示「已删除」或「读取失败」。 */
-  private async assertReadable(name: string, { userId }: ConnectionContext): Promise<void> {
+  /** 能打开时返回能不能写；打不开时抛出带 reason 的错误，页面据此显示「已删除」或「读取失败」。 */
+  private async admit(name: string, context: ConnectionContext): Promise<boolean> {
     const scriptId = scriptIdOf(name)
-    if (!scriptId || !(await this.visibleTo(userId, scriptId))) {
-      throw Object.assign(new Error('剧本不存在'), { reason: 'gone' })
-    }
-    if (this.hocuspocus.documents.has(name)) return
+    const access = scriptId ? await this.accessOf(context, scriptId) : null
+    if (!scriptId || !access) throw Object.assign(new Error('剧本不存在'), { reason: 'gone' })
+    if (this.hocuspocus.documents.has(name)) return access.canEdit
     try {
       Y.applyUpdate(new Y.Doc(), (await this.stored(scriptId)).state)
     } catch (error) {
       console.error(`[读取剧本 ${scriptId}]`, error)
       throw Object.assign(new Error('读取失败'), { reason: 'broken' })
     }
+    return access.canEdit
   }
 
-  private async visibleTo(userId: string, scriptId: string) {
+  /** 剧本现在的情况，和这个连接能不能写。剧本删了或者人停用了，返回 null。 */
+  private async accessOf({ userId, outdated }: ConnectionContext, scriptId: string) {
     const [user, script] = await Promise.all([
       this.db.user.findUnique({ where: { id: userId } }),
       this.db.script.findFirst({ where: { id: scriptId, deletedAt: null, project: { deletedAt: null } } }),
     ])
-    return user && !user.disabledAt && script ? { user, script } : null
+    if (!user || user.disabledAt || !script) return null
+    return { script, canEdit: !outdated && canEditScript(user.role, script.status) }
   }
 
   private async stored(scriptId: string) {
@@ -137,12 +146,11 @@ export class Collab {
 
   /** 重新判断这个连接能不能写，并把剧本的最新情况告诉页面。 */
   private async refreshConnection(connection: Connection): Promise<void> {
-    const { userId, outdated } = connection.context as ConnectionContext
-    const visible = await this.visibleTo(userId, scriptIdOf(connection.document.name)!)
-    const canEdit = visible !== null && !outdated && canEditScript(visible.user.role, visible.script.status)
+    const access = await this.accessOf(connection.context as ConnectionContext, scriptIdOf(connection.document.name)!)
+    const canEdit = access?.canEdit ?? false
     connection.readOnly = !canEdit
-    if (!visible) return tell(connection, { t: 'gone' })
-    const { title, defaultTarget } = visible.script
+    if (!access) return tell(connection, { t: 'gone' })
+    const { title, defaultTarget } = access.script
     tell(connection, { t: 'state', canEdit, title, defaultTarget, version: this.version, format: FORMAT_VERSION })
   }
 

@@ -1,11 +1,13 @@
-import { api, paths } from '@juben/contract'
-import { contentOf, readScriptDoc } from '@juben/script'
+import { api, documentName, paths } from '@juben/contract'
+import { contentOf, FORMAT_VERSION, readScriptDoc } from '@juben/script'
 import { expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import * as Y from 'yjs'
 import { onDisk, startTeam, tamper } from './harness.ts'
+import type { Computer } from './harness.ts'
 import type { Peer } from './peer.ts'
 import { open, textOf, until } from './peer.ts'
+import { later } from './temporary.ts'
 
 const SHOTS = '## A · 室内\n\n**1（2.0s）** 门开了。\n\n**2（3.0s）** 他走出来。'
 
@@ -100,6 +102,51 @@ it('只读身份绕过页面直接发改动，主机拒收', async () => {
   viewer.type(2, '偷偷改')
   await new Promise((done) => setTimeout(done, 300))
   expect(reader.text).not.toContain('偷偷改')
+})
+
+/** 协作消息里的一段内容：前面写着长度。 */
+function part(content: string | Uint8Array): number[] {
+  const bytes = Buffer.from(content)
+  const length: number[] = []
+  for (let rest = bytes.length; ; rest >>>= 7) {
+    length.push(rest < 128 ? rest : (rest & 127) | 128)
+    if (rest < 128) return [...length, ...bytes]
+  }
+}
+
+/** 不经过页面，自己拼消息：登录后面紧跟着一笔改动，不等主机回应。返回主机收没收下。 */
+function rush(computer: Computer, scriptId: string, update: Uint8Array, format: number): Promise<boolean> {
+  const url = `${computer.origin.replace('http', 'ws')}${paths.collab}?format=${format}`
+  const socket = new WebSocket(url, { headers: { cookie: computer.cookie, origin: computer.origin } })
+  later(() => socket.terminate())
+  const name = part(documentName(scriptId))
+  socket.on('open', () => {
+    socket.send(Uint8Array.from([...name, 2, 0, ...part('cookie')]))
+    socket.send(Uint8Array.from([...name, 0, 2, ...part(update)]))
+  })
+  return new Promise((done) => {
+    socket.on('message', (data: Buffer) => {
+      if (data[name.length] === 8) done(data[name.length + 1] === 1)
+    })
+  })
+}
+
+it('登录后不等主机回应就发来的改动，不该收的照样不收', async () => {
+  const { owner, invite, write, dataDir } = await startTeam()
+  const [editor, viewer] = [await invite('小林', 'editor'), await invite('阿青', 'viewer')]
+  const attempt = async (who: Computer, status: string, format: number) => {
+    const script = await write('抢先', SHOTS)
+    tamper(dataDir, 'UPDATE scripts SET status = ? WHERE id = ?', status, script.id)
+    const { doc } = await open(owner, script.id).ready()
+    const mine = new Y.Doc()
+    Y.applyUpdate(mine, Y.encodeStateAsUpdate(doc))
+    contentOf(mine).delete(0, 1)
+    return rush(who, script.id, Y.encodeStateAsUpdate(mine, Y.encodeStateVector(doc)), format)
+  }
+  expect(await attempt(editor, 'draft', FORMAT_VERSION)).toBe(true)
+  expect(await attempt(viewer, 'draft', FORMAT_VERSION)).toBe(false)
+  expect(await attempt(editor, 'approved', FORMAT_VERSION)).toBe(false)
+  expect(await attempt(editor, 'draft', FORMAT_VERSION - 1)).toBe(false)
 })
 
 it('改身份立即生效，不用重新登录', async () => {
