@@ -69,6 +69,7 @@ JUBEN_SCRIPTS=<放着「…-纯剧本.md」的文件夹> pnpm vitest run package
 | `packages/contract` | 接口和协作通知的格式，页面和主机共用             |
 | `apps/server`       | 主机：登录、权限、接口、协作、数据库、图片       |
 | `apps/web`          | 页面；`e2e` 是两个窗口的验收测试                 |
+| `patches`           | 对第三方库的修改，原因写在里面的 README          |
 
 ## 改数据库结构
 
