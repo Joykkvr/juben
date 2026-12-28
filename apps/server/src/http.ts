@@ -1,6 +1,7 @@
-import { ERROR_STATUS } from '@juben/contract'
+import { ERROR_STATUS, MAX_IMAGE_BYTES } from '@juben/contract'
 import type { ErrorCode, Role, Route } from '@juben/contract'
 import type { Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { z } from 'zod'
 import type { Session } from './auth/session.ts'
 import { isSameOrigin, sessionFrom } from './auth/session.ts'
@@ -70,8 +71,15 @@ export function mountPublic<P extends z.ZodType, B extends z.ZodType, R extends 
   })
 }
 
-/** 所有 /api 请求先过这里：核对来源、认出是谁。 */
+/** 一次请求最多收这么多：一张最大的参考图，加上缩略图和表单。 */
+const MAX_BODY_BYTES = MAX_IMAGE_BYTES + 1024 * 1024
+
+/** 所有 /api 请求先过这里：限制大小、核对来源、认出是谁。 */
 export function guard(app: App, db: Db): void {
+  const tooLarge = () => {
+    throw new ApiError('too_large', '内容太大了，图片不能超过 20 MB')
+  }
+  app.use('/api/*', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge }))
   app.use('/api/*', async (c, next) => {
     if (c.req.method !== 'GET' && !isSameOrigin(c.req.header('origin'), c.req.header('host'))) {
       throw new ApiError('forbidden', '请求不是从剧本应用的页面发出的')

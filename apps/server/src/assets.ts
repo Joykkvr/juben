@@ -64,8 +64,6 @@ const dimension = (value: FormDataEntryValue | null): number => {
 export function assetRoutes(app: App, { db, assets }: Services): void {
   app.post(paths.assets, async (c) => {
     const { user } = requireRole(c.get('session'), 'editor')
-    const declared = Number(c.req.header('content-length') ?? 0)
-    if (declared > MAX_IMAGE_BYTES + MAX_THUMBNAIL_BYTES + 10_000) throw new ApiError('too_large', '图片不能超过 20 MB')
     const form = await c.req.formData()
     const image = await readImage(form.get('image'), MAX_IMAGE_BYTES, '图片')
     const thumbnail = await readImage(form.get('thumbnail'), MAX_THUMBNAIL_BYTES, '缩略图')

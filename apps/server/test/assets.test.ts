@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { assetSchema, MAX_IMAGE_BYTES, paths } from '@juben/contract'
+import { api, assetSchema, MAX_IMAGE_BYTES, paths } from '@juben/contract'
 import { expect, it } from 'vitest'
 import type { Computer } from './harness.ts'
 import { startTeam } from './harness.ts'
@@ -44,6 +44,23 @@ it('超过 20 MB 的拒收', async () => {
   const big = new Uint8Array(MAX_IMAGE_BYTES + 1)
   big.set(PNG)
   expect((await upload(owner, big)).status).toBe(413)
+})
+
+it('没登录的人往别的接口发超大的内容，收到一半就不收了', async () => {
+  const { computer } = await startTeam()
+  const piece = new Uint8Array(1024 * 1024)
+  let sent = 0
+  // 不说总共多大，一段一段发。
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      sent += 1
+      if (sent > 200) controller.close()
+      else controller.enqueue(piece)
+    },
+  })
+  const response = await computer().fetch(api.join.path, { method: 'POST', body, duplex: 'half' } as RequestInit)
+  expect(response.status).toBe(413)
+  expect(sent).toBeLessThan(100)
 })
 
 it('没登录看不到图片，只读身份不能上传，编号不能写成路径', async () => {

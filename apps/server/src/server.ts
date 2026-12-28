@@ -7,6 +7,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { healthSchema, paths } from '@juben/contract'
 import { newId } from '@juben/script'
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import { AssetStore, assetRoutes } from './assets.ts'
 import { authRoutes } from './auth/routes.ts'
 import { Collab } from './collab/collab.ts'
@@ -79,12 +80,13 @@ export async function startServer(options: ServerOptions) {
 
     if (options.webDir && existsSync(join(options.webDir, 'index.html'))) {
       const root = resolve(options.webDir)
-      app.use('/assets/*', async (c, next) => {
-        await next()
-        if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable')
-      })
-      app.use(serveStatic({ root }))
-      // 其他地址都交给页面自己处理。不缓存，主机升级后刷新就是新版。
+      const cache = (value: string) => (_path: string, c: Context) => c.header('Cache-Control', value)
+      // 这些文件的名字里带内容摘要，内容变了名字就变，可以一直缓存。找不到就是 404，不能拿页面顶替。
+      app.use('/assets/*', serveStatic({ root, onFound: cache('public, max-age=31536000, immutable') }))
+      app.get('/assets/*', (c) => c.notFound())
+      // 其他文件每次都要问主机有没有变，主机升级后刷新就是新版。
+      app.use(serveStatic({ root, onFound: cache('no-cache') }))
+      // 其他地址都交给页面自己处理。
       app.get('*', async (c) =>
         c.html(await readFile(join(root, 'index.html'), 'utf8'), 200, { 'Cache-Control': 'no-cache' }),
       )
