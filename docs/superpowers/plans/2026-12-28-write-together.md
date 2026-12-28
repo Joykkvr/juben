@@ -361,7 +361,7 @@
 
 ### Task 19: 速度、自动检查和说明
 
-- [ ] 内容：[2026-12-28-write-together/task-19.md](2026-12-28-write-together/task-19.md)
+- [x] 内容：[2026-12-28-write-together/task-19.md](2026-12-28-write-together/task-19.md)
 - 做完能看到：300 镜的剧本打开和打字都不卡；以后每次提交，GitHub 会在 Windows、Mac、Linux 上自动检查；README 写清楚怎么用。
 - 怎么验证：`pnpm e2e`，新增 1 条，共 35 条。
 

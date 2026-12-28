@@ -52,7 +52,7 @@ const fixture: (no: 1 | 2 | 3) => Promise<string>
 
 ---
 
-- [ ] **Step 1: 写速度测试**
+- [x] **Step 1: 写速度测试**
 
 把 3 号样本重复 9 遍，凑成 306 镜，另一个窗口同时在改。要求 3 秒内打开，每次按键的处理时间中位数低于 50 毫秒。
 
@@ -107,7 +107,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test speed.spec
 
 预期：通过，显示 `1 passed`。这里只是确认已经达到要求，不用先看到失败。如果超了，先查 `blocks.ts` 里的计算有没有每次按键都重算全部镜头。
 
-- [ ] **Step 2: 写自动检查**
+- [x] **Step 2: 写自动检查**
 
 页面测试在 Linux 和 Windows 上各跑一遍，主机和规则的测试三种系统都跑。推到 GitHub 之后才会运行，现在只是把设置写好。
 
@@ -159,7 +159,7 @@ jobs:
       - run: pnpm e2e
 ```
 
-- [ ] **Step 3: 写说明**
+- [x] **Step 3: 写说明**
 
 新建 `README.md`：
 
@@ -249,7 +249,7 @@ pnpm db:generate
 ```
 ````
 
-- [ ] **Step 4: 全部检查一遍并提交**
+- [x] **Step 4: 全部检查一遍并提交**
 
 运行：
 
