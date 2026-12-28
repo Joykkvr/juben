@@ -271,7 +271,7 @@
 
 ### Task 4: 协作数据的移动、批量修改和撤销
 
-- [ ] 内容：[2026-12-28-write-together/task-04.md](2026-12-28-write-together/task-04.md)
+- [x] 内容：[2026-12-28-write-together/task-04.md](2026-12-28-write-together/task-04.md)
 - 做完能看到：几个人同时改同一份数据不会互相弄丢：移动时别人打的字还在原来那一镜；撤销只撤自己的。
 - 怎么验证：`pnpm test`，新增 21 条。
 

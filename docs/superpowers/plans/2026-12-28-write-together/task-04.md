@@ -76,7 +76,7 @@ function repairIds(ydoc: Y.Doc): number
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 `peers.ts` 模拟几个人各拿一份数据同时改，再互相同步。
 
@@ -428,7 +428,7 @@ it('说明文字夹在镜之间也能一起移动', () => {
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -438,7 +438,7 @@ pnpm vitest run packages/script/test/collab.test.ts
 
 预期：失败，提示 `createScriptDoc is not a function`。
 
-- [ ] **Step 3: 写协作数据的创建和读取**
+- [x] **Step 3: 写协作数据的创建和读取**
 
 初始内容只能由主机写一次；页面也写的话，重连时内容会重复。
 
@@ -512,7 +512,7 @@ export function repairIds(ydoc: Y.Doc): number {
 }
 ```
 
-- [ ] **Step 4: 写移动、复制、删除、批量改**
+- [x] **Step 4: 写移动、复制、删除、批量改**
 
 这些操作直接改协作数据，不经过编辑器。编辑器是拿新旧两份文档从两头往中间比对，一次改好几处时，它可能把第 2 镜的内容改写成第 3 镜，正在第 3 镜打字的人就写到别处去了。
 
@@ -627,7 +627,7 @@ export function removeImage(content: Y.XmlFragment, index: number, assetId: stri
 }
 ```
 
-- [ ] **Step 5: 写撤销**
+- [x] **Step 5: 写撤销**
 
 协作库自带的撤销管理器不够用，多两条规则：撤销「新建镜」时，里面有别人写的字就保留；撤销移动时，内容被别人改过就带着现在的内容移回去，不恢复旧内容。
 
@@ -831,7 +831,7 @@ export class ScriptUndoManager extends Y.UndoManager {
 +export * from './ydoc.ts'
 ```
 
-- [ ] **Step 6: 运行，确认通过**
+- [x] **Step 6: 运行，确认通过**
 
 运行：
 
@@ -841,7 +841,7 @@ pnpm vitest run packages/script/test/collab.test.ts
 
 预期：通过，显示 `Tests 21 passed (21)`。
 
-- [ ] **Step 7: 全部检查一遍并提交**
+- [x] **Step 7: 全部检查一遍并提交**
 
 运行：
 
