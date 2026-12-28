@@ -8,11 +8,12 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "db:generate": "pnpm --filter @juben/server exec prisma generate",
     "typecheck": "pnpm -r --parallel exec tsc -p .",
     "lint": "eslint . && prettier --check .",
     "format": "eslint --fix . && prettier --write .",
     "test": "vitest run",
-    "prepare": "husky"
+    "prepare": "husky && pnpm db:generate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -283,7 +283,7 @@
 
 ### Task 6: 数据库
 
-- [ ] 内容：[2026-12-28-write-together/task-06.md](2026-12-28-write-together/task-06.md)
+- [x] 内容：[2026-12-28-write-together/task-06.md](2026-12-28-write-together/task-06.md)
 - 做完能看到：主机第一次启动自己建库，以后启动自己升级；升级失败整体撤回；同一份数据不会被两个主机同时写。
 - 怎么验证：`pnpm test`，新增 6 条。
 

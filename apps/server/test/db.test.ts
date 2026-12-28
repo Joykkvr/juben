@@ -1,0 +1,76 @@
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import Database from 'better-sqlite3'
+import { expect, it } from 'vitest'
+import { migrate } from '../src/db/migrate.ts'
+import { openDatabase } from '../src/db/open.ts'
+import { temporaryDirectory } from './temporary.ts'
+
+const MIGRATIONS = fileURLToPath(new URL('../prisma/migrations', import.meta.url))
+
+/** 复制一份真实的迁移，再加一个新的，模拟应用升级。 */
+function withExtraMigration(sql: string): string {
+  const directory = join(temporaryDirectory(), 'migrations')
+  cpSync(MIGRATIONS, directory, { recursive: true })
+  mkdirSync(join(directory, '9999_extra'))
+  writeFileSync(join(directory, '9999_extra', 'migration.sql'), sql)
+  return directory
+}
+
+const tables = (file: string) => {
+  const db = new Database(file, { readonly: true })
+  const names = db.prepare<[], string>("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all()
+  db.close()
+  return names
+}
+
+it('第一次打开建好全部表，再打开不重复执行', () => {
+  const file = join(temporaryDirectory(), 'juben.db')
+  expect(migrate(file, MIGRATIONS)).toEqual(['0001_init'])
+  expect(tables(file)).toEqual(
+    expect.arrayContaining(['users', 'devices', 'invites', 'projects', 'scripts', 'script_docs', 'assets', 'settings']),
+  )
+  expect(migrate(file, MIGRATIONS)).toEqual([])
+})
+
+it('升级只执行新增的迁移', () => {
+  const file = join(temporaryDirectory(), 'juben.db')
+  migrate(file, MIGRATIONS)
+  expect(migrate(file, withExtraMigration('CREATE TABLE extra (id TEXT);'))).toEqual(['9999_extra'])
+  expect(tables(file)).toContain('extra')
+})
+
+it('升级中途失败就整体撤回', () => {
+  const file = join(temporaryDirectory(), 'juben.db')
+  migrate(file, MIGRATIONS)
+  const broken = withExtraMigration('CREATE TABLE extra (id TEXT); 这不是 SQL;')
+  expect(() => migrate(file, broken)).toThrow()
+  expect(tables(file)).not.toContain('extra')
+  expect(migrate(file, MIGRATIONS)).toEqual([])
+})
+
+it('数据比应用新时拒绝打开', () => {
+  const file = join(temporaryDirectory(), 'juben.db')
+  migrate(file, withExtraMigration('CREATE TABLE extra (id TEXT);'))
+  expect(() => migrate(file, MIGRATIONS)).toThrow('请安装新版应用')
+})
+
+it('同一份数据不能被两个主机同时使用，关掉之后可以再打开', async () => {
+  const directory = temporaryDirectory()
+  const first = await openDatabase(directory)
+  await expect(openDatabase(directory)).rejects.toThrow('正在被另一个主机程序使用')
+  await first.close()
+  await (await openDatabase(directory)).close()
+})
+
+it('写入等硬盘确认，外键有效', async () => {
+  const { db, close } = await openDatabase(temporaryDirectory())
+  const read = async (name: string) => Object.values((await db.$queryRawUnsafe<object[]>(`PRAGMA ${name}`))[0]!)[0]
+  expect([await read('journal_mode'), Number(await read('synchronous')), Number(await read('foreign_keys'))]).toEqual([
+    'wal',
+    2,
+    1,
+  ])
+  await close()
+})

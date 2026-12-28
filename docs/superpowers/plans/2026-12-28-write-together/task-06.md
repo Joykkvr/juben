@@ -39,7 +39,7 @@ function temporaryDirectory(): string
 
 ---
 
-- [ ] **Step 1: 建主机包和数据表**
+- [x] **Step 1: 建主机包和数据表**
 
 `script_docs` 里的完整数据是准的，`scripts` 里的格数、镜数、总时长只是给列表用的副本。装依赖时会下载 Prisma 的程序，国内网络可能断线，重试即可；也可以先运行 `export PRISMA_ENGINES_MIRROR=https://registry.npmmirror.com/-/binary/prisma`。
 
@@ -276,7 +276,7 @@ pnpm install
 
 预期：输出里有 `Generated Prisma Client`，最后一行以 `Done in` 开头。
 
-- [ ] **Step 2: 加第一个迁移文件**
+- [x] **Step 2: 加第一个迁移文件**
 
 用户电脑上没有 Prisma 命令行，所以主机自己按顺序执行这些 SQL。下面的内容由 `prisma migrate diff` 从数据表生成，写好后核对两边一致。
 
@@ -403,7 +403,7 @@ pnpm --filter @juben/server exec prisma migrate diff --from-migrations prisma/mi
 
 预期：`No difference detected`。
 
-- [ ] **Step 3: 写测试**
+- [x] **Step 3: 写测试**
 
 新建 `apps/server/test/temporary.ts`：
 
@@ -510,7 +510,7 @@ it('写入等硬盘确认，外键有效', async () => {
 })
 ```
 
-- [ ] **Step 4: 运行，确认失败**
+- [x] **Step 4: 运行，确认失败**
 
 运行：
 
@@ -520,7 +520,7 @@ pnpm vitest run apps/server/test/db.test.ts
 
 预期：失败，提示 `Cannot find module '../src/db/migrate.ts'`。
 
-- [ ] **Step 5: 写升级**
+- [x] **Step 5: 写升级**
 
 所有待执行的迁移放在同一个事务里，任何一步失败就整体撤回。数据比应用新时拒绝打开，避免旧版应用弄坏它。
 
@@ -573,7 +573,7 @@ export function migrate(file: string, directory: string): string[] {
 }
 ```
 
-- [ ] **Step 6: 写打开数据库**
+- [x] **Step 6: 写打开数据库**
 
 两处要注意：用 SQLite 的文件锁占住数据文件夹，程序异常退出时系统会自动放开；`synchronous` 要改成 `FULL`，默认设置下断电可能丢掉刚保存的内容，而「已保存」必须是真的写进了硬盘。
 
@@ -637,7 +637,7 @@ export async function openDatabase(directory: string, migrations = MIGRATIONS) {
 }
 ```
 
-- [ ] **Step 7: 运行，确认通过**
+- [x] **Step 7: 运行，确认通过**
 
 运行：
 
@@ -647,7 +647,7 @@ pnpm vitest run apps/server/test/db.test.ts
 
 预期：通过，显示 `Tests 6 passed (6)`。
 
-- [ ] **Step 8: 全部检查一遍并提交**
+- [x] **Step 8: 全部检查一遍并提交**
 
 运行：
 
