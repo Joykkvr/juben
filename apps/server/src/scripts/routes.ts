@@ -55,15 +55,7 @@ const withoutIds = (node: JSONContent): JSONContent => ({
   ...(node.content ? { content: node.content.map(withoutIds) } : {}),
 })
 
-export function scriptRoutes(app: App, { db }: Services): void {
-  /** 剧本现在的内容。 */
-  async function read(scriptId: string): Promise<Y.Doc> {
-    const { state } = await db.scriptDoc.findUniqueOrThrow({ where: { scriptId } })
-    const ydoc = new Y.Doc()
-    Y.applyUpdate(ydoc, state)
-    return ydoc
-  }
-
+export function scriptRoutes(app: App, { db, collab }: Services): void {
   async function create(
     user: User,
     input: { projectId: string; title: string; defaultTarget: number; doc: JSONContent },
@@ -123,12 +115,13 @@ export function scriptRoutes(app: App, { db }: Services): void {
       data: { ...body, updatedAt: new Date(), updatedById: session.user.id },
       include: withEditor,
     })
+    await collab.refresh()
     return toView(script)
   })
 
   mount(app, api.copyScript, async ({ params, session }) => {
     const source = await requireScript(db, params.id)
-    const doc = withoutIds(readScriptDoc(await read(source.id)).toJSON() as JSONContent)
+    const doc = withoutIds(readScriptDoc(await collab.read(source.id)).toJSON() as JSONContent)
     return create(session.user, {
       projectId: source.projectId,
       title: `${source.title} 副本`,
@@ -140,6 +133,7 @@ export function scriptRoutes(app: App, { db }: Services): void {
   mount(app, api.trashScript, async ({ params }) => {
     assertDraft(await requireScript(db, params.id), '删除')
     await db.script.update({ where: { id: params.id }, data: { deletedAt: new Date() } })
+    await collab.refresh()
     return ok
   })
 
@@ -193,7 +187,7 @@ export function scriptRoutes(app: App, { db }: Services): void {
     const id = idSchema.safeParse(c.req.param('id'))
     if (!id.success) throw notFound('剧本')
     const script = await requireScript(db, id.data)
-    const outline = buildOutline(readScriptDoc(await read(script.id)), script.defaultTarget)
+    const outline = buildOutline(readScriptDoc(await collab.read(script.id)), script.defaultTarget)
     const workbook = await buildWorkbook(script.title, outline)
     return c.body(new Uint8Array(workbook), 200, {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

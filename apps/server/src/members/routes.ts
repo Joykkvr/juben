@@ -13,7 +13,7 @@ import { nextColor } from './colors.ts'
 const INVITE_DAYS = 7
 const ok = { ok: true } as const
 
-export function memberRoutes(app: App, { db, port }: Services): void {
+export function memberRoutes(app: App, { db, collab, port }: Services): void {
   async function invite(userId: string): Promise<Invite> {
     const code = newSecret()
     const now = new Date()
@@ -88,6 +88,8 @@ export function memberRoutes(app: App, { db, port }: Services): void {
         await tx.invite.deleteMany({ where: { userId: user.id, usedAt: null } })
       }
     })
+    if (disabled) collab.signOut((session) => session.user.id === user.id)
+    else await collab.refresh()
     return ok
   })
 
@@ -97,6 +99,7 @@ export function memberRoutes(app: App, { db, port }: Services): void {
       data: { revokedAt: new Date() },
     })
     if (revoked.count === 0) throw notFound('这台电脑')
+    collab.signOut((session) => session.deviceId === params.id)
     return ok
   })
 }

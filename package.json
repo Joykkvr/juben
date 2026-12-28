@@ -8,6 +8,8 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "dev:host": "node --watch apps/server/src/main.ts --data .data --owner-key dev",
+    "start": "node apps/server/src/main.ts",
     "db:generate": "pnpm --filter @juben/server exec prisma generate",
     "typecheck": "pnpm -r --parallel exec tsc -p .",
     "lint": "eslint . && prettier --check .",

@@ -193,7 +193,7 @@ interface Services {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 `peer.ts` 模拟一个打开剧本的窗口。`restart.test.ts` 用命令行启动主机，再强制结束它。
 
@@ -616,7 +616,7 @@ it('端口被占用时说明原因并退出', async () => {
 }, 30_000)
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -626,7 +626,7 @@ pnpm vitest run apps/server/test/collab.test.ts --bail 1
 
 预期：失败，`1 failed`，因为主机还没有协作服务。加了 `--bail 1`，第一条不通过就停。
 
-- [ ] **Step 3: 写协作服务**
+- [x] **Step 3: 写协作服务**
 
 用 Hocuspocus，这几处和它的默认做法不同：
 
@@ -897,7 +897,7 @@ export class Collab {
 }
 ```
 
-- [ ] **Step 4: 接到主机上**
+- [x] **Step 4: 接到主机上**
 
 关闭主机时先存好没存的内容，再关数据库。
 
@@ -972,7 +972,7 @@ export class Collab {
    }
 ```
 
-- [ ] **Step 5: 让其他接口通知协作服务**
+- [x] **Step 5: 让其他接口通知协作服务**
 
 停用、改身份、改名、删除后，正开着剧本的人立即生效。复制和导出改成读内存里的内容，刚写的字也在里面。
 
@@ -1089,7 +1089,7 @@ export class Collab {
        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ```
 
-- [ ] **Step 6: 写命令行入口**
+- [x] **Step 6: 写命令行入口**
 
 端口被占用时说明原因并退出，不自动换端口，因为成员已经记住了地址。
 
@@ -1161,7 +1161,7 @@ try {
      "lint": "eslint . && prettier --check .",
 ```
 
-- [ ] **Step 7: 运行，确认通过**
+- [x] **Step 7: 运行，确认通过**
 
 运行：
 
@@ -1171,7 +1171,7 @@ pnpm vitest run apps/server/test/collab.test.ts apps/server/test/retry.test.ts a
 
 预期：通过，显示 `Tests 20 passed (20)`。约 20 秒，其中一条要等 10 秒后的自动重试。
 
-- [ ] **Step 8: 全部检查一遍并提交**
+- [x] **Step 8: 全部检查一遍并提交**
 
 运行：
 

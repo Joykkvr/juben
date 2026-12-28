@@ -301,7 +301,7 @@
 
 ### Task 9: 多人协作和保存
 
-- [ ] 内容：[2026-12-28-write-together/task-09.md](2026-12-28-write-together/task-09.md)
+- [x] 内容：[2026-12-28-write-together/task-09.md](2026-12-28-write-together/task-09.md)
 - 做完能看到：几台电脑同时改同一份剧本，内容自动合并并写进主机硬盘；主机被强制结束后再启动，大家写的都还在。主机可以用命令启动。
 - 怎么验证：`pnpm test`，新增 20 条。
 

@@ -4,6 +4,7 @@ import { healthSchema, paths } from '@juben/contract'
 import { newId } from '@juben/script'
 import { Hono } from 'hono'
 import { authRoutes } from './auth/routes.ts'
+import { Collab } from './collab/collab.ts'
 import { openDatabase } from './db/open.ts'
 import { guard, handleErrors } from './http.ts'
 import type { Env } from './http.ts'
@@ -25,6 +26,7 @@ export interface ServerOptions {
 export async function startServer(options: ServerOptions) {
   const database = await openDatabase(options.dataDir)
   const { db } = database
+  const collab = new Collab(db, options.version)
   try {
     const hostId = (await readSetting(db, SETTINGS.hostId)) ?? newId()
     await writeSetting(db, SETTINGS.hostId, hostId)
@@ -32,6 +34,7 @@ export async function startServer(options: ServerOptions) {
     let port = options.port
     const services: Services = {
       db,
+      collab,
       ownerKey: options.ownerKey,
       hostId,
       version: options.version,
@@ -59,11 +62,13 @@ export async function startServer(options: ServerOptions) {
       }) as Server
       listening.once('error', fail)
     })
+    collab.attach(server)
 
     return {
       port,
       hostId,
       async close() {
+        await collab.close()
         await new Promise((done) => {
           server.close(done)
           server.closeAllConnections()
@@ -72,6 +77,7 @@ export async function startServer(options: ServerOptions) {
       },
     }
   } catch (error) {
+    await collab.close()
     await database.close()
     throw error
   }

@@ -15,7 +15,7 @@ export async function requireProject(db: Db, id: string) {
   return project
 }
 
-export function projectRoutes(app: App, { db }: Services): void {
+export function projectRoutes(app: App, { db, collab }: Services): void {
   mount(app, api.projects, async () => {
     const projects = await db.project.findMany({
       where: { deletedAt: null },
@@ -55,6 +55,7 @@ export function projectRoutes(app: App, { db }: Services): void {
     })
     if (approved > 0) throw new ApiError('conflict', `里面有 ${approved} 份已批准的剧本，要先退回草稿才能删除`)
     await db.project.update({ where: { id: params.id }, data: { deletedAt: new Date() } })
+    await collab.refresh()
     return ok
   })
 }
