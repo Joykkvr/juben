@@ -6,8 +6,9 @@ export const editorOf = (page: Page): Locator => page.locator('.script-editor')
 
 type View = 'script' | 'table' | 'board'
 
-export async function openScript(page: Page, id: string, view: View = 'script'): Promise<void> {
-  await page.goto(`/scripts/${id}?view=${view}`)
+/** base 是网线的地址，不填就直接连主机。 */
+export async function openScript(page: Page, id: string, view: View = 'script', base = ''): Promise<void> {
+  await page.goto(`${base}/scripts/${id}?view=${view}`)
   await page.locator('.script-editor[contenteditable=true]').waitFor({ state: 'attached' })
 }
 

@@ -6,7 +6,12 @@ import * as Y from 'yjs'
 import { createStore } from 'zustand/vanilla'
 import { PausableProvider } from './provider.ts'
 
-export type SaveState = { state: 'saving' } | { state: 'saved'; at: Date } | { state: 'failed'; reason: string }
+export type SaveState =
+  | { state: 'saving' }
+  | { state: 'saved'; at: Date }
+  | { state: 'failed'; reason: string }
+  /** 主机没有收下：刚写完还没送到，剧本就变成只读了。 */
+  | { state: 'refused' }
 
 export interface SessionState {
   /** 打开中、可以用、已经被删除、读不出来。 */
@@ -18,6 +23,8 @@ export interface SessionState {
   title: string
   defaultTarget: number
   save: SaveState
+  /** 自己写的内容里，还有没存进主机硬盘的。 */
+  unsaved: boolean
   /** 其他正开着这份剧本的窗口。 */
   others: Presence[]
 }
@@ -38,18 +45,26 @@ export class ScriptSession {
     title: '',
     defaultTarget: DEFAULT_TARGET_SECONDS,
     save: { state: 'saved', at: new Date() },
+    unsaved: false,
     others: [],
   }))
   private readonly socket: HocuspocusProviderWebsocket
   private readonly cleanups: (() => void)[] = []
   private lastHeard = 0
+  private wentOffline = 0
+  /** 这次连上以后，主机有没有说过保存到了哪里。说过，下面两个数才有意义。 */
+  private toldSaved = false
   private dirtyRev = 0
   private savedRev = 0
   private savedAt = new Date()
   private hostVersion = ''
+  private left = false
 
   constructor(scriptId: string, me: Person, onDisconnect: () => void) {
     this.me = me
+    this.doc.on('update', (_update: Uint8Array, origin: unknown) => {
+      if (origin !== this.provider && !this.store.getState().unsaved) this.store.setState({ unsaved: true })
+    })
     const url = new URL(`${paths.collab}?format=${FORMAT_VERSION}`, location.href)
     url.protocol = url.protocol.replace('http', 'ws')
     this.socket = new HocuspocusProviderWebsocket({
@@ -61,6 +76,8 @@ export class ScriptSession {
       messageReconnectTimeout: BEAT_TIMEOUT_MS,
       onMessage: () => (this.lastHeard = Date.now()),
       onDisconnect: () => {
+        // 主机可能是重启了，断线前送到的内容不一定存进了硬盘。等连上后它重新说。
+        this.toldSaved = false
         this.dirtyRev = this.savedRev = 0
         this.refresh()
         onDisconnect()
@@ -80,20 +97,34 @@ export class ScriptSession {
         this.socket.disconnect()
       },
     })
+    this.provider.on('refused', () => this.store.setState({ save: { state: 'refused' } }))
     this.provider.attach()
     this.presence().on('change', () => this.refreshOthers())
     this.setPresence('user', me)
 
     const timer = setInterval(() => this.refresh(), 1_000)
     this.cleanups.push(() => clearInterval(timer))
-    this.listen('offline', () => this.store.setState({ online: false }))
+    this.listen('offline', () => {
+      this.wentOffline = Date.now()
+      this.refresh()
+    })
     this.listen('beforeunload', (event) => {
-      if (this.provider.hasUnsyncedChanges) event.preventDefault()
+      const { unsaved, online, save } = this.store.getState()
+      // 已经送到主机、正等着存的不用拦，主机最多 3 秒就会存好。
+      if (unsaved && (!online || this.provider.hasUnsyncedChanges || save.state === 'failed')) event.preventDefault()
     })
   }
 
   setPresence<K extends keyof Presence>(key: K, value: Presence[K]): void {
     this.presence().setLocalStateField(key, value)
+  }
+
+  /** 人离开了剧本页，连接留在后台补存内容。别人马上看不到这个窗口。 */
+  hide(): void {
+    this.left = true
+    // 拼音拼到一半就离开时，还收着别人的改动。不放开的话，重连后也补送不了。
+    this.provider.resume()
+    this.presence().setLocalState(null)
   }
 
   destroy(): void {
@@ -116,9 +147,11 @@ export class ScriptSession {
   private receive(message: ServerMessage): void {
     switch (message.t) {
       case 'dirty':
+        this.toldSaved = true
         this.dirtyRev = message.rev
         break
       case 'saved':
+        this.toldSaved = true
         this.savedRev = message.rev
         this.savedAt = new Date(message.at)
         break
@@ -128,6 +161,8 @@ export class ScriptSession {
       case 'state': {
         const { canEdit, title, defaultTarget } = message
         this.hostVersion = message.version
+        // 又能写了：把刚才没收下的重新送一遍。
+        if (canEdit && this.store.getState().save.state === 'refused') this.provider.forceSync()
         this.store.setState({ canEdit, title, defaultTarget, upgrade: upgradeFor(message) })
         break
       }
@@ -140,9 +175,12 @@ export class ScriptSession {
   }
 
   private refresh(): void {
-    const { phase, save, upgrade } = this.store.getState()
-    const online = navigator.onLine && this.provider.synced && Date.now() - this.lastHeard < BEAT_TIMEOUT_MS
-    const settled = !this.provider.hasUnsyncedChanges && this.savedRev >= this.dirtyRev
+    const { phase, save, unsaved, upgrade } = this.store.getState()
+    // 电脑报告断网后，又收到了主机的消息，就还算连着：主机就是这台电脑时，没有网络也能用。
+    const heard = this.lastHeard > this.wentOffline && Date.now() - this.lastHeard < BEAT_TIMEOUT_MS
+    const online = this.provider.synced && heard
+    const settled = this.toldSaved ? !this.provider.hasUnsyncedChanges && this.savedRev >= this.dirtyRev : !unsaved
+    if (settled && unsaved) this.store.setState({ unsaved: false })
     if (online && phase === 'opening') this.store.setState({ phase: 'ready' })
     if (online !== this.store.getState().online) this.store.setState({ online })
 
@@ -153,7 +191,7 @@ export class ScriptSession {
     } else if (save.state === 'saved') {
       this.store.setState({ save: { state: 'saving' } })
     }
-    if (upgrade === 'reload' && online && settled) {
+    if (upgrade === 'reload' && online && settled && !this.left) {
       sessionStorage.setItem(RELOADED, this.hostVersion)
       location.reload()
     }

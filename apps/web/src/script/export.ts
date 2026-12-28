@@ -9,7 +9,7 @@ import type { Opened } from './editor/editor.ts'
 const contentOf = ({ editor }: Opened) => editor.editor.state.doc.toJSON() as JSONContent
 const markdownFile = (text: string) => new Blob([text], { type: 'text/markdown' })
 
-function copy(text: string): void {
+export function copy(text: string): void {
   if (copyText(text)) toast.success('已复制')
   else toast.error('复制失败，请用导出')
 }

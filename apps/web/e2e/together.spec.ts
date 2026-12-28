@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { api } from '@juben/contract'
 import { caret, cell, editorOf, openScript, openTogether, same, shotAt, textOf } from './editor.ts'
 import { expect, test } from './host.ts'
+import type { Host } from './host.ts'
 import { small } from './samples.ts'
 
 /** 模拟中文输入法：先出现拼音，选字后变成汉字。 */
@@ -59,24 +60,83 @@ test('两个人在同一段里各写 200 字，一个用输入法，400 字都�
   await same(a, b)
 })
 
+/** 管理员从一根网线连主机，小林直接连。 */
+async function openWired(host: Host) {
+  const id = await host.script(small('甲乙'))
+  const wire = await host.wire()
+  const [{ page: a }, { page: b }] = [await host.owner(), await host.member('小林')]
+  await Promise.all([openScript(a, id, 'script', wire.url), openScript(b, id)])
+  return { a, b, wire }
+}
+
 test('断网时锁住，恢复后自动合并，断网前后写的都在', async ({ host }) => {
-  const [a, b] = await openTogether(host, small('甲乙'))
+  const { a, b, wire } = await openWired(host)
   await caret(cell(a, 1))
   await a.keyboard.type('断网前')
-  await a.context().setOffline(true)
+  wire.cut()
+  await a.keyboard.type('刚断网')
   await expect(editorOf(a)).toHaveAttribute('contenteditable', 'false', { timeout: 10_000 })
   await expect(a.getByRole('alert')).toContainText('和主机断开了')
   await caret(cell(b, 2))
   await b.keyboard.type('断网时别人写的')
 
-  await a.context().setOffline(false)
+  wire.restore()
   await expect(editorOf(a)).toHaveAttribute('contenteditable', 'true', { timeout: 10_000 })
   await expect.poll(() => textOf(cell(a, 2))).toBe('乙断网时别人写的')
   await caret(cell(a, 1))
   await a.keyboard.type('恢复后')
-  await expect.poll(() => textOf(cell(b, 1))).toBe('甲断网前恢复后')
+  await expect.poll(() => textOf(cell(b, 1))).toBe('甲断网前刚断网恢复后')
   await same(a, b)
 })
+
+test('主机就是这台电脑时，没有网络也能打开和编辑', async ({ host }) => {
+  const id = await host.script(small('甲乙'))
+  const { page } = await host.owner()
+  // 浏览器说这台电脑没有网络。
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }))
+  await openScript(page, id)
+  // 用着的时候网络断了：先锁住，又收到主机的消息就放开。
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'false')
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true', { timeout: 6_000 })
+})
+
+for (const order of ['先选字再恢复', '先恢复再选字'] as const) {
+  test(`拼音拼到一半时断网，选完字才锁住，之后照常收到别人的改动：${order}`, async ({ host }) => {
+    const { a, b, wire } = await openWired(host)
+    const ime = await inputMethod(a)
+    await caret(cell(a, 1))
+    await ime.spell('hong si')
+    wire.cut()
+    await expect(a.getByRole('alert')).toContainText('和主机断开了', { timeout: 10_000 })
+    await expect(editorOf(a)).toHaveAttribute('contenteditable', 'true')
+    await caret(cell(b, 2))
+    await b.keyboard.type('断网时别人写的')
+    if (order === '先恢复再选字') {
+      wire.restore()
+      // 等它重新连上。
+      await a.waitForTimeout(4_000)
+    }
+    await ime.choose('红丝')
+    if (order === '先选字再恢复') {
+      await expect(editorOf(a)).toHaveAttribute('contenteditable', 'false')
+      wire.restore()
+    }
+    await expect(a.getByRole('alert')).toBeHidden({ timeout: 10_000 })
+    await expect(editorOf(a)).toHaveAttribute('contenteditable', 'true')
+    await expect.poll(() => textOf(cell(a, 2))).toBe('乙断网时别人写的')
+    await expect.poll(() => textOf(cell(b, 1))).toBe('甲红丝')
+    await caret(cell(b, 2))
+    await b.keyboard.type('。恢复后又写的')
+    await expect.poll(() => textOf(cell(a, 2))).toBe('乙断网时别人写的。恢复后又写的')
+    await caret(cell(a, 1))
+    await a.keyboard.type('绒')
+    await a.keyboard.press('Enter')
+    await a.keyboard.type('另起一段')
+    await expect.poll(() => textOf(shotAt(b, 1).locator('p[data-kind=visual]').nth(1))).toBe('另起一段')
+    await same(a, b)
+  })
+}
 
 test('主机卡住但连接没断，8 秒后也锁住，好了以后补上', async ({ host }) => {
   test.skip(process.platform === 'win32', 'Windows 不能让程序停在半路')
@@ -121,6 +181,23 @@ test('改成只读立即锁住，停用立即退出', async ({ host }) => {
   await owner.getByRole('menuitem', { name: '停用' }).click()
   await owner.getByRole('button', { name: '停用' }).click()
   await expect(page.getByRole('heading', { name: '这台电脑还没有加入' })).toBeVisible()
+})
+
+test('拼音拼到一半时被改成只读，选完字就锁住，之后照常看到别人的改动', async ({ host }) => {
+  const [a, b] = await openTogether(host, small('甲乙'))
+  const { call } = await host.owner()
+  const ime = await inputMethod(b)
+  await caret(cell(b, 1))
+  await ime.spell('hong si')
+  const { id } = (await call(api.members)).find(({ name }) => name === '小林')!
+  await call(api.updateMember, { params: { id }, body: { role: 'viewer' } })
+  await expect(b.getByText('只读', { exact: true })).toBeVisible()
+  await ime.choose('红丝')
+  await expect(editorOf(b)).toHaveAttribute('contenteditable', 'false')
+  await expect(b.getByRole('alert')).toContainText('你刚写的内容没有存进主机')
+  await caret(cell(a, 2))
+  await a.keyboard.type('改成只读以后写的')
+  await expect.poll(() => textOf(cell(b, 2))).toBe('乙改成只读以后写的')
 })
 
 test('剧本被删除时，正在看的人立刻知道', async ({ host }) => {

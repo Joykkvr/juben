@@ -8,6 +8,7 @@ import { api, createClient } from '@juben/contract'
 import type { Role } from '@juben/contract'
 import { expect, test as base } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
+import { Wire } from './wire.ts'
 
 const MAIN = fileURLToPath(new URL('../../server/src/main.ts', import.meta.url))
 export const OWNER_KEY = 'e2e'
@@ -21,6 +22,7 @@ export class Host {
   private readonly dir: string
   private child: ChildProcess | null = null
   private ownerPage: Promise<Person> | null = null
+  private readonly wires: Wire[] = []
 
   constructor(browser: Browser, dir: string) {
     this.browser = browser
@@ -62,6 +64,21 @@ export class Host {
 
   resume(): void {
     this.child!.kill('SIGCONT')
+  }
+
+  /** 经过一根网线打开页面，用来试断网。 */
+  async wire(): Promise<Wire> {
+    const wire = await new Wire(Number(new URL(this.url).port)).open()
+    this.wires.push(wire)
+    return wire
+  }
+
+  /** 测试结束时调用，不管有没有通过，不然主机程序会一直留着。 */
+  async close(): Promise<void> {
+    for (const wire of this.wires) wire.close()
+    await this.stop()
+    // Windows 上程序刚退出时文件可能还占着，多试几次。
+    await rm(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 
   /** 一个全新的浏览器环境，还没有加入。 */
@@ -118,12 +135,13 @@ export const test = base.extend<{ host: Host }>({
   host: async ({ browser }, use) => {
     const dir = await mkdtemp(join(tmpdir(), 'juben-e2e-'))
     const host = new Host(browser, dir)
-    await host.start()
-    await use(host)
-    expect(host.problems).toEqual([])
-    await host.stop()
-    // Windows 上程序刚退出时文件可能还占着，多试几次。
-    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    try {
+      await host.start()
+      await use(host)
+      expect(host.problems).toEqual([])
+    } finally {
+      await host.close()
+    }
   },
 })
 export { expect }

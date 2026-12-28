@@ -135,8 +135,10 @@ function SaveStatus({ opened }: { opened: Opened }) {
           ? `已保存 ${formatClock(save.at)}`
           : save.state === 'saving'
             ? '保存中'
-            : '保存失败'
-  const isBad = phase !== 'opening' && (!online || save.state === 'failed')
+            : save.state === 'refused'
+              ? '没有存进去'
+              : '保存失败'
+  const isBad = phase !== 'opening' && (!online || save.state === 'failed' || save.state === 'refused')
   return (
     <span
       role="status"

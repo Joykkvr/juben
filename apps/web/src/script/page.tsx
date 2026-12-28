@@ -20,6 +20,7 @@ import type { Opened } from './editor/editor.ts'
 import { pastePlain } from './editor/paste.ts'
 import { ImagesDialog } from './images-dialog.tsx'
 import { uploadImage } from './images.ts'
+import { leave } from './leave.ts'
 import { isEditable, ScriptSession } from './session.ts'
 import { BatchBar, BlockMenu, ColumnMenu, EditTools, SegmentTabs } from './tools.tsx'
 import { TopBar, VIEWS } from './top-bar.tsx'
@@ -56,7 +57,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
     return () => {
       setOpened(null)
       editor.destroy()
-      session.destroy()
+      leave(session)
     }
   }, [scriptId, id, name, color])
 
@@ -189,14 +190,17 @@ function Banner({ opened }: { opened: Opened }) {
       ? '应用升级了，这个页面现在只能看。有没送到的内容请先复制，再刷新页面。'
       : phase === 'ready' && !online
         ? '和主机断开了，正在重连。写过的内容都还在，连上后会自动合并。'
-        : save.state === 'failed'
-          ? `主机保存失败：${save.reason}。内容还在，主机正在重试，请先别关窗口。`
-          : null
+        : save.state === 'refused'
+          ? '这份剧本现在只能看，你刚写的内容没有存进主机。请先复制出来，再刷新页面。'
+          : save.state === 'failed'
+            ? `主机保存失败：${save.reason}。内容还在，主机正在重试，请先别关窗口。`
+            : null
   if (!message) return null
+  const needsReload = upgrade === 'locked' || (online && save.state === 'refused')
   return (
     <p role="alert" className="flex shrink-0 items-center gap-3 border-b bg-warning/15 px-4 py-2 text-[13px]">
       {message}
-      {upgrade === 'locked' && (
+      {needsReload && (
         <Button size="sm" onClick={() => location.reload()}>
           刷新
         </Button>

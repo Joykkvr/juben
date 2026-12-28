@@ -107,7 +107,8 @@ export class ScriptEditor {
       }
       this.syncActive()
     })
-    this.followSession()
+    this.syncSession()
+    this.cleanups.push(session.store.subscribe(() => this.syncSession()))
     this.followPointer()
     this.followInputMethod()
     this.cleanups.push(followUndoKeys(this.editor, session.undo))
@@ -152,27 +153,24 @@ export class ScriptEditor {
   }
 
   /** 能不能写、默认目标时长、谁在写，都跟着会话走。 */
-  private followSession(): void {
-    const follow = () => {
-      const state = this.session.store.getState()
-      const editable = isEditable(state)
-      if (this.editor.isEditable !== editable) this.editor.setEditable(editable, false)
-      const blocks = blocksOf(this.editor.state)
-      if (blocks.defaultTarget !== state.defaultTarget) {
-        this.editor.view.dispatch(changeBlocks(this.editor.state.tr, { defaultTarget: state.defaultTarget }))
-        this.ui.onOutline(blocksOf(this.editor.state).outline)
-      }
-      const writers = new Map<string, Person>()
-      for (const { user, writing } of state.others) {
-        // 同一个人开了两个窗口时，不拦自己。
-        if (user.id !== this.session.me.id) for (const id of writing) writers.set(id, user)
-      }
-      if (!sameWriters(writers, blocks.writers)) {
-        this.editor.view.dispatch(changeBlocks(this.editor.state.tr, { writers }))
-      }
+  private syncSession(): void {
+    const state = this.session.store.getState()
+    // 拼音还没选成字时先不锁，选完字再锁。锁住后编辑器收不到「选完了」，会一直当作还在拼。
+    const editable = isEditable(state) || (this.editor.isEditable && this.editor.view.composing)
+    if (this.editor.isEditable !== editable) this.editor.setEditable(editable, false)
+    const blocks = blocksOf(this.editor.state)
+    if (blocks.defaultTarget !== state.defaultTarget) {
+      this.editor.view.dispatch(changeBlocks(this.editor.state.tr, { defaultTarget: state.defaultTarget }))
+      this.ui.onOutline(blocksOf(this.editor.state).outline)
     }
-    follow()
-    this.cleanups.push(this.session.store.subscribe(follow))
+    const writers = new Map<string, Person>()
+    for (const { user, writing } of state.others) {
+      // 同一个人开了两个窗口时，不拦自己。
+      if (user.id !== this.session.me.id) for (const id of writing) writers.set(id, user)
+    }
+    if (!sameWriters(writers, blocks.writers)) {
+      this.editor.view.dispatch(changeBlocks(this.editor.state.tr, { writers }))
+    }
   }
 
   /** 鼠标按着时先不展开和收起：排版一动，正在点的位置就变了，会误选一大段。 */
@@ -195,7 +193,9 @@ export class ScriptEditor {
     view.dom.addEventListener('compositionend', () => {
       // 选字之后，编辑器还要 20 毫秒才收完尾。这期间又开始拼下一个词，就继续等。
       setTimeout(() => {
-        if (!view.composing) provider.resume()
+        if (view.composing || this.editor.isDestroyed) return
+        provider.resume()
+        this.syncSession()
       }, 30)
     })
   }
