@@ -1,0 +1,7 @@
+node_modules
+dist
+generated
+test-results
+.data
+.env
+.DS_Store
