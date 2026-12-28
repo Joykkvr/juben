@@ -147,7 +147,7 @@ class ScriptEditor {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 修改 `apps/web/e2e/editor.ts`：
 
@@ -341,7 +341,7 @@ test('别人正在写的镜拖不动，提示是谁', async ({ host }) => {
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -351,7 +351,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test table.spec -x
 
 预期：失败，`1 failed`。要等几秒到半分钟。加了 `-x`，第一条不通过就停。
 
-- [ ] **Step 3: 写列和本机设置**
+- [x] **Step 3: 写列和本机设置**
 
 对白列平时隐藏，剧本里有对白时自动显示。手动开关过的列只影响这台电脑。
 
@@ -408,7 +408,7 @@ export const visibleKinds = (choices: Partial<Record<FieldKind, boolean>>, hasDi
    document.documentElement.dataset.theme = theme
 ```
 
-- [ ] **Step 4: 写拖动**
+- [x] **Step 4: 写拖动**
 
 自己写，不用浏览器自带的拖放：那样会和编辑器的拖放冲突，也不能在边缘自动滚动。
 
@@ -478,7 +478,7 @@ export function startDrag(
 }
 ```
 
-- [ ] **Step 5: 加上勾选、展开和叠列**
+- [x] **Step 5: 加上勾选、展开和叠列**
 
 分镜表里同一类有好几段时，上下叠在同一列。
 
@@ -644,7 +644,7 @@ export function startDrag(
      if (pos === null || !this.view.editable) return
 ```
 
-- [ ] **Step 6: 加上把手、勾选框、「+」和单元格**
+- [x] **Step 6: 加上把手、勾选框、「+」和单元格**
 
 修改 `apps/web/src/script/editor/views.ts`：
 
@@ -800,7 +800,7 @@ export function startDrag(
 +}
 ```
 
-- [ ] **Step 7: 让编辑器能换排版**
+- [x] **Step 7: 让编辑器能换排版**
 
 剧本视图和分镜表是同一个编辑器，只换 `data-layout`，所以换视图不丢光标，也不用重新连接。鼠标按着时先不展开和收起，不然正在点的位置会变，误选一大段。
 
@@ -1033,7 +1033,7 @@ export function startDrag(
      this.editor.destroy()
 ```
 
-- [ ] **Step 8: 写分镜表的排版**
+- [x] **Step 8: 写分镜表的排版**
 
 修改 `apps/web/src/styles/editor.css`：
 
@@ -1308,7 +1308,7 @@ export function startDrag(
 +}
 ```
 
-- [ ] **Step 9: 加上换视图、列开关和批量条**
+- [x] **Step 9: 加上换视图、列开关和批量条**
 
 修改 `apps/web/src/script/top-bar.tsx`：
 
@@ -1615,7 +1615,7 @@ export function startDrag(
 +}
 ```
 
-- [ ] **Step 10: 运行，确认通过**
+- [x] **Step 10: 运行，确认通过**
 
 运行：
 
@@ -1625,7 +1625,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test table.spec
 
 预期：通过，显示 `7 passed`。
 
-- [ ] **Step 11: 全部检查一遍并提交**
+- [x] **Step 11: 全部检查一遍并提交**
 
 运行：
 

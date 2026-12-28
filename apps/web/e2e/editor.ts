@@ -4,16 +4,18 @@ import type { Host } from './host.ts'
 
 export const editorOf = (page: Page): Locator => page.locator('.script-editor')
 
-export async function openScript(page: Page, id: string): Promise<void> {
-  await page.goto(`/scripts/${id}`)
+type View = 'script' | 'table'
+
+export async function openScript(page: Page, id: string, view: View = 'script'): Promise<void> {
+  await page.goto(`/scripts/${id}?view=${view}`)
   await page.locator('.script-editor[contenteditable=true]').waitFor({ state: 'attached' })
 }
 
 /** 建一份剧本，管理员和「小林」一起打开。 */
-export async function openTogether(host: Host, markdown: string): Promise<[Page, Page]> {
+export async function openTogether(host: Host, markdown: string, view: View = 'script'): Promise<[Page, Page]> {
   const id = await host.script(markdown)
   const people = [await host.owner(), await host.member('小林')]
-  await Promise.all(people.map(({ page }) => openScript(page, id)))
+  await Promise.all(people.map(({ page }) => openScript(page, id, view)))
   return [people[0]!.page, people[1]!.page]
 }
 
@@ -56,4 +58,18 @@ export async function caret(target: Locator, edge: 'start' | 'end' = 'end'): Pro
   }, edge === 'start')
   // 编辑器要等浏览器通知选区变了。
   await target.page().waitForTimeout(50)
+}
+
+/** 拖动第 from 镜的把手，放到第 to 镜的上边沿。 */
+export async function dragShot(page: Page, from: number, to: number): Promise<void> {
+  const grip = (await shotAt(page, from).locator('.shot-grip').boundingBox())!
+  await page.mouse.move(grip.x + 5, grip.y + 5)
+  await page.mouse.down()
+  const target = (await shotAt(page, to).boundingBox())!
+  await page.mouse.move(target.x + 60, target.y - 20, { steps: 4 })
+  await page.mouse.move(target.x + 60, target.y + 2, { steps: 4 })
+  await page.locator('.drop-line').waitFor()
+  // 落点按屏幕刷新的节奏计算，等它算到最新的位置。
+  await page.waitForTimeout(50)
+  await page.mouse.up()
 }

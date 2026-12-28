@@ -1,12 +1,19 @@
-import { formatSeconds, parseSeconds, readShot, SHOT_SIZES } from '@juben/script'
+import { FIELD_KINDS, formatSeconds, KIND_LABELS, parseSeconds, readShot, SHOT_SIZES } from '@juben/script'
+import type { FieldKind } from '@juben/script'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { Decoration, EditorView, NodeView } from '@tiptap/pm/view'
 import { specOf } from './blocks.ts'
+import { focusKind, moveCell, neighbourShot } from './commands.ts'
 import { h, icon } from './dom.ts'
 
 /** 镜和格上的按钮点了以后做什么，由页面提供。 */
 export interface BlockUi {
   openMenu(id: string, anchor: HTMLElement): void
+  pick(id: string, picked: boolean, range: boolean): void
+  startDrag(id: string, event: PointerEvent): void
+  addShotAfter(id: string): void
+  /** 分镜表里现在显示哪几列文字。 */
+  visibleKinds(): readonly FieldKind[]
 }
 
 const WRITING = 'juben:writing'
@@ -93,11 +100,23 @@ abstract class BlockView implements NodeView {
 export class ShotView extends BlockView {
   readonly dom: HTMLElement
   readonly contentDOM = h('div', { className: 'shot-body' })
+  private readonly pickBox = h('input', { type: 'checkbox', ariaLabel: '勾选这一镜' })
   private readonly size = h('select', { className: 'shot-size', ariaLabel: '景别' })
   private readonly seconds = this.secondsInput('seconds', '时长，秒')
+  private readonly ui: BlockUi
 
-  constructor(node: PMNode, view: EditorView, getPos: () => number | undefined, ui: BlockUi) {
+  constructor(
+    node: PMNode,
+    decorations: readonly Decoration[],
+    view: EditorView,
+    getPos: () => number | undefined,
+    ui: BlockUi,
+  ) {
     super(node, view, getPos)
+    this.ui = ui
+    const grip = h('button', { type: 'button', className: 'shot-grip', title: '拖动调整顺序' }, icon('grip'))
+    grip.addEventListener('pointerdown', (event) => ui.startDrag(this.id, event))
+    this.pickBox.addEventListener('click', (event) => ui.pick(this.id, this.pickBox.checked, event.shiftKey))
     const more = h('button', { type: 'button', className: 'block-more', title: '更多操作' }, icon('more'))
     more.addEventListener('click', () => ui.openMenu(this.id, more))
     this.size.addEventListener('focus', () => this.fillSizes())
@@ -106,6 +125,10 @@ export class ShotView extends BlockView {
       this.set('size', this.size.value || null)
       this.render()
     })
+    const add = h('button', { type: 'button', className: 'shot-add', title: '在下面插入一镜' }, icon('plus'))
+    add.addEventListener('click', () => ui.addShotAfter(this.id))
+    const expand = h('button', { type: 'button', className: 'shot-expand' })
+    expand.addEventListener('click', () => this.dom.classList.toggle('is-open'))
 
     this.dom = h(
       'section',
@@ -113,13 +136,37 @@ export class ShotView extends BlockView {
       h(
         'div',
         { className: 'shot-head', contentEditable: 'false' },
+        h('span', { className: 'shot-pick' }, grip, this.pickBox),
         this.size,
         h('span', { className: 'shot-seconds' }, this.seconds),
         more,
       ),
+      // 底格放在正文前面，这样正文盖在上面，点到文字时是编辑器在处理。
+      h(
+        'div',
+        { className: 'shot-cells', contentEditable: 'false' },
+        ...FIELD_KINDS.map((kind) => this.cell(kind)),
+        expand,
+        add,
+      ),
       this.contentDOM,
     )
+    this.dom.addEventListener('keydown', (event) => this.onHeadTab(event))
+    shotViews.set(this.dom, this)
     this.render()
+    this.update(node, decorations)
+  }
+
+  /** 分镜表里每一列的底格。点空白处时，光标放到这一类文字里，没有就现建。 */
+  private cell(kind: FieldKind): HTMLElement {
+    const cell = h('div', { className: 'shot-cell', data: { cell: kind }, title: KIND_LABELS[kind] })
+    cell.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+      if (!this.view.editable) return
+      this.view.dispatch(focusKind(this.view.state, this.pos, kind))
+      this.view.focus()
+    })
+    return cell
   }
 
   protected render(): void {
@@ -139,7 +186,33 @@ export class ShotView extends BlockView {
     )
     this.size.value = size ?? ''
   }
+
+  focusControl(control: 'size' | 'seconds'): void {
+    if (control === 'size') this.size.focus()
+    else this.seconds.select()
+  }
+
+  private onHeadTab(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || event.isComposing) return
+    if (event.target !== this.size && event.target !== this.seconds) return
+    event.preventDefault()
+    const { state } = this.view
+    if (event.target === this.size && !event.shiftKey) return this.seconds.select()
+    if (event.target === this.seconds && event.shiftKey) return this.size.focus()
+    const kinds = this.ui.visibleKinds()
+    const target = event.shiftKey ? neighbourShot(state.doc, state.doc.resolve(this.pos).index(), -1) : this.pos
+    if (target === null || kinds.length === 0) return
+    this.view.focus()
+    this.view.dispatch(focusKind(this.view.state, target, kinds.at(event.shiftKey ? -1 : 0)!))
+  }
+
+  override update(node: PMNode, decorations: readonly Decoration[]): boolean {
+    this.pickBox.checked = specOf(decorations).picked ?? false
+    return super.update(node)
+  }
 }
+
+const shotViews = new WeakMap<Node, ShotView>()
 
 export class SegmentView extends BlockView {
   readonly dom: HTMLElement
@@ -189,4 +262,16 @@ export class SegmentView extends BlockView {
     this.refreshSeconds(this.target, 'targetSeconds')
     this.contentDOM.classList.toggle('is-blank', this.node.content.size === 0)
   }
+}
+
+/** Tab 到了景别或时长：焦点离开正文，放到那一镜的控件上。 */
+export function tabToCell(view: EditorView, kinds: readonly FieldKind[], direction: 1 | -1): boolean {
+  const target = moveCell(view.state, kinds, direction)
+  if (!target) return false
+  if ('tr' in target) view.dispatch(target.tr)
+  else if (target.head) {
+    const dom = view.nodeDOM(target.head.shotPos)
+    if (dom) shotViews.get(dom)?.focusControl(target.head.control)
+  }
+  return true
 }

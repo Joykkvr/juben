@@ -1,5 +1,5 @@
 import type { Person } from '@juben/contract'
-import { buildOutline, formatTotal, toTenths } from '@juben/script'
+import { buildOutline, formatTotal, toKind, toTenths } from '@juben/script'
 import type { Outline } from '@juben/script'
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
@@ -11,13 +11,16 @@ export interface BlocksState {
   defaultTarget: number
   /** 别人正在写的内容块：编号对应到人。 */
   writers: ReadonlyMap<string, Person>
-  /** 光标所在的镜。 */
+  /** 分镜表里勾选的镜。 */
+  picked: ReadonlySet<string>
+  /** 光标所在的镜，分镜表里它自动展开。 */
   activeId: string | null
   decorations: DecorationSet
 }
 
-/** 传给格的界面用的信息。 */
+/** 传给镜和格的界面用的信息。 */
 export interface BlockSpec {
+  picked?: boolean
   total?: string
   missing?: number
   target?: string
@@ -28,7 +31,7 @@ export const specOf = (decorations: readonly Decoration[]): BlockSpec =>
 const key = new PluginKey<BlocksState>('blocks')
 export const blocksOf = (state: EditorState): BlocksState => key.getState(state)!
 
-/** 改这里管的状态，例如谁在写。不动文档。 */
+/** 改这里管的状态，例如勾选。不动文档。 */
 export const changeBlocks = (
   tr: Transaction,
   change: Partial<Omit<BlocksState, 'outline' | 'decorations'>>,
@@ -53,7 +56,7 @@ export function posOf(doc: PMNode, id: string): number | null {
 }
 
 /**
- * 算出镜号、合计、谁在写，作为属性挂在内容块的网页元素上，由样式表显示。
+ * 算出镜号、合计、谁在写、勾选，作为属性挂在内容块的网页元素上，由样式表显示。
  * 这些都不存进文档。
  */
 export function blocksPlugin(): Plugin<BlocksState> {
@@ -65,6 +68,7 @@ export function blocksPlugin(): Plugin<BlocksState> {
           outline: buildOutline(doc, 0),
           defaultTarget: 0,
           writers: new Map(),
+          picked: new Set(),
           activeId: null,
           decorations: DecorationSet.empty,
         }),
@@ -83,7 +87,7 @@ export function blocksPlugin(): Plugin<BlocksState> {
 }
 
 function withDecorations(doc: PMNode, state: BlocksState): BlocksState {
-  const { outline, writers, activeId } = state
+  const { outline, writers, picked, activeId } = state
   const found: Decoration[] = []
   const mark = (pos: number, node: PMNode, attrs: Record<string, string>, spec?: BlockSpec) =>
     found.push(Decoration.node(pos, pos + node.nodeSize, attrs, spec))
@@ -93,7 +97,10 @@ function withDecorations(doc: PMNode, state: BlocksState): BlocksState {
   doc.forEach((node, pos) => {
     const shot = shots.get(pos)
     if (shot) {
-      mark(pos, node, { 'data-no': String(shot.no), class: shot.id === activeId ? 'is-active' : '' })
+      const isPicked = picked.has(shot.id)
+      const classes = [shot.id === activeId ? 'is-active' : '', isPicked ? 'is-picked' : '']
+      mark(pos, node, { 'data-no': String(shot.no), class: classes.join(' ').trim() }, { picked: isPicked })
+      stackFields(node, pos, mark)
     } else if (node.type.name === 'segment') {
       const { totalTenths, missing, status } = segments.get(pos)!
       const total = formatTotal(totalTenths)
@@ -108,4 +115,28 @@ function withDecorations(doc: PMNode, state: BlocksState): BlocksState {
     })
   }
   return { ...state, decorations: DecorationSet.create(doc, found) }
+}
+
+/** 分镜表里同一类有好几段时，上下叠在同一列。只有一段的由样式表处理。 */
+function stackFields(
+  shot: PMNode,
+  pos: number,
+  mark: (pos: number, node: PMNode, attrs: Record<string, string>) => void,
+) {
+  const counts = new Map<string, number>()
+  shot.forEach((child) => {
+    if (child.type.name === 'field')
+      counts.set(toKind(child.attrs.kind), (counts.get(toKind(child.attrs.kind)) ?? 0) + 1)
+  })
+  const rows = Math.max(0, ...counts.values())
+  if (rows < 2) return
+  mark(pos, shot, { style: `grid-template-rows: repeat(${rows - 1}, auto) 1fr` })
+  const seen = new Map<string, number>()
+  shot.forEach((child, offset) => {
+    if (child.type.name !== 'field') return
+    const kind = toKind(child.attrs.kind)
+    const row = (seen.get(kind) ?? 0) + 1
+    seen.set(kind, row)
+    mark(pos + 1 + offset, child, { style: `grid-row: ${row} / ${row === counts.get(kind) ? -1 : row + 1}` })
+  })
 }

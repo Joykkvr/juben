@@ -138,7 +138,8 @@
 
 /* ---------- 镜的控件 ---------- */
 .script-editor {
-  & .shot-head {
+  & .shot-head,
+  & .shot-cells {
     user-select: none;
   }
   & .seconds-input,
@@ -184,7 +185,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  & .block-more {
+  & :is(.block-more, .shot-grip) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -199,12 +200,16 @@
       color: var(--foreground);
     }
   }
-  /* 这个图标是几个点，线要粗一些才看得清。 */
-  & .block-more svg {
+  /* 这两个图标是几个点，线要粗一些才看得清。 */
+  & :is(.block-more, .shot-grip) svg {
     stroke-width: 3;
   }
+  & .shot-grip {
+    cursor: grab;
+    touch-action: none;
+  }
   /* 只读或断线时，会改内容的控件不能点。 */
-  &[contenteditable='false'] :is(.seconds-input, .shot-size) {
+  &[contenteditable='false'] :is(.seconds-input, .shot-size, .shot-grip, .shot-add) {
     pointer-events: none;
   }
   &[contenteditable='false'] .shot .block-more {
@@ -251,12 +256,18 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
+    & .shot-pick {
+      display: none;
+    }
     & .shot-size {
       width: 5.5rem;
     }
     & .block-more {
       margin-left: auto;
     }
+  }
+  & .shot-cells {
+    display: none;
   }
   & .shot-body {
     grid-area: 2 / 2;
@@ -285,6 +296,189 @@
   /* 没写内容的镜头、音效行，只在光标进到这一镜时才显示。 */
   & .shot:not(.is-active) p[data-kind]:not([data-kind='visual']):has(> br:only-child) {
     display: none;
+  }
+}
+
+/* ---------- 分镜表 ---------- */
+.script-editor[data-layout='table'] {
+  font-size: 14px;
+  line-height: 1.7;
+  padding-bottom: 40vh;
+  min-width: 860px;
+  /* 跳到某一镜时，给盖在上面的表头留位置。 */
+  & > * {
+    scroll-margin-top: 2.25rem;
+  }
+  & > :is(p, h1, h2, h3, h4, ul, ol, blockquote, pre, hr, table, .tableWrapper) {
+    max-width: none;
+    margin: 0;
+    padding: 0.4rem 1rem;
+    color: var(--muted-foreground);
+    border-bottom: 1px solid var(--border);
+  }
+  & > :is(ul, ol) {
+    padding-left: 2.4rem;
+  }
+  & .segment {
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    background: var(--secondary);
+    border-bottom: 1px solid var(--border);
+    font-size: 15px;
+  }
+  & .shot {
+    display: grid;
+    grid-template-columns: var(--columns);
+    grid-template-rows: auto;
+    position: relative;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    &::before {
+      content: attr(data-no);
+      grid-column: no;
+      grid-row: 1 / -1;
+      padding-top: 0.45rem;
+      text-align: center;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    &.is-picked {
+      background: color-mix(in oklab, var(--primary) 10%, var(--panel));
+    }
+  }
+  & :is(.shot-head, .shot-body, .shot-cells) {
+    display: contents;
+  }
+  & .shot-pick {
+    grid-column: pick;
+    grid-row: 1 / -1;
+    display: flex;
+    align-items: flex-start;
+    padding: 0.35rem 0 0 0.25rem;
+    & input {
+      width: 15px;
+      height: 15px;
+      margin-top: 6px;
+      accent-color: var(--primary);
+    }
+  }
+  & .shot-size {
+    grid-column: size;
+    grid-row: 1 / -1;
+    margin-top: 0.35rem;
+    align-self: start;
+  }
+  & .shot-seconds {
+    grid-column: seconds;
+    grid-row: 1 / -1;
+    padding-top: 0.35rem;
+    white-space: nowrap;
+  }
+  & .block-more {
+    grid-column: more;
+    grid-row: 1 / -1;
+    margin-top: 0.35rem;
+  }
+  & .shot-cell {
+    grid-row: 1 / -1;
+    border-left: 1px solid var(--border);
+    cursor: text;
+  }
+  & p[data-kind] {
+    grid-row: 1 / -1;
+    align-self: start;
+    padding: 0.45rem 0.6rem;
+    min-width: 0;
+  }
+  & p[data-kind] + p[data-kind] {
+    padding-top: 0.45rem;
+  }
+  & :is(p[data-kind='visual'], [data-cell='visual']) {
+    grid-column: visual;
+  }
+  & :is(p[data-kind='camera'], [data-cell='camera']) {
+    grid-column: camera;
+  }
+  & :is(p[data-kind='sound'], [data-cell='sound']) {
+    grid-column: sound;
+  }
+  & :is(p[data-kind='dialogue'], [data-cell='dialogue']) {
+    grid-column: dialogue;
+  }
+  & :is(p[data-kind='note'], [data-cell='note']) {
+    grid-column: note;
+  }
+  &:not([data-kinds~='visual']) :is(p[data-kind='visual'], [data-cell='visual']),
+  &:not([data-kinds~='camera']) :is(p[data-kind='camera'], [data-cell='camera']),
+  &:not([data-kinds~='sound']) :is(p[data-kind='sound'], [data-cell='sound']),
+  &:not([data-kinds~='dialogue']) :is(p[data-kind='dialogue'], [data-cell='dialogue']),
+  &:not([data-kinds~='note']) :is(p[data-kind='note'], [data-cell='note']) {
+    display: none;
+  }
+
+  /* 超过四行先收起。下面的留白用 margin，否则第五行会露出一截。 */
+  & .shot:not(.is-open, .is-active) p[data-kind] {
+    max-height: calc(4lh + 0.45rem);
+    padding-bottom: 0;
+    margin-bottom: 0.45rem;
+    overflow: hidden;
+  }
+  & .shot-expand {
+    display: none;
+    position: absolute;
+    right: 44px;
+    bottom: 2px;
+    z-index: 2;
+    padding: 0 0.5rem;
+    border-radius: 6px;
+    font-size: 12px;
+    background: var(--secondary);
+    color: var(--muted-foreground);
+    &::before {
+      content: '展开';
+    }
+  }
+  & .shot.is-long:not(.is-active) .shot-expand {
+    display: block;
+  }
+  /* 别人的光标在收起的那几行里时，名字会单独露出来盖住文字。 */
+  & .shot.is-long:not(.is-open, .is-active) .collaboration-carets__label {
+    display: none;
+  }
+  & .shot.is-open .shot-expand::before {
+    content: '收起';
+  }
+
+  /* 行与行之间悬停出现「+」。热区只占上下各 4 像素，不挡住下一行的文字。 */
+  & .shot-add {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 8px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    color: var(--primary-foreground);
+    & svg {
+      background: var(--primary);
+      border-radius: 50%;
+      padding: 2px;
+    }
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: 3px;
+      border-top: 2px solid var(--primary);
+    }
+    & svg {
+      position: relative;
+    }
+    &:is(:hover, :focus-visible) {
+      opacity: 1;
+    }
   }
 }
 
@@ -330,4 +524,18 @@
   line-height: 1.5;
   white-space: nowrap;
   user-select: none;
+}
+.drop-line {
+  position: fixed;
+  z-index: 50;
+  height: 0;
+  border-top: 3px solid var(--primary);
+  pointer-events: none;
+}
+.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  & .script-editor {
+    pointer-events: none;
+  }
 }

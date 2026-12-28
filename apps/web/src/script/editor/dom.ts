@@ -11,8 +11,10 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return element
 }
 
+const GRIP = 'M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01'
 const MORE = 'M5 12h.01M12 12h.01M19 12h.01'
-const ICONS = { more: MORE }
+const PLUS = 'M12 5v14M5 12h14'
+const ICONS = { grip: GRIP, more: MORE, plus: PLUS }
 
 export function icon(name: keyof typeof ICONS): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg'

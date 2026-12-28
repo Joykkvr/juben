@@ -1,26 +1,31 @@
-import { formatTotal } from '@juben/script'
-import type { Outline } from '@juben/script'
-import { useEffect, useRef, useState } from 'react'
+import { FIELD_KINDS, formatTotal, KIND_LABELS } from '@juben/script'
+import type { FieldKind, Outline } from '@juben/script'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Link } from 'wouter'
+import { Link, useSearchParams } from 'wouter'
 import { useStore } from 'zustand'
 import { Notice } from '@/components/notice.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { queryClient } from '@/lib/api.ts'
 import { useSignedIn } from '@/lib/me.ts'
+import { usePreferences } from '@/lib/preferences.ts'
+import { columnsOf, visibleKinds } from './editor/columns.ts'
 import { ScriptEditor } from './editor/editor.ts'
 import type { Opened } from './editor/editor.ts'
 import { isEditable, ScriptSession } from './session.ts'
-import { BlockMenu, EditTools, SegmentTabs } from './tools.tsx'
-import { TopBar } from './top-bar.tsx'
+import { BatchBar, BlockMenu, ColumnMenu, EditTools, SegmentTabs } from './tools.tsx'
+import { TopBar, VIEWS } from './top-bar.tsx'
+import type { View } from './top-bar.tsx'
 
 const EMPTY: Outline = { segments: [], segmentCount: 0, shotCount: 0, totalTenths: 0 }
 
 export function ScriptPage({ scriptId }: { scriptId: string }) {
   const { id, name, color } = useSignedIn().user
   const mount = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [outline, setOutline] = useState(EMPTY)
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null)
 
   useEffect(() => {
@@ -28,8 +33,9 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
     const session = new ScriptSession(scriptId, { id, name, color }, () =>
       queryClient.invalidateQueries({ queryKey: ['me'] }),
     )
-    const editor = new ScriptEditor(mount.current!, session, {
+    const editor = new ScriptEditor(mount.current!, scroller.current!, session, {
       onOutline: setOutline,
+      onPicked: setPicked,
       onBlocked: (names) => toast.warning(`${names.join('、')}正在写，先别动这里`, { id: 'blocked' }),
       openMenu: (blockId, anchor) => setMenu({ id: blockId, anchor }),
     })
@@ -41,14 +47,31 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
     }
   }, [scriptId, id, name, color])
 
+  const [params, setParams] = useSearchParams()
+  const view = (params.get('view') ?? 'script') in VIEWS ? ((params.get('view') ?? 'script') as View) : 'script'
+  const columns = usePreferences((state) => state.columns)
+  const hasDialogue = outline.segments.some(({ shots }) => shots.some(({ texts }) => texts.dialogue.length > 0))
+  const kinds = useMemo(() => visibleKinds(columns, hasDialogue), [columns, hasDialogue])
+
+  const show = (next: View) => setParams({ view: next }, { replace: true })
+  useLayoutEffect(() => {
+    opened?.editor.setLayout(view, kinds)
+  }, [opened, view, kinds])
+
   return (
     <div className="relative flex h-full flex-col">
       {opened ? (
-        <Chrome opened={opened} scriptId={scriptId} outline={outline} />
+        <Chrome opened={opened} scriptId={scriptId} view={view} outline={outline} kinds={kinds} onView={show} />
       ) : (
         <div className="h-24 border-b bg-panel" />
       )}
-      <div ref={mount} className="min-h-0 flex-1 overflow-auto" />
+      <div className="relative min-h-0 flex-1">
+        <div ref={scroller} className="h-full overflow-auto">
+          {view === 'table' && <TableHead kinds={kinds} />}
+          <div ref={mount} />
+        </div>
+        {opened && view === 'table' && <BatchBar opened={opened} outline={outline} picked={picked} />}
+      </div>
       <footer className="flex h-8 shrink-0 items-center border-t bg-panel px-4 text-[13px] text-muted-foreground tabular-nums">
         {outline.segmentCount} 格 · {outline.shotCount} 镜 · 共 {formatTotal(outline.totalTenths)} 秒
       </footer>
@@ -81,19 +104,23 @@ function Unavailable({ opened }: { opened: Opened }) {
 interface ChromeProps {
   opened: Opened
   scriptId: string
+  view: View
   outline: Outline
+  kinds: readonly FieldKind[]
+  onView: (view: View) => void
 }
 
 /** 正文上面的几行：顶栏、提示、格标签和工具。 */
-function Chrome({ opened, scriptId, outline }: ChromeProps) {
+function Chrome({ opened, scriptId, view, outline, kinds, onView }: ChromeProps) {
   const state = useStore(opened.session.store)
   const canEdit = isEditable(state)
   return (
     <>
-      <TopBar scriptId={scriptId} opened={opened} />
+      <TopBar scriptId={scriptId} opened={opened} view={view} onView={onView} />
       <Banner opened={opened} />
       <div className="flex h-11 shrink-0 items-center gap-2 border-b bg-panel px-3">
         <SegmentTabs outline={outline} onOpen={(blockId) => opened.editor.reveal(blockId)} />
+        {view === 'table' && <ColumnMenu kinds={kinds} />}
         {canEdit && <EditTools opened={opened} />}
         {state.phase === 'ready' && !state.canEdit && <span className="text-[13px] text-muted-foreground">只读</span>}
       </div>
@@ -121,5 +148,30 @@ function Banner({ opened }: { opened: Opened }) {
         </Button>
       )}
     </p>
+  )
+}
+
+const HEADS = [
+  ['no', '镜'],
+  ['size', '景别'],
+  ['seconds', '时长'],
+] as const
+
+function TableHead({ kinds }: { kinds: readonly FieldKind[] }) {
+  const heads = [
+    ...HEADS,
+    ...FIELD_KINDS.filter((kind) => kinds.includes(kind)).map((kind) => [kind, KIND_LABELS[kind]] as const),
+  ]
+  return (
+    <div
+      className="sticky top-0 z-10 grid h-9 min-w-[860px] items-center border-b bg-panel text-[13px] text-muted-foreground"
+      style={{ gridTemplateColumns: columnsOf(kinds) }}
+    >
+      {heads.map(([column, label]) => (
+        <span key={column} style={{ gridColumn: column }} className={column === 'no' ? 'text-center' : 'px-2.5'}>
+          {label}
+        </span>
+      ))}
+    </div>
   )
 }

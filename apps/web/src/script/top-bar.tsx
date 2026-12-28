@@ -2,6 +2,7 @@ import { ArrowLeft01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
 import { api, scriptTitle, targetSeconds } from '@juben/contract'
 import { formatSeconds, parseSeconds } from '@juben/script'
 import { useQuery } from '@tanstack/react-query'
+import { Fragment } from 'react'
 import { Link } from 'wouter'
 import { z } from 'zod'
 import { useStore } from 'zustand'
@@ -17,6 +18,9 @@ import { formatClock } from '@/lib/format.ts'
 import type { Opened } from './editor/editor.ts'
 import { isEditable } from './session.ts'
 
+export const VIEWS = { script: '剧本', table: '分镜表' } as const
+export type View = keyof typeof VIEWS
+
 /** 输入「12」「12.5 秒」都行。 */
 const targetText = z
   .string()
@@ -25,9 +29,11 @@ const targetText = z
 interface TopBarProps {
   scriptId: string
   opened: Opened
+  view: View
+  onView: (view: View) => void
 }
 
-export function TopBar({ scriptId, opened }: TopBarProps) {
+export function TopBar({ scriptId, opened, view, onView }: TopBarProps) {
   const state = useStore(opened.session.store)
   const { title, defaultTarget } = state
   const script = useQuery({
@@ -66,6 +72,24 @@ export function TopBar({ scriptId, opened }: TopBarProps) {
       <h1 className="max-w-72 truncate font-semibold" title={title}>
         {title}
       </h1>
+      <nav aria-label="视图" className="flex items-center gap-1 text-sm text-muted-foreground">
+        {(Object.keys(VIEWS) as View[]).map((name, index) => (
+          <Fragment key={name}>
+            {index > 0 && <span aria-hidden>›</span>}
+            <button
+              type="button"
+              aria-current={view === name ? 'page' : undefined}
+              onClick={() => onView(name)}
+              className={cn(
+                'rounded-md px-2.5 py-1 hover:text-foreground',
+                view === name && 'bg-secondary font-medium text-foreground',
+              )}
+            >
+              {VIEWS[name]}
+            </button>
+          </Fragment>
+        ))}
+      </nav>
       <div className="ml-auto flex items-center gap-2">
         <SaveStatus opened={opened} />
         <People opened={opened} />

@@ -1,13 +1,17 @@
 import { Redo02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
-import type { Outline } from '@juben/script'
+import { FIELD_KINDS, KIND_LABELS, SHOT_SIZES } from '@juben/script'
+import type { FieldKind, Outline } from '@juben/script'
 import type { Command } from '@tiptap/pm/state'
 import { toast } from 'sonner'
+import { useStore } from 'zustand'
 import { Button } from '@/components/ui/button.tsx'
 import type { ButtonProps } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
-import { Menu, MenuItem, MenuSeparator, SubMenu } from '@/components/ui/menu.tsx'
+import { Menu, MenuCheck, MenuItem, MenuSeparator, SubMenu } from '@/components/ui/menu.tsx'
+import { usePreferences } from '@/lib/preferences.ts'
 import { headingToSegment, newSegment, toShots, whyNotToShots } from './editor/commands.ts'
 import type { Opened } from './editor/editor.ts'
+import { isEditable } from './session.ts'
 
 /** 按下按钮时不抢走正文里的光标。 */
 const ToolButton = (props: ButtonProps) => (
@@ -57,6 +61,20 @@ export function EditTools({ opened: { editor, session } }: { opened: Opened }) {
         <Icon icon={Redo02Icon} />
       </ToolButton>
     </div>
+  )
+}
+
+export function ColumnMenu({ kinds }: { kinds: readonly FieldKind[] }) {
+  const toggle = (kind: FieldKind, shown: boolean) =>
+    usePreferences.setState(({ columns }) => ({ columns: { ...columns, [kind]: shown } }))
+  return (
+    <Menu trigger={<ToolButton>列</ToolButton>}>
+      {FIELD_KINDS.map((kind) => (
+        <MenuCheck key={kind} checked={kinds.includes(kind)} onCheckedChange={(shown) => toggle(kind, shown)}>
+          {KIND_LABELS[kind]}
+        </MenuCheck>
+      ))}
+    </Menu>
   )
 }
 
@@ -132,5 +150,50 @@ function SegmentItems({ opened, id }: { opened: Opened; id: string }) {
         删除整格和里面的镜
       </MenuItem>
     </>
+  )
+}
+
+interface BatchBarProps {
+  opened: Opened
+  outline: Outline
+  picked: ReadonlySet<string>
+}
+
+/** 勾选了几镜以后出现，对它们一起操作。 */
+export function BatchBar({ opened, outline, picked }: BatchBarProps) {
+  const { actions } = opened.editor
+  // 勾选以后被别人删掉的不算。
+  const ids = outline.segments.flatMap(({ shots }) => shots.map(({ id }) => id)).filter((id) => picked.has(id))
+  const canEdit = useStore(opened.session.store, isEditable)
+  if (ids.length === 0 || !canEdit) return null
+  const clear = () => opened.editor.setPicked(new Set())
+  return (
+    <div
+      role="toolbar"
+      aria-label="批量操作"
+      className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-lg border bg-card p-1.5 pl-3 shadow-float"
+    >
+      <span className="mr-2 text-[13px] whitespace-nowrap">已选 {ids.length} 镜</span>
+      <Menu trigger={<ToolButton>改景别</ToolButton>}>
+        {SHOT_SIZES.map((size) => (
+          <MenuItem key={size} onSelect={() => actions.setSize(ids, size)}>
+            {size}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuItem onSelect={() => actions.setSize(ids, null)}>不选</MenuItem>
+      </Menu>
+      <Menu trigger={<ToolButton>移到</ToolButton>}>
+        {segmentItems(outline, (target) => actions.moveToSegment(ids, target))}
+      </Menu>
+      <ToolButton onClick={() => actions.duplicate(actions.indexesOf(ids))}>复制</ToolButton>
+      <ToolButton
+        className="text-destructive"
+        onClick={() => removeBlocks(opened, actions.indexesOf(ids), `${ids.length} 镜`)}
+      >
+        删除
+      </ToolButton>
+      <ToolButton onClick={clear}>取消</ToolButton>
+    </div>
   )
 }

@@ -1,6 +1,6 @@
 import type { Person } from '@juben/contract'
 import { CONTENT_FIELD, createExtensions, Segment, Shot } from '@juben/script'
-import type { Outline } from '@juben/script'
+import type { FieldKind, Outline } from '@juben/script'
 import { Editor, Extension } from '@tiptap/core'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import { CollaborationCaret } from '@tiptap/extension-collaboration-caret'
@@ -10,57 +10,72 @@ import type { ScriptSession } from '../session.ts'
 import { Actions } from './actions.ts'
 import { blockIdAt, blocksOf, blocksPlugin, changeBlocks, posOf } from './blocks.ts'
 import * as commands from './commands.ts'
+import type { Layout } from './commands.ts'
+import { columnsOf } from './columns.ts'
+import { startDrag } from './drag.ts'
 import { idsPlugin, isFromCollab, writersPlugin } from './guards.ts'
 import { kindLabelRule, shotMarkerRule } from './input-rules.ts'
-import { SegmentView, ShotView, writingTarget } from './views.ts'
+import { SegmentView, ShotView, tabToCell, writingTarget } from './views.ts'
 import type { BlockUi } from './views.ts'
 import { WritingMarks } from './writing.ts'
 
-export interface EditorUi extends BlockUi {
+export interface EditorUi extends Pick<BlockUi, 'openMenu'> {
   /** 别人正在写，操作被拦下。 */
   onBlocked(names: string[]): void
   onOutline(outline: Outline): void
+  onPicked(picked: ReadonlySet<string>): void
 }
 
-/** 剧本编辑器。 */
+/** 剧本编辑器。剧本视图和分镜表是同一个编辑器，只换排版。 */
 export class ScriptEditor {
   readonly editor: Editor
   readonly actions: Actions
   private readonly session: ScriptSession
+  private readonly scroller: HTMLElement
   private readonly ui: EditorUi
   private readonly writing: WritingMarks
   private readonly cleanups: (() => void)[] = []
+  private layout: Layout = 'script'
+  private kinds: readonly FieldKind[] = []
   private pointerDown = false
+  private lastPicked: string | null = null
+  private measuring = 0
 
-  constructor(mount: HTMLElement, session: ScriptSession, ui: EditorUi) {
+  constructor(mount: HTMLElement, scroller: HTMLElement, session: ScriptSession, ui: EditorUi) {
     this.session = session
+    this.scroller = scroller
     this.ui = ui
     this.writing = new WritingMarks((ids) => session.setPresence('writing', ids))
+    const blockUi: BlockUi = {
+      openMenu: (id, anchor) => ui.openMenu(id, anchor),
+      visibleKinds: () => this.kinds,
+      pick: (id, picked, range) => this.pick(id, picked, range),
+      startDrag: (id, event) => this.drag(id, event),
+      addShotAfter: (id) => this.actions.addShotAfter(id),
+    }
     this.editor = new Editor({
       element: mount,
       editable: false,
       injectCSS: false,
       editorProps: {
-        attributes: {
-          class: 'script-editor',
-          spellcheck: 'false',
-          'aria-label': '剧本正文',
-          'data-layout': 'script',
-        },
+        attributes: { class: 'script-editor', spellcheck: 'false', 'aria-label': '剧本正文' },
+        // 分镜表的表头盖在上面，打字时光标不能滚到它下面去。
+        scrollThreshold: { top: 48, bottom: 24, left: 0, right: 0 },
+        scrollMargin: { top: 72, bottom: 48, left: 0, right: 0 },
       },
       extensions: [
         ...createExtensions({
           shot: Shot.extend({
             addNodeView:
               () =>
-              ({ node, view, getPos }) =>
-                new ShotView(node, view, getPos, ui),
+              ({ node, decorations, view, getPos }) =>
+                new ShotView(node, decorations, view, getPos, blockUi),
           }),
           segment: Segment.extend({
             addNodeView:
               () =>
               ({ node, decorations, view, getPos }) =>
-                new SegmentView(node, decorations, view, getPos, ui),
+                new SegmentView(node, decorations, view, getPos, blockUi),
           }),
         }),
         Collaboration.configure({
@@ -79,21 +94,29 @@ export class ScriptEditor {
         const id = writingTarget(transaction) ?? blockIdAt(editor.state.selection.$head)
         if (id) this.writing.mark(id)
       }
-      if (transaction.docChanged) ui.onOutline(blocksOf(editor.state).outline)
+      if (transaction.docChanged) {
+        ui.onOutline(blocksOf(editor.state).outline)
+        this.measureSoon()
+      }
       this.syncActive()
     })
     this.followSession()
     this.followPointer()
     this.followInputMethod()
+    const resize = new ResizeObserver(() => this.measureSoon())
+    resize.observe(mount)
+    this.cleanups.push(() => resize.disconnect())
   }
 
   private behaviour(): Extension {
     const run = (command: Command) => () => command(this.editor.state, this.editor.view.dispatch, this.editor.view)
+    const tab = (direction: 1 | -1) => () => tabToCell(this.editor.view, this.kinds, direction)
     const shift = (direction: 1 | -1) => () => {
       const shot = commands.shotAround(this.editor.state.selection.$head)
       if (shot) this.actions.shift(String(shot.attrs.id), direction)
       return shot !== null
     }
+    const layout = () => this.layout
     return Extension.create({
       name: 'juben',
       priority: 1000,
@@ -101,12 +124,14 @@ export class ScriptEditor {
         Enter: run(commands.enter),
         'Shift-Enter': run(commands.splitField),
         'Mod-Enter': run(commands.nextShot),
-        Backspace: run(commands.backspace('script')),
+        Backspace: () => run(commands.backspace(this.layout))(),
         Delete: run(commands.forwardDelete),
+        Tab: tab(1),
+        'Shift-Tab': tab(-1),
         'Alt-ArrowUp': shift(-1),
         'Alt-ArrowDown': shift(1),
       }),
-      addInputRules: () => [shotMarkerRule(), kindLabelRule(() => 'script')],
+      addInputRules: () => [shotMarkerRule(), kindLabelRule(layout)],
       addProseMirrorPlugins: () => [blocksPlugin(), idsPlugin(), writersPlugin((names) => this.ui.onBlocked(names))],
     })
   }
@@ -163,9 +188,54 @@ export class ScriptEditor {
   private syncActive(): void {
     if (this.pointerDown || this.editor.isDestroyed) return
     const { state, view } = this.editor
-    const shot = commands.shotAround(state.selection.$head)
+    const { $head } = state.selection
+    const shot = commands.shotAround($head)
     const activeId = shot ? String(shot.attrs.id) : null
-    if (activeId !== blocksOf(state).activeId) view.dispatch(changeBlocks(state.tr, { activeId }))
+    if (activeId === blocksOf(state).activeId) return
+    const top = () => (shot ? (view.nodeDOM($head.before(1)) as HTMLElement).getBoundingClientRect().top : 0)
+    const before = top()
+    view.dispatch(changeBlocks(state.tr, { activeId }))
+    // 上面的镜收起时下面会往上跳，滚回来，让正在写的这一镜停在原处。
+    if (this.layout === 'table') this.scroller.scrollTop += top() - before
+    this.measureSoon()
+  }
+
+  private drag(id: string, event: PointerEvent): void {
+    const { picked } = blocksOf(this.editor.state)
+    const ids = picked.has(id) ? picked : [id]
+    startDrag(this.editor.view, this.scroller, event, (index) =>
+      this.actions.moveTo(this.actions.indexesOf(ids), index),
+    )
+  }
+
+  /** 按住 Shift 勾选时，把上一次勾选到这一镜之间的都勾上。 */
+  private pick(id: string, isPicked: boolean, range: boolean): void {
+    const { outline, picked } = blocksOf(this.editor.state)
+    const order = outline.segments.flatMap(({ shots }) => shots.map((shot) => shot.id))
+    const [from, to] = [order.indexOf(this.lastPicked ?? id), order.indexOf(id)].sort((a, b) => a - b)
+    const touched = range && from! >= 0 ? order.slice(from, to! + 1) : [id]
+    const next = new Set(picked)
+    for (const item of touched) {
+      if (isPicked) next.add(item)
+      else next.delete(item)
+    }
+    this.lastPicked = id
+    this.setPicked(next)
+  }
+
+  setPicked(picked: ReadonlySet<string>): void {
+    this.editor.view.dispatch(changeBlocks(this.editor.state.tr, { picked }))
+    this.ui.onPicked(picked)
+  }
+
+  setLayout(layout: Layout, kinds: readonly FieldKind[]): void {
+    const { dom } = this.editor.view
+    this.layout = layout
+    this.kinds = kinds
+    dom.dataset.layout = layout
+    dom.dataset.kinds = kinds.join(' ')
+    dom.style.setProperty('--columns', columnsOf(kinds))
+    this.measureSoon()
   }
 
   /** 把某个内容块滚动到最上面。 */
@@ -174,7 +244,21 @@ export class ScriptEditor {
     if (pos !== null) (this.editor.view.nodeDOM(pos) as HTMLElement).scrollIntoView({ block: 'start' })
   }
 
+  /** 分镜表里超过四行的先收起，标出哪些镜有「展开」按钮。等这一帧排好版再量。 */
+  private measureSoon(): void {
+    if (this.measuring || this.layout !== 'table') return
+    this.measuring = requestAnimationFrame(() => {
+      this.measuring = 0
+      const closed = [...this.editor.view.dom.querySelectorAll('.shot:not(.is-open, .is-active)')]
+      const long = closed.map((shot) =>
+        [...shot.querySelectorAll('.shot-body > p')].some((line) => line.scrollHeight > line.clientHeight + 1),
+      )
+      closed.forEach((shot, i) => shot.classList.toggle('is-long', long[i]))
+    })
+  }
+
   destroy(): void {
+    cancelAnimationFrame(this.measuring)
     for (const cleanup of this.cleanups) cleanup()
     this.writing.clear()
     this.editor.destroy()

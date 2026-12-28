@@ -1,5 +1,6 @@
 import type { Person } from '@juben/contract'
-import { contentOf, copyBlocks, removeBlocks } from '@juben/script'
+import { contentOf, copyBlocks, removeBlocks, setOnBlocks } from '@juben/script'
+import type { ShotSize } from '@juben/script'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type { ScriptSession } from '../session.ts'
@@ -7,7 +8,7 @@ import { blocksOf, posOf } from './blocks.ts'
 import { createShot, segmentToHeading } from './commands.ts'
 
 /**
- * 对整镜、整格的操作。移动、复制、删除都直接改协作数据（原因见 packages/script 的 blocks.ts），
+ * 对整镜、整格的操作。移动、复制、删除、批量修改都直接改协作数据（原因见 packages/script 的 blocks.ts），
  * 编辑器随后按新的数据刷新。断线或只读时什么都不做：菜单可能是断线前打开的。
  */
 export class Actions {
@@ -120,6 +121,10 @@ export class Actions {
     if (!this.isFree(indexes)) return false
     this.edit(() => removeBlocks(this.content, indexes))
     return true
+  }
+
+  setSize(ids: Iterable<string>, size: ShotSize | null): void {
+    this.edit(() => setOnBlocks(this.content, this.indexesOf(ids), 'size', size))
   }
 
   addShotAfter(id: string): void {

@@ -343,7 +343,7 @@
 
 ### Task 16: 分镜表
 
-- [ ] 内容：[2026-12-28-write-together/task-16.md](2026-12-28-write-together/task-16.md)
+- [x] 内容：[2026-12-28-write-together/task-16.md](2026-12-28-write-together/task-16.md)
 - 做完能看到：同一份内容换成表格：`Tab` 换单元格，长文字先收起，拖动把手换顺序，勾选几镜一起改景别、移动、复制、删除，列可以自己开关。
 - 怎么验证：`pnpm e2e`，新增 7 条。
 
