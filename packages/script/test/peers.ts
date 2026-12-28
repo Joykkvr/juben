@@ -1,6 +1,30 @@
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
-import { contentOf } from '../src/index.ts'
+import { contentOf, createScriptDoc } from '../src/index.ts'
+import { docJSON, field, segment, shot } from './build.ts'
+
+/** 两格四镜的小剧本。 */
+export const sample = () =>
+  createScriptDoc(
+    docJSON(
+      segment('A', 'A'),
+      shot({ id: 's1', seconds: 3 }, field('visual', '一')),
+      shot({ id: 's2', seconds: 4, size: '中景' }, field('visual', '二')),
+      shot({ id: 's3', seconds: 5 }, field('visual', '三')),
+      segment('B', 'B'),
+      shot({ id: 's4', seconds: 6 }, field('visual', '四')),
+    ),
+  )
+
+export const newShot = (id: string) => {
+  const element = new Y.XmlElement('shot')
+  element.setAttribute('id', id)
+  const visual = new Y.XmlElement('field')
+  visual.setAttribute('kind', 'visual')
+  visual.insert(0, [new Y.XmlText()])
+  element.insert(0, [visual])
+  return element
+}
 
 /** 两个人各开一份文档，默认实时同步；offline 里的改动等结束时再合并。 */
 export function peers(source: Y.Doc) {

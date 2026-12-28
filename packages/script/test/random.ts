@@ -3,7 +3,7 @@ import { FIELD_KINDS, SHOT_SIZES } from '../src/index.ts'
 import { docJSON, field, h, p, segment, shot, text } from './build.ts'
 
 /** 固定种子的随机数，出错时能用同一个种子重现。 */
-function random(seed: number) {
+export function random(seed: number) {
   let state = seed * 2654435761
   return () => {
     state = (state + 0x6d2b79f5) | 0

@@ -2,7 +2,7 @@ import * as Y from 'yjs'
 import { renewIds } from './ydoc.ts'
 
 /**
- * 移动、批量修改、批量删除都直接改协作数据，不经过编辑器。
+ * 批量修改、批量删除、移动都直接改协作数据，不经过编辑器。移动要能单独撤销，在 undo.ts 里。
  * 编辑器是拿新旧两份文档从两头往中间比对，一次改好几处时，它可能把第 2 镜的内容改写成第 3 镜，
  * 正在第 3 镜打字的人就写到别处去了。
  *
@@ -14,27 +14,6 @@ export const EDIT_ORIGIN = 'juben:edit'
 
 const inOrder = (content: Y.XmlFragment, indexes: readonly number[]): number[] =>
   [...new Set(indexes)].filter((i) => i >= 0 && i < content.length).sort((a, b) => a - b)
-
-/**
- * 把内容块移到第 to 个之前（to 按移动前的顺序数，等于总数时表示移到最后）。编号不变。
- * 返回新位置上的内容块；没有实际移动时返回 null。
- */
-export function moveBlocks(content: Y.XmlFragment, indexes: readonly number[], to: number): Y.XmlElement[] | null {
-  const from = inOrder(content, indexes)
-  const target = Math.max(0, Math.min(to, content.length))
-  if (from.length === 0) return null
-  const first = from[0]!
-  const last = from.at(-1)!
-  const staysPut = last - first === from.length - 1 && target >= first && target <= last + 1
-  if (staysPut) return null
-
-  const copies = from.map((i) => (content.get(i) as Y.XmlElement).clone())
-  content.doc!.transact(() => {
-    content.insert(target, copies)
-    for (const i of from.reverse()) content.delete(i < target ? i : i + copies.length, 1)
-  }, EDIT_ORIGIN)
-  return copies
-}
 
 /** 复制内容块，放到第 to 个之前。复制出来的都换新编号。 */
 export function copyBlocks(content: Y.XmlFragment, indexes: readonly number[], to: number): Y.XmlElement[] {

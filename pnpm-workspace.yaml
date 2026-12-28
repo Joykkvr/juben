@@ -11,3 +11,6 @@ allowBuilds:
   '@prisma/engines': true
   prisma: false
   better-sqlite3: false
+
+patchedDependencies:
+  yjs@13.6.33: patches/yjs@13.6.33.patch
