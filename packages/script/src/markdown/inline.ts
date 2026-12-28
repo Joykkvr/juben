@@ -174,3 +174,99 @@ export function plainText(src: string): string {
     .map((node) => node.text ?? '')
     .join('')
 }
+
+/** 地址里的空格和括号会打断 [文字](地址)，换成百分号写法，打开的还是同一个地址。 */
+function encodeHref(href: string): string {
+  return href.replace(/[\s()]/g, (ch) => `%${ch.charCodeAt(0).toString(16).padStart(2, '0')}`)
+}
+
+function toRuns(content: JSONContent[] | undefined): Run[] {
+  return (content ?? []).map((node) => {
+    if (node.type === 'hardBreak') return { text: '\n' }
+    const run: Run = { text: node.text ?? '' }
+    for (const mark of node.marks ?? []) {
+      if (mark.type === 'bold') run.bold = true
+      if (mark.type === 'italic') run.italic = true
+      if (mark.type === 'strike') run.strike = true
+      if (mark.type === 'code') run.code = true
+      if (mark.type === 'link' && mark.attrs?.href) run.href = encodeHref(String(mark.attrs.href))
+    }
+    return run
+  })
+}
+
+const LAYERS = ['href', 'bold', 'italic', 'strike', 'code'] as const
+const MARKERS = { bold: '**', italic: '*', strike: '~~' }
+
+function render(runs: Run[], escape: boolean, layer = 0): string {
+  const key = LAYERS[layer]
+  if (!key) {
+    const text = runs.map((run) => run.text).join('')
+    return escape ? text.replace(/[\\*`[\]~]/g, '\\$&') : text
+  }
+  let out = ''
+  for (let i = 0; i < runs.length;) {
+    let end = i + 1
+    while (end < runs.length && runs[end]![key] === runs[i]![key]) end += 1
+    const group = runs.slice(i, end)
+    const value = group[0]![key]
+    i = end
+    if (value === undefined) {
+      out += render(group, escape, layer + 1)
+    } else if (key === 'code') {
+      const text = group.map((run) => run.text).join('')
+      const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((ticks) => ticks.length))
+      const ticks = '`'.repeat(longest + 1)
+      const pad = /^`|`$|^ .* $/s.test(text) ? ' ' : ''
+      out += ticks + pad + text + pad + ticks
+    } else {
+      // 「** 粗 **」这种首尾带空格的写法不成立，把空格挪到标记外面。
+      const [, lead, body, tail] = /^(\s*)(.*?)(\s*)$/s.exec(render(group, escape, layer + 1))!
+      const wrapped = key === 'href' ? `[${body}](${String(value)})` : MARKERS[key] + body + MARKERS[key]
+      out += body ? lead + wrapped + tail : lead
+    }
+  }
+  return out
+}
+
+/** 逐字列出文字和格式，用来比较两段内容是否一样。空格上的格式和每行首尾的空格看不出来，不比较。 */
+function fingerprint(content: JSONContent[]): string {
+  const chars = toRuns(content).flatMap(({ text, href, bold, italic, strike, code }) =>
+    [...text].map((ch) =>
+      /\s/.test(ch) ? ch : JSON.stringify([ch, href, bold, code ? 0 : italic, code ? 0 : strike, code]),
+    ),
+  )
+  return chars
+    .join('\uE000')
+    .replace(/(?:\uE000?\s)*\n(?:\uE000?\s)*/g, '\n')
+    .replace(/^[\s\uE000]+|[\s\uE000]+$/g, '')
+}
+
+export const sameInline = (a: JSONContent[], b: JSONContent[]): boolean => fingerprint(a) === fingerprint(b)
+
+/**
+ * 按优先顺序给出几种写法：不加转义的在前，加反斜杠的在后；
+ * 都不行就依次放弃斜体、全部格式。最后一种只有文字，一定读得回来。
+ */
+export function* inlineCandidates(
+  content: JSONContent[] | undefined,
+): Generator<{ source: string; target: JSONContent[] }> {
+  const runs = toRuns(content).filter((run) => run.text)
+  const boldOnly = runs.map((run): Run => (run.bold ? { text: run.text, bold: true } : { text: run.text }))
+  const plain = runs.map(({ text }) => ({ text }))
+  for (const candidate of [runs, boldOnly, plain]) {
+    const target = toNodes(candidate)
+    yield { source: render(candidate, false), target }
+    yield { source: render(candidate, true), target }
+  }
+}
+
+/** 写成 Markdown，读回来和原来一样的写法才会被采用。文字永远保住。 */
+export function serializeInline(content: JSONContent[] | undefined, mode: InlineMode): string {
+  let last = ''
+  for (const { source, target } of inlineCandidates(content)) {
+    if (sameInline(parseInline(source, mode), target)) return source
+    last = source
+  }
+  return last
+}

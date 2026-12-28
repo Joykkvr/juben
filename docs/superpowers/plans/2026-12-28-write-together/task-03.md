@@ -86,7 +86,7 @@ interface ExportInput {
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 `random.ts` 随机拼出各种少见的内容：文字碰巧像镜头标记、空镜、嵌套列表、首尾带空格的加粗。
 
@@ -354,7 +354,7 @@ describe('往返', () => {
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -364,7 +364,7 @@ pnpm vitest run packages/script/test/export.test.ts
 
 预期：失败，提示 `exportMarkdown is not a function`。
 
-- [ ] **Step 3: 补上行内文字的写法**
+- [x] **Step 3: 补上行内文字的写法**
 
 每种写法都先读回来核对，一样才用；都不行就依次放弃斜体、全部格式。文字永远保住。
 
@@ -475,7 +475,7 @@ pnpm vitest run packages/script/test/export.test.ts
 +}
 ```
 
-- [ ] **Step 4: 补上说明文字的写法**
+- [x] **Step 4: 补上说明文字的写法**
 
 修改 `packages/script/src/markdown/notes.ts`：
 
@@ -625,7 +625,7 @@ pnpm vitest run packages/script/test/export.test.ts
 +}
 ```
 
-- [ ] **Step 5: 写导出**
+- [x] **Step 5: 写导出**
 
 只在需要时才写额外的标记，不给原来的剧本多加东西，对应设计文档 7.2 的表。
 
@@ -776,7 +776,7 @@ export function exportSegment(doc: JSONContent, segmentId: string, defaultTarget
  export { matchFieldLine, matchShotMarker } from './markdown/syntax.ts'
 ```
 
-- [ ] **Step 6: 运行，确认通过**
+- [x] **Step 6: 运行，确认通过**
 
 运行：
 
@@ -786,7 +786,7 @@ pnpm vitest run packages/script/test/export.test.ts
 
 预期：通过，显示 `Tests 21 passed (21)`。
 
-- [ ] **Step 7: 用本机的真实剧本再核对一遍**
+- [x] **Step 7: 用本机的真实剧本再核对一遍**
 
 只在这台 Mac 上做，真实剧本不会被复制，也不会进仓库。命令会自己找到放着三份「…-纯剧本.md」的文件夹。真实剧本如果改过，镜数和景别数会对不上，那是正常的，其他几条必须通过。
 
@@ -798,7 +798,7 @@ JUBEN_SCRIPTS="$(dirname "$(mdfind -name '纯剧本.md' | head -1)")" pnpm vites
 
 预期：通过，显示 `Tests 33 passed (33)`。
 
-- [ ] **Step 8: 全部检查一遍并提交**
+- [x] **Step 8: 全部检查一遍并提交**
 
 运行：
 

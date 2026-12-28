@@ -265,7 +265,7 @@
 
 ### Task 3: 导出 Markdown，往返不变
 
-- [ ] 内容：[2026-12-28-write-together/task-03.md](2026-12-28-write-together/task-03.md)
+- [x] 内容：[2026-12-28-write-together/task-03.md](2026-12-28-write-together/task-03.md)
 - 做完能看到：导出再导入，格、镜、时长、景别和文字都不变；三份样本导出后和原稿逐字一致。
 - 怎么验证：`pnpm test`，新增 21 条，其中一条随机生成 3000 份剧本查往返。
 

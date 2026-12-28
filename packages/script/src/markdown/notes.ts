@@ -1,7 +1,8 @@
 import type { JSONContent } from '@tiptap/core'
 import { Lexer, Tokenizer } from 'marked'
 import type { Token, Tokens } from 'marked'
-import { parseInline } from './inline.ts'
+import { inlineCandidates, parseInline, sameInline, serializeInline } from './inline.ts'
+import { isRule, matchShotMarker } from './syntax.ts'
 
 /** 说明文字和 Markdown 互转。marked 只用来分块，行内文字由 inline.ts 处理。 */
 
@@ -107,4 +108,131 @@ class KeepDefinitions extends Tokenizer {
 
 export function parseNotes(markdown: string): JSONContent[] {
   return parseBlocks(new Lexer({ gfm: true, tokenizer: new KeepDefinitions() }).blockTokens(markdown, []))
+}
+
+/** 行首的符号会让这一行变成标题、列表、引用等，前面加反斜杠。 */
+function escapeLineStart(line: string): string {
+  const numbered = line.replace(/^(\d+)([.)])/, '$1\\$2')
+  return numbered === line ? line.replace(/^[#>+\-=|~`*_<[]/, '\\$&') : numbered
+}
+
+/** 说明文字里碰巧和镜头标记、目标时长行一样的内容，加反斜杠避免被认成它们。 */
+const escapeMarker = (line: string): string =>
+  matchShotMarker(line) ? line.replace(/[（(]/, '\\$&') : line.replace(/^((?:默认)?目标时长)([：:])/, '$1\\$2')
+
+/** 一段文字不能被读成标题、列表、引用或别的块，否则就换下一种写法。 */
+function serializeParagraph(node: JSONContent): string {
+  let last = ''
+  for (const { source, target } of inlineCandidates(node.content)) {
+    const lines = source
+      .split('\n')
+      .map((line) => escapeMarker(line.trim()))
+      .filter(Boolean)
+    for (const candidate of [lines, lines.map(escapeLineStart)]) {
+      last = candidate.join('\n')
+      const back = parseNotes(last)
+      if (back.length === 0 && target.length === 0) return ''
+      if (back.length === 1 && back[0]!.type === 'paragraph' && sameInline(back[0]!.content ?? [], target)) return last
+    }
+  }
+  return last
+}
+
+function serializeHeading(node: JSONContent): string {
+  const marks = '#'.repeat(Number(node.attrs?.level) || 1)
+  const title = serializeInline(node.content, 'note')
+    .replace(/\s*\n\s*/g, ' ')
+    .trim()
+  return `${marks} ${title.replace(/(#+)$/, '\\$1')}`.trim()
+}
+
+const indent = (source: string, width: number): string => source.replace(/\n(?=[^\n])/g, `\n${' '.repeat(width)}`)
+
+const hasText = (node: JSONContent): boolean => Boolean(node.text?.trim()) || (node.content ?? []).some(hasText)
+
+function serializeList(node: JSONContent, alternate: boolean): string {
+  const from = Number(node.attrs?.start) || 1
+  return (node.content ?? [])
+    .map((item, index) => {
+      const marker = node.type === 'orderedList' ? `${from + index}${alternate ? ')' : '.'}` : alternate ? '+' : '-'
+      // 「- 」后面直接空行会让这一项断开，所以跳过开头的空段落。
+      const blocks = item.content ?? []
+      const start = blocks.findIndex((block) => block.type !== 'paragraph' || hasText(block))
+      const [first, ...rest] = start === -1 ? [] : blocks.slice(start)
+      const text = first ? serializeBlock(first, false) : ''
+      const head = isRule(`${marker} ${text}`) ? `\\${text}` : text
+      const body = serializeNotes(rest)
+      const nested = rest[0]?.type === 'bulletList' || rest[0]?.type === 'orderedList'
+      const source = body ? `${head}${nested ? '\n' : '\n\n'}${body}` : head
+      return `${marker} ${indent(source, marker.length + 1)}`.trimEnd()
+    })
+    .join('\n')
+}
+
+function serializeTable(node: JSONContent): string {
+  const rows = (node.content ?? []).map((row) =>
+    (row.content ?? []).map((cell) => ({
+      align: cell.attrs?.align as string | null | undefined,
+      source: (cell.content ?? [])
+        .map((block) =>
+          block.type === 'paragraph' ? serializeInline(block.content, 'note') : serializeBlock(block, false),
+        )
+        .filter(Boolean)
+        .join('\n')
+        .replace(/\s*\n\s*/g, '<br>')
+        .replace(/\|/g, '\\|'),
+    })),
+  )
+  const width = Math.max(0, ...rows.map((row) => row.length))
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`
+  const cellsOf = (row: (typeof rows)[number]) => Array.from({ length: width }, (_, index) => row[index]?.source ?? '')
+  const rule = Array.from({ length: width }, (_, index) => {
+    const align = rows[0]?.[index]?.align
+    return align === 'center' ? ':-:' : align === 'right' ? '--:' : align === 'left' ? ':--' : '---'
+  })
+  const [header = [], ...body] = rows
+  return [line(cellsOf(header)), line(rule), ...body.map((row) => line(cellsOf(row)))].join('\n')
+}
+
+function serializeBlock(node: JSONContent, alternate: boolean): string {
+  switch (node.type) {
+    case 'heading':
+      return serializeHeading(node)
+    case 'horizontalRule':
+      return '---'
+    case 'blockquote':
+      return serializeNotes(node.content ?? [])
+        .split('\n')
+        .map((line) => (line ? `> ${line}` : '>'))
+        .join('\n')
+    case 'bulletList':
+    case 'orderedList':
+      return serializeList(node, alternate)
+    case 'codeBlock': {
+      const code = (node.content ?? []).map((child) => child.text ?? '').join('')
+      const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((ticks) => ticks.length))
+      const fence = '`'.repeat(longest + 1)
+      return `${fence}${String(node.attrs?.language ?? '')}\n${code}\n${fence}`
+    }
+    case 'table':
+      return serializeTable(node)
+    default:
+      return serializeParagraph(node)
+  }
+}
+
+/** 空段落不写出去。 */
+export function serializeNotes(blocks: JSONContent[]): string {
+  const parts: string[] = []
+  let previousType = ''
+  let alternate = false
+  for (const block of blocks) {
+    // 两个挨着的列表用不同的符号，否则读回来会并成一个。
+    alternate = block.type === previousType ? !alternate : false
+    const source = serializeBlock(block, alternate)
+    if (!source) continue
+    parts.push(source)
+    previousType = block.type ?? ''
+  }
+  return parts.join('\n\n')
 }
