@@ -1,0 +1,2 @@
+# 一律用 LF 换行。Windows 上的 Git 默认会改成 CRLF，格式检查和样本比对就通不过。
+* text=auto eol=lf
