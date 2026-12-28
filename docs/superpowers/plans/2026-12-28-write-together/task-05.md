@@ -173,7 +173,7 @@ const assetSchema = z.object({ id: z.string(), width: z.number(), height: z.numb
 
 ---
 
-- [ ] **Step 1: 建约定包，写测试**
+- [x] **Step 1: 建约定包，写测试**
 
 新建 `packages/contract/package.json`：
 
@@ -258,7 +258,7 @@ pnpm install
 
 预期：最后一行以 `Done in` 开头。
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -268,7 +268,7 @@ pnpm vitest run packages/contract/
 
 预期：失败，提示 `Cannot find module '../src/index.ts'`。
 
-- [ ] **Step 3: 写身份、状态、输入限制和错误码**
+- [x] **Step 3: 写身份、状态、输入限制和错误码**
 
 错误说明直接用中文写在这里，页面和主机显示的是同一句话。
 
@@ -331,7 +331,7 @@ export const errorSchema = z.object({
 })
 ```
 
-- [ ] **Step 4: 写全部接口**
+- [x] **Step 4: 写全部接口**
 
 新建 `packages/contract/src/routes.ts`：
 
@@ -611,7 +611,7 @@ export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
 export const assetSchema = z.object({ id: z.string(), width: z.number(), height: z.number() })
 ```
 
-- [ ] **Step 5: 写协作通知和调用接口的函数**
+- [x] **Step 5: 写协作通知和调用接口的函数**
 
 `createClient` 不直接用 `fetch`，由调用的人传进来：页面传浏览器的，测试传带 cookie 的。
 
@@ -733,7 +733,7 @@ export * from './common.ts'
 export * from './routes.ts'
 ```
 
-- [ ] **Step 6: 运行，确认通过**
+- [x] **Step 6: 运行，确认通过**
 
 运行：
 
@@ -743,7 +743,7 @@ pnpm vitest run packages/contract/
 
 预期：通过，显示 `Tests 7 passed (7)`。
 
-- [ ] **Step 7: 全部检查一遍并提交**
+- [x] **Step 7: 全部检查一遍并提交**
 
 运行：
 

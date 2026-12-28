@@ -277,7 +277,7 @@
 
 ### Task 5: 页面和主机之间的约定
 
-- [ ] 内容：[2026-12-28-write-together/task-05.md](2026-12-28-write-together/task-05.md)
+- [x] 内容：[2026-12-28-write-together/task-05.md](2026-12-28-write-together/task-05.md)
 - 做完能看到：每个接口的路径、身份要求、收什么、回什么都只写在一处，主机照它校验，页面照它调用。
 - 怎么验证：`pnpm test`，新增 7 条。
 
