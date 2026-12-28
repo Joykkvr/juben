@@ -191,7 +191,7 @@ type SaveState = { state: 'saving' } | { state: 'saved'; at: Date } | { state: '
 
 ---
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 新建 `apps/web/e2e/images.spec.ts`：
 
@@ -309,7 +309,7 @@ test('粘贴带镜头标记的文字，先问怎么处理', async ({ host }) => 
 })
 ```
 
-- [ ] **Step 2: 运行，确认失败**
+- [x] **Step 2: 运行，确认失败**
 
 运行：
 
@@ -319,7 +319,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test images.spec paste.sp
 
 预期：失败，`1 failed`。要等几秒到半分钟。加了 `-x`，第一条不通过就停。
 
-- [ ] **Step 3: 写上传和缩略图**
+- [x] **Step 3: 写上传和缩略图**
 
 缩略图在页面里做好一起传。JPEG 没有透明，抠好的角色图先垫白底，不然会变成黑底。
 
@@ -366,7 +366,7 @@ export async function uploadImage(file: File): Promise<string> {
 }
 ```
 
-- [ ] **Step 4: 写参考图弹窗**
+- [x] **Step 4: 写参考图弹窗**
 
 新建 `apps/web/src/script/images-dialog.tsx`：
 
@@ -484,7 +484,7 @@ export function ImagesDialog({ opened, shot, onAdd, onClose }: ImagesDialogProps
 }
 ```
 
-- [ ] **Step 5: 加上放图、换顺序和插入镜头**
+- [x] **Step 5: 加上放图、换顺序和插入镜头**
 
 修改 `apps/web/src/script/editor/actions.ts`：
 
@@ -557,7 +557,7 @@ export function ImagesDialog({ opened, shot, onAdd, onClose }: ImagesDialogProps
  /** 标题设为格，格变回标题。 */
 ```
 
-- [ ] **Step 6: 写粘贴和拖入**
+- [x] **Step 6: 写粘贴和拖入**
 
 在镜里粘贴几段文字时，每段变成同一类的一段，不会跑到镜外面去。
 
@@ -697,7 +697,7 @@ function pasteIntoField(view: EditorView, slice: Slice): boolean {
  
 ```
 
-- [ ] **Step 7: 加上参考图那一列**
+- [x] **Step 7: 加上参考图那一列**
 
 修改 `apps/web/src/script/editor/columns.ts`：
 
@@ -860,7 +860,7 @@ function pasteIntoField(view: EditorView, slice: Slice): boolean {
    & .shot-size {
 ```
 
-- [ ] **Step 8: 接到页面上**
+- [x] **Step 8: 接到页面上**
 
 文件拖歪了、没落在能放的地方时，不让浏览器离开页面去打开它。
 
@@ -1068,7 +1068,7 @@ function pasteIntoField(view: EditorView, slice: Slice): boolean {
    <StrictMode>
 ```
 
-- [ ] **Step 9: 运行，确认通过**
+- [x] **Step 9: 运行，确认通过**
 
 运行：
 
@@ -1078,7 +1078,7 @@ pnpm build && pnpm --filter @juben/web exec playwright test images.spec paste.sp
 
 预期：通过，显示 `4 passed`。
 
-- [ ] **Step 10: 全部检查一遍并提交**
+- [x] **Step 10: 全部检查一遍并提交**
 
 运行：
 

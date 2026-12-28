@@ -185,7 +185,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  & :is(.block-more, .shot-grip) {
+  & :is(.block-more, .shot-grip, .shot-images) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -208,7 +208,7 @@
     cursor: grab;
     touch-action: none;
   }
-  /* 只读或断线时，会改内容的控件不能点。 */
+  /* 只读或断线时，会改内容的控件不能点；看图和菜单仍然可以用。 */
   &[contenteditable='false'] :is(.seconds-input, .shot-size, .shot-grip, .shot-add) {
     pointer-events: none;
   }
@@ -265,6 +265,18 @@
     & .block-more {
       margin-left: auto;
     }
+    & .is-blank:is(.shot-images) {
+      opacity: 0;
+    }
+  }
+  & .shot:is(:hover, .is-active, :focus-within) .shot-images {
+    opacity: 1;
+  }
+  & .shot-images img {
+    display: none;
+  }
+  & .shot-images:not(.is-blank)::before {
+    content: '图';
   }
   & .shot-cells {
     display: none;
@@ -359,6 +371,18 @@
       height: 15px;
       margin-top: 6px;
       accent-color: var(--primary);
+    }
+  }
+  & .shot-images {
+    grid-column: image;
+    grid-row: 1 / -1;
+    align-self: start;
+    margin: 0.35rem auto 0;
+    & img {
+      width: 48px;
+      height: 32px;
+      object-fit: cover;
+      border-radius: 4px;
     }
   }
   & .shot-size {

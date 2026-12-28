@@ -12,7 +12,7 @@ const WIDTHS: Record<FieldKind, string> = {
 /** 分镜表的列宽。表头和每一行都用它，所以对得齐。 */
 export const columnsOf = (kinds: readonly FieldKind[]): string =>
   [
-    '[pick] 56px [no] 40px [size] 84px [seconds] 84px',
+    '[pick] 56px [no] 40px [image] 64px [size] 84px [seconds] 84px',
     ...kinds.map((kind) => `[${kind}] ${WIDTHS[kind]}`),
     '[more] 36px',
   ].join(' ')

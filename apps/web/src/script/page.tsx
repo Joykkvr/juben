@@ -1,3 +1,4 @@
+import { RequestError } from '@juben/contract'
 import { FIELD_KINDS, formatTotal, KIND_LABELS } from '@juben/script'
 import type { FieldKind, Outline } from '@juben/script'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -6,14 +7,19 @@ import { Link, useSearchParams } from 'wouter'
 import { useStore } from 'zustand'
 import { Notice } from '@/components/notice.tsx'
 import { Button } from '@/components/ui/button.tsx'
-import { queryClient } from '@/lib/api.ts'
+import { Dialog, DialogActions } from '@/components/ui/dialog.tsx'
+import { messageOf, queryClient } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { usePreferences } from '@/lib/preferences.ts'
 import { Board, topCard } from './board.tsx'
 import { columnsOf, visibleKinds } from './editor/columns.ts'
+import { insertImported } from './editor/commands.ts'
 import { ScriptEditor } from './editor/editor.ts'
 import type { Opened } from './editor/editor.ts'
+import { pastePlain } from './editor/paste.ts'
+import { ImagesDialog } from './images-dialog.tsx'
+import { uploadImage } from './images.ts'
 import { isEditable, ScriptSession } from './session.ts'
 import { BatchBar, BlockMenu, ColumnMenu, EditTools, SegmentTabs } from './tools.tsx'
 import { TopBar, VIEWS } from './top-bar.tsx'
@@ -29,17 +35,22 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
   const [outline, setOutline] = useState(EMPTY)
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null)
+  const [imagesOf, setImagesOf] = useState<string | null>(null)
+  const [pasted, setPasted] = useState<string | null>(null)
 
   useEffect(() => {
     // 断线可能是因为这台电脑被退出了，顺便核对一次身份。
     const session = new ScriptSession(scriptId, { id, name, color }, () =>
       queryClient.invalidateQueries({ queryKey: ['me'] }),
     )
-    const editor = new ScriptEditor(mount.current!, scroller.current!, session, {
+    const editor: ScriptEditor = new ScriptEditor(mount.current!, scroller.current!, session, {
       onOutline: setOutline,
       onPicked: setPicked,
       onBlocked: (names) => toast.warning(`${names.join('、')}正在写，先别动这里`, { id: 'blocked' }),
       openMenu: (blockId, anchor) => setMenu({ id: blockId, anchor }),
+      openImages: setImagesOf,
+      askShots: setPasted,
+      addImages: (shotId, files) => addImages(editor, shotId, files),
     })
     setOpened({ session, editor })
     return () => {
@@ -68,6 +79,8 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
     if (opened && anchor && view !== 'board') opened.editor.reveal(anchor)
   }, [opened, view, anchor])
 
+  const shot = outline.segments.flatMap(({ shots }) => shots).find((item) => item.id === imagesOf)
+
   return (
     <div className="relative flex h-full flex-col">
       {opened ? (
@@ -87,11 +100,36 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
         {outline.segmentCount} 格 · {outline.shotCount} 镜 · 共 {formatTotal(outline.totalTenths)} 秒
       </footer>
       {opened && menu && (
-        <BlockMenu opened={opened} outline={outline} id={menu.id} anchor={menu.anchor} onClose={() => setMenu(null)} />
+        <BlockMenu
+          opened={opened}
+          outline={outline}
+          id={menu.id}
+          anchor={menu.anchor}
+          onImages={() => setImagesOf(menu.id)}
+          onClose={() => setMenu(null)}
+        />
       )}
+      {opened && shot && (
+        <ImagesDialog
+          opened={opened}
+          shot={shot}
+          onAdd={(files) => addImages(opened.editor, shot.id, files)}
+          onClose={() => setImagesOf(null)}
+        />
+      )}
+      {opened && pasted !== null && <PasteDialog opened={opened} text={pasted} onClose={() => setPasted(null)} />}
       {opened && <Unavailable opened={opened} />}
     </div>
   )
+}
+
+function addImages(editor: ScriptEditor, shotId: string, files: File[]): void {
+  if (files.length === 0) return
+  const work = Promise.all(files.map(uploadImage)).then((ids) => {
+    if (!editor.editor.isEditable) throw new RequestError('offline', '现在不能编辑，参考图没有放进去，请稍后再试')
+    editor.actions.addImages(shotId, ids)
+  })
+  toast.promise(work, { loading: `正在上传 ${files.length} 张参考图…`, success: '参考图放好了', error: messageOf })
 }
 
 /** 剧本被删除或读不出来时，盖住整个页面。 */
@@ -169,6 +207,7 @@ function Banner({ opened }: { opened: Opened }) {
 
 const HEADS = [
   ['no', '镜'],
+  ['image', '参考图'],
   ['size', '景别'],
   ['seconds', '时长'],
 ] as const
@@ -184,10 +223,38 @@ function TableHead({ kinds }: { kinds: readonly FieldKind[] }) {
       style={{ gridTemplateColumns: columnsOf(kinds) }}
     >
       {heads.map(([column, label]) => (
-        <span key={column} style={{ gridColumn: column }} className={column === 'no' ? 'text-center' : 'px-2.5'}>
+        <span
+          key={column}
+          style={{ gridColumn: column }}
+          className={column === 'no' || column === 'image' ? 'text-center' : 'px-2.5'}
+        >
           {label}
         </span>
       ))}
     </div>
+  )
+}
+
+function PasteDialog({ opened, text, onClose }: { opened: Opened; text: string; onClose: () => void }) {
+  const { view } = opened.editor.editor
+  const paste = (work: () => void) => () => {
+    onClose()
+    if (view.editable) work()
+    view.focus()
+  }
+  return (
+    <Dialog open onClose={onClose} title="粘贴的文字里有镜头标记" description="按镜头导入会认出格、镜、时长和景别。">
+      <DialogActions>
+        <Button onClick={paste(() => pastePlain(view, text))}>按普通文字粘贴</Button>
+        <Button
+          variant="primary"
+          onClick={paste(() =>
+            view.dispatch(insertImported(view.state, text, opened.session.store.getState().defaultTarget)),
+          )}
+        >
+          按镜头导入
+        </Button>
+      </DialogActions>
+    </Dialog>
   )
 }

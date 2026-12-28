@@ -109,11 +109,12 @@ interface BlockMenuProps {
   outline: Outline
   id: string
   anchor: HTMLElement
+  onImages: () => void
   onClose: () => void
 }
 
 /** 镜和格右边「…」的菜单。 */
-export function BlockMenu({ opened, outline, id, anchor, onClose }: BlockMenuProps) {
+export function BlockMenu({ opened, outline, id, anchor, onImages, onClose }: BlockMenuProps) {
   const canEdit = useStore(opened.session.store, isEditable)
   const { actions } = opened.editor
   const segment = outline.segments.find((item) => item.id === id)
@@ -128,6 +129,7 @@ export function BlockMenu({ opened, outline, id, anchor, onClose }: BlockMenuPro
           <SubMenu label="移到另一格">{segmentItems(outline, (target) => actions.moveToSegment([id], target))}</SubMenu>
           <MenuSeparator />
           <MenuItem onSelect={() => actions.addShotAfter(id)}>在下面插入一镜</MenuItem>
+          <MenuItem onSelect={onImages}>参考图</MenuItem>
           <MenuItem onSelect={() => actions.duplicate(actions.indexesOf([id]))}>复制</MenuItem>
           <MenuSeparator />
           <MenuItem danger onSelect={() => removeBlocks(opened, actions.indexesOf([id]), '一镜')}>

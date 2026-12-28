@@ -1,5 +1,5 @@
 import type { Person } from '@juben/contract'
-import { contentOf, copyBlocks, removeBlocks, setOnBlocks } from '@juben/script'
+import { addImages, contentOf, copyBlocks, removeBlocks, removeImage, setOnBlocks } from '@juben/script'
 import type { ShotSize } from '@juben/script'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
@@ -125,6 +125,26 @@ export class Actions {
 
   setSize(ids: Iterable<string>, size: ShotSize | null): void {
     this.edit(() => setOnBlocks(this.content, this.indexesOf(ids), 'size', size))
+  }
+
+  addImages(shotId: string, assetIds: string[]): void {
+    const [index] = this.indexesOf([shotId])
+    if (index !== undefined) this.edit(() => addImages(this.content, index, assetIds))
+  }
+
+  removeImage(shotId: string, assetId: string): void {
+    const [index] = this.indexesOf([shotId])
+    if (index !== undefined) this.edit(() => removeImage(this.content, index, assetId))
+  }
+
+  /** 让这张图排到第 at 张。 */
+  moveImage(shotId: string, assetId: string, at: number): void {
+    const [index] = this.indexesOf([shotId])
+    if (index === undefined) return
+    this.edit(() => {
+      removeImage(this.content, index, assetId)
+      addImages(this.content, index, [assetId], at)
+    })
   }
 
   addShotAfter(id: string): void {

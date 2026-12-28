@@ -355,7 +355,7 @@
 
 ### Task 18: 参考图和粘贴
 
-- [ ] 内容：[2026-12-28-write-together/task-18.md](2026-12-28-write-together/task-18.md)
+- [x] 内容：[2026-12-28-write-together/task-18.md](2026-12-28-write-together/task-18.md)
 - 做完能看到：每镜能放几张参考图，支持选文件、拖入、粘贴，拖动换顺序；粘贴带镜头标记的文字时，先问按镜头导入还是按普通文字粘贴。
 - 怎么验证：`pnpm e2e`，新增 4 条。
 

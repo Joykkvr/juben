@@ -15,11 +15,13 @@ import { columnsOf } from './columns.ts'
 import { startDrag } from './drag.ts'
 import { idsPlugin, isFromCollab, writersPlugin } from './guards.ts'
 import { kindLabelRule, shotMarkerRule } from './input-rules.ts'
+import { dropImage, pastePlugin } from './paste.ts'
+import type { PasteUi } from './paste.ts'
 import { SegmentView, ShotView, tabToCell, writingTarget } from './views.ts'
 import type { BlockUi } from './views.ts'
 import { WritingMarks } from './writing.ts'
 
-export interface EditorUi extends Pick<BlockUi, 'openMenu'> {
+export interface EditorUi extends PasteUi, Pick<BlockUi, 'openMenu' | 'openImages'> {
   /** 别人正在写，操作被拦下。 */
   onBlocked(names: string[]): void
   onOutline(outline: Outline): void
@@ -51,6 +53,7 @@ export class ScriptEditor {
     this.writing = new WritingMarks((ids) => session.setPresence('writing', ids))
     const blockUi: BlockUi = {
       openMenu: (id, anchor) => ui.openMenu(id, anchor),
+      openImages: (id, anchor) => ui.openImages(id, anchor),
       visibleKinds: () => this.kinds,
       pick: (id, picked, range) => this.pick(id, picked, range),
       startDrag: (id, event) => this.drag(id, event),
@@ -106,6 +109,8 @@ export class ScriptEditor {
     this.followSession()
     this.followPointer()
     this.followInputMethod()
+    // 赶在编辑器自己处理之前，否则它会把图片当成文字来粘贴。
+    this.editor.view.dom.addEventListener('drop', (event) => dropImage(this.editor.view, event, ui), { capture: true })
     const resize = new ResizeObserver(() => this.measureSoon())
     resize.observe(mount)
     this.cleanups.push(() => resize.disconnect())
@@ -135,7 +140,12 @@ export class ScriptEditor {
         'Alt-ArrowDown': shift(1),
       }),
       addInputRules: () => [shotMarkerRule(), kindLabelRule(layout)],
-      addProseMirrorPlugins: () => [blocksPlugin(), idsPlugin(), writersPlugin((names) => this.ui.onBlocked(names))],
+      addProseMirrorPlugins: () => [
+        blocksPlugin(),
+        idsPlugin(),
+        writersPlugin((names) => this.ui.onBlocked(names)),
+        pastePlugin(this.ui),
+      ],
     })
   }
 

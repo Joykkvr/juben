@@ -1,3 +1,4 @@
+import { paths } from '@juben/contract'
 import { FIELD_KINDS, formatSeconds, KIND_LABELS, parseSeconds, readShot, SHOT_SIZES } from '@juben/script'
 import type { FieldKind } from '@juben/script'
 import type { Node as PMNode } from '@tiptap/pm/model'
@@ -9,6 +10,7 @@ import { h, icon } from './dom.ts'
 /** 镜和格上的按钮点了以后做什么，由页面提供。 */
 export interface BlockUi {
   openMenu(id: string, anchor: HTMLElement): void
+  openImages(id: string, anchor: HTMLElement): void
   pick(id: string, picked: boolean, range: boolean): void
   startDrag(id: string, event: PointerEvent): void
   addShotAfter(id: string): void
@@ -101,6 +103,7 @@ export class ShotView extends BlockView {
   readonly dom: HTMLElement
   readonly contentDOM = h('div', { className: 'shot-body' })
   private readonly pickBox = h('input', { type: 'checkbox', ariaLabel: '勾选这一镜' })
+  private readonly images = h('button', { type: 'button', className: 'shot-images' })
   private readonly size = h('select', { className: 'shot-size', ariaLabel: '景别' })
   private readonly seconds = this.secondsInput('seconds', '时长，秒')
   private readonly ui: BlockUi
@@ -119,6 +122,7 @@ export class ShotView extends BlockView {
     this.pickBox.addEventListener('click', (event) => ui.pick(this.id, this.pickBox.checked, event.shiftKey))
     const more = h('button', { type: 'button', className: 'block-more', title: '更多操作' }, icon('more'))
     more.addEventListener('click', () => ui.openMenu(this.id, more))
+    this.images.addEventListener('click', () => ui.openImages(this.id, this.images))
     this.size.addEventListener('focus', () => this.fillSizes())
     this.size.addEventListener('pointerdown', () => this.fillSizes())
     this.size.addEventListener('change', () => {
@@ -139,6 +143,7 @@ export class ShotView extends BlockView {
         h('span', { className: 'shot-pick' }, grip, this.pickBox),
         this.size,
         h('span', { className: 'shot-seconds' }, this.seconds),
+        this.images,
         more,
       ),
       // 底格放在正文前面，这样正文盖在上面，点到文字时是编辑器在处理。
@@ -170,11 +175,19 @@ export class ShotView extends BlockView {
   }
 
   protected render(): void {
-    const { size } = readShot(this.node)
+    const { size, images } = readShot(this.node)
     // 下拉框平时只放当前这一个选项，几百镜时能少建几千个元素。
     this.size.replaceChildren(h('option', { value: size ?? '', textContent: size ?? '景别' }))
     this.size.classList.toggle('is-blank', size === null)
     this.refreshSeconds(this.seconds, 'seconds')
+    const [cover] = images
+    const thumbnail = cover ? h('img', { src: paths.thumbnail(cover), alt: '', loading: 'lazy' }) : icon('image')
+    this.images.replaceChildren(
+      thumbnail,
+      ...(images.length > 0 ? [h('span', { textContent: String(images.length) })] : []),
+    )
+    this.images.title = images.length > 0 ? `${images.length} 张参考图` : '加参考图'
+    this.images.classList.toggle('is-blank', images.length === 0)
   }
 
   private fillSizes(): void {

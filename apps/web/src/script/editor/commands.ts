@@ -1,4 +1,4 @@
-import { DEFAULT_KINDS, FIELD_KINDS, toKind } from '@juben/script'
+import { DEFAULT_KINDS, FIELD_KINDS, importInto, toKind } from '@juben/script'
 import type { FieldKind } from '@juben/script'
 import { Fragment } from '@tiptap/pm/model'
 import type { Node as PMNode, ResolvedPos, Schema } from '@tiptap/pm/model'
@@ -195,6 +195,16 @@ function splitShot(state: EditorState, tr: Transaction): Transaction {
   for (const [from, to] of ranges.reverse()) tr.delete(from, to)
   tr.delete($from.pos, $from.end())
   return insertShot(tr, tr.mapping.map(after), createShot(state.schema, {}, tail))
+}
+
+/** 把带镜头标记的文字放进来：光标在空段落就替换它，否则放在所在内容块的后面。 */
+export function insertImported(state: EditorState, markdown: string, scriptDefault: number): Transaction {
+  const { $to } = state.selection
+  const nodes = importInto(markdown, scriptDefault).map((json) => state.schema.nodeFromJSON(json))
+  const isBlank = $to.depth === 1 && $to.parent.type.name === 'paragraph' && $to.parent.content.size === 0
+  const at = isBlank ? $to.before(1) : afterBlock($to)
+  const tr = state.tr.replaceWith(at, afterBlock($to), nodes)
+  return tr.setSelection(Selection.near(tr.doc.resolve(at + 1))).scrollIntoView()
 }
 
 /** 标题设为格，格变回标题。 */
