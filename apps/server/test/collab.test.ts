@@ -43,7 +43,7 @@ it('一个人改景别，一个人改时长，两处都保留', async () => {
   shot(a, 1).setAttribute('size', '特写')
   shot(b, 1).setAttribute('seconds', 4.5 as unknown as string)
   await until(
-    () => shot(a, 1).getAttribute('seconds') !== '2' && shot(b, 1).getAttribute('size') === '特写',
+    () => String(shot(a, 1).getAttribute('seconds')) === '4.5' && shot(b, 1).getAttribute('size') === '特写',
     '互相收到',
   )
   expect(shot(a, 1).getAttributes()).toMatchObject({ size: '特写', seconds: 4.5 })

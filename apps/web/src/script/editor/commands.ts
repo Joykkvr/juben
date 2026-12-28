@@ -15,6 +15,16 @@ const kindOf = (field: PMNode): FieldKind => toKind(field.attrs.kind)
 export const shotAround = ($pos: ResolvedPos): PMNode | null =>
   $pos.depth >= 1 && isShot($pos.node(1)) ? $pos.node(1) : null
 
+/** 选中的范围里有没有镜或格。 */
+export function touchesShots({ doc, selection }: EditorState): boolean {
+  let found = false
+  doc.nodesBetween(selection.from, selection.to, (node) => {
+    found ||= ['shot', 'segment'].includes(node.type.name)
+    return false
+  })
+  return found
+}
+
 /** 光标所在内容块的后面。全选时没有「所在的块」，算最后。 */
 const afterBlock = ($pos: ResolvedPos): number => ($pos.depth === 0 ? $pos.doc.content.size : $pos.after(1))
 
@@ -58,18 +68,19 @@ export const nextShot: Command = (state, dispatch) => {
 const sameKind = (shot: PMNode, field: PMNode): PMNode[] =>
   shot.children.filter((child) => isField(child) && kindOf(child) === kindOf(field))
 
-/** 回车：在同一类里另起一段；在空段上再按一次，新建下一镜。格标题上回车，在下面新建一镜。 */
+/** 回车：在同一类里另起一段；在空段上再按一次，新建下一镜。 */
 export const enter: Command = (state, dispatch) => {
-  const { $from, $to, empty } = state.selection
-  if ($from.parent.type.name === 'segment' && $from.sameParent($to)) return nextShot(state, dispatch)
+  const { $from, empty } = state.selection
   if (empty && isField($from.parent) && $from.parent.content.size === 0) return nextShot(state, dispatch)
   return splitField(state, dispatch)
 }
 
-/** 不管是不是空段，都在同一类里另起一段。 */
+/** 不管是不是空段，都在同一类里另起一段。格标题只有一行，改成在下面新建一镜。 */
 export const splitField: Command = (state, dispatch) => {
   const { $from, $to } = state.selection
-  if (!isField($from.parent) || !$from.sameParent($to)) return false
+  if (!$from.sameParent($to)) return false
+  if ($from.parent.type.name === 'segment') return nextShot(state, dispatch)
+  if (!isField($from.parent)) return false
   const { attrs, type } = $from.parent
   const tr = state.tr.deleteSelection()
   dispatch?.(tr.split(tr.selection.from, 1, [{ type, attrs }]).scrollIntoView())

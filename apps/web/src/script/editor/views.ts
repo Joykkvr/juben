@@ -74,7 +74,9 @@ abstract class BlockView implements NodeView {
     input.addEventListener('blur', () => {
       const text = input.value.trim()
       const value = text ? parseSeconds(text) : null
-      if (value !== null || !text) this.set(name, value)
+      // 没动过就不写：框里可能还是旧的值，写回去会盖掉别人刚填的。
+      const isTouched = input.value !== input.defaultValue
+      if (isTouched && (value !== null || !text)) this.set(name, value)
       this.render()
     })
     input.addEventListener('keydown', (event) => {
@@ -90,7 +92,7 @@ abstract class BlockView implements NodeView {
 
   protected showSeconds(input: HTMLInputElement, name: string): void {
     const value = this.node.attrs[name] as number | null
-    input.value = value ? formatSeconds(value) : ''
+    input.value = input.defaultValue = value ? formatSeconds(value) : ''
   }
 
   /** 正在填的输入框不刷新，免得别人一改就把自己打到一半的内容冲掉。 */
@@ -125,6 +127,7 @@ export class ShotView extends BlockView {
     this.images.addEventListener('click', () => ui.openImages(this.id, this.images))
     this.size.addEventListener('focus', () => this.fillSizes())
     this.size.addEventListener('pointerdown', () => this.fillSizes())
+    this.size.addEventListener('blur', () => this.render())
     this.size.addEventListener('change', () => {
       this.set('size', this.size.value || null)
       this.render()
@@ -176,8 +179,10 @@ export class ShotView extends BlockView {
 
   protected render(): void {
     const { size, images } = readShot(this.node)
-    // 下拉框平时只放当前这一个选项，几百镜时能少建几千个元素。
-    this.size.replaceChildren(h('option', { value: size ?? '', textContent: size ?? '景别' }))
+    // 下拉框平时只放当前这一个选项，几百镜时能少建几千个元素。正在选的时候要留着全部选项。
+    if (document.activeElement !== this.size) {
+      this.size.replaceChildren(h('option', { value: size ?? '', textContent: size ?? '景别' }))
+    } else if (this.size.value !== (size ?? '')) this.size.value = size ?? ''
     this.size.classList.toggle('is-blank', size === null)
     this.refreshSeconds(this.seconds, 'seconds')
     const [cover] = images

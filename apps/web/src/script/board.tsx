@@ -26,8 +26,8 @@ export function Board({ outline, startAt, onOpen }: BoardProps) {
         <p className="py-16 text-center text-muted-foreground">还没有镜头，先到「剧本」里写，或在「分镜表」里加</p>
       )}
       {outline.segments.map((segment) => (
-        <section key={segment.id ?? 'ungrouped'} className="mb-6">
-          <h2 data-id={segment.id} className="sticky top-0 z-10 flex gap-4 bg-background py-3 font-semibold">
+        <section key={segment.id ?? 'ungrouped'} data-id={segment.id} className="mb-6">
+          <h2 className="sticky top-0 z-10 flex gap-4 bg-background py-3 font-semibold">
             <span className="min-w-0 flex-1 truncate">{segment.title || '没有标题的格'}</span>
             <span
               className={cn(

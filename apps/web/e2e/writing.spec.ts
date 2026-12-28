@@ -56,3 +56,110 @@ test('直接打标记也能建镜、改类型', async ({ host }) => {
   expect(await textOf(cell(page, 1))).toBe('门打开。')
   expect(await textOf(cell(page, 1, 'dialogue'))).toBe('走吧')
 })
+
+test('一整段、一个词地删，也不会把两类文字并到一起', async ({ host }) => {
+  const { page } = await host.owner()
+  await openScript(page, await host.script(small('甲乙')))
+  const lines = () =>
+    shotAt(page, 1)
+      .locator('p')
+      .evaluateAll((all) => all.map((one) => one.textContent))
+  const isMac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
+  const back = [
+    'Backspace',
+    'Shift+Backspace',
+    'ControlOrMeta+Backspace',
+    ...(isMac ? ['Alt+Backspace', 'Control+h'] : []),
+  ]
+  const forward = [
+    'Delete',
+    'ControlOrMeta+Delete',
+    ...(isMac ? ['Alt+Delete', 'Control+d', 'Alt+d', 'Control+Alt+Backspace', 'Control+k'] : []),
+  ]
+  await page.getByRole('button', { name: '分镜表' }).click()
+  for (const key of back) {
+    await caret(cell(page, 1, 'camera'), 'start')
+    await page.keyboard.press(key)
+    expect(await lines(), key).toEqual(['甲', '固定', '安静'])
+  }
+  for (const key of forward) {
+    await caret(cell(page, 1))
+    await page.keyboard.press(key)
+    expect(await lines(), key).toEqual(['甲', '固定', '安静'])
+  }
+  // 不在开头和末尾时，照常删掉一整段。
+  await caret(cell(page, 1, 'camera'))
+  await page.keyboard.press('ControlOrMeta+Backspace')
+  expect(await lines()).toEqual(['甲', '', '安静'])
+  // 剧本视图里和单按退格一样，先变成上一段的类型，不直接并过去。
+  await page.getByRole('button', { name: '剧本', exact: true }).click()
+  await caret(cell(page, 1, 'sound'), 'start')
+  await page.keyboard.press('ControlOrMeta+Backspace')
+  expect(await lines()).toEqual(['甲', '', '安静'])
+  await expect(shotAt(page, 1).locator('p[data-kind=camera]')).toHaveText(['', '安静'])
+})
+
+test('镜和格标题里打 Markdown 符号，照原样留着；粗体斜体在镜里能用', async ({ host }) => {
+  const { page } = await host.owner()
+  await openScript(page, await host.script(`说明\n\n${small('甲')}`))
+  const shot = shotAt(page, 1)
+  const title = page.locator('.segment-title')
+  const typed = async (place: ReturnType<typeof cell>, text: string, edge: 'start' | 'end' = 'end') => {
+    await caret(place, edge)
+    await page.keyboard.type(text)
+  }
+  await typed(cell(page, 1), '`乙`~~丙~~')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('---')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('*** ')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('# - > 1. ')
+  await expect(shot.locator('p[data-kind=visual]')).toHaveText(['甲`乙`~~丙~~', '---', '***', '# - > 1.'])
+  await typed(cell(page, 1, 'sound'), '**很** _静_', 'start')
+  await expect(cell(page, 1, 'sound').locator('strong')).toHaveText('很')
+  await expect(cell(page, 1, 'sound').locator('em')).toHaveText('静')
+  await typed(title, '`乙`~~丙~~**丁**')
+  await typed(title, '- ', 'start')
+  // 标题只有一行，在中间按 Shift + 回车也不会切断它。
+  await page.keyboard.press('Shift+Enter')
+  await expect(page.locator('.shot')).toHaveCount(2)
+  await expect(title).toHaveText(['- A · 第1格`乙`~~丙~~**丁**'])
+  // 普通段落里还是照旧。
+  await typed(editorOf(page).locator('p', { hasText: '说明' }), '`码`')
+  await expect(editorOf(page).locator('code')).toHaveText('码')
+})
+
+test('标题、列表这些快捷键不会改掉镜里文字的类型，也不会把格变成别的', async ({ host }) => {
+  const { page } = await host.owner()
+  await openScript(page, await host.script(`说明\n\n${small('甲')}`))
+  const shape = () =>
+    editorOf(page).evaluate((root) =>
+      [...root.querySelectorAll('h1, h2, h3, h4, li, blockquote, pre, .segment-title, p')].map(
+        (one) =>
+          `${one.getAttribute('data-kind') ?? one.className.replace(/ .*/, '') ?? ''}${one.tagName}:${one.textContent}`,
+      ),
+    )
+  const before = await shape()
+  const keys = [
+    ...['0', '1', '2', '3', '4', 'c'].map((key) => `ControlOrMeta+Alt+${key}`),
+    ...['7', '8', '9', 'b', 's'].map((key) => `ControlOrMeta+Shift+${key}`),
+    'ControlOrMeta+e',
+  ]
+  for (const place of [cell(page, 1, 'camera'), page.locator('.segment-title')]) {
+    for (const key of keys) {
+      await caret(place)
+      await page.keyboard.press(key)
+      expect(await shape(), key).toEqual(before)
+    }
+  }
+  // 从镜前面的说明一直选到镜里，也不改。
+  await caret(editorOf(page).locator('p', { hasText: '说明' }), 'start')
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('Shift+ArrowDown')
+  await page.keyboard.press('ControlOrMeta+Shift+8')
+  expect(await shape()).toEqual(before)
+  // 普通段落里照常变成标题。
+  await caret(editorOf(page).locator('p', { hasText: '说明' }))
+  await page.keyboard.press('ControlOrMeta+Alt+2')
+  await expect(editorOf(page).locator('h2')).toHaveText('说明')
+})

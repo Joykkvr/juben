@@ -25,6 +25,15 @@ export const shotAt = (page: Page, no: number): Locator => page.locator('.shot')
 export const cell = (page: Page, no: number, kind = 'visual'): Locator =>
   shotAt(page, no).locator(`p[data-kind=${kind}]`).first()
 
+/** 粘贴纯文字。 */
+export const pasteText = (page: Page, text: string): Promise<void> =>
+  page.evaluate((plain) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', plain)
+    const target = document.querySelector('.script-editor')!
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, text)
+
 /** 正文里的文字，不算别人光标上的名字。 */
 export const textOf = (target: Locator): Promise<string> =>
   target.evaluate((element) => {

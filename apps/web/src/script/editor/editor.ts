@@ -1,7 +1,7 @@
 import type { Person } from '@juben/contract'
 import { CONTENT_FIELD, createExtensions, Segment, Shot } from '@juben/script'
 import type { FieldKind, Outline } from '@juben/script'
-import { Editor, Extension } from '@tiptap/core'
+import { Editor, Extension, isMacOS } from '@tiptap/core'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import { CollaborationCaret } from '@tiptap/extension-collaboration-caret'
 import type { Command } from '@tiptap/pm/state'
@@ -13,11 +13,12 @@ import * as commands from './commands.ts'
 import type { Layout } from './commands.ts'
 import { columnsOf } from './columns.ts'
 import { startDrag } from './drag.ts'
-import { idsPlugin, isFromCollab, writersPlugin } from './guards.ts'
+import { idsPlugin, isFromCollab, otherDeletesPlugin, writersPlugin } from './guards.ts'
 import { kindLabelRule, shotMarkerRule } from './input-rules.ts'
 import { dropImage, pastePlugin } from './paste.ts'
 import type { PasteUi } from './paste.ts'
 import { followUndoKeys } from './undo-keys.ts'
+import type { Direction } from './undo-keys.ts'
 import { SegmentView, ShotView, tabToCell, writingTarget } from './views.ts'
 import type { BlockUi } from './views.ts'
 import { WritingMarks } from './writing.ts'
@@ -31,6 +32,21 @@ export interface EditorUi extends PasteUi, Pick<BlockUi, 'openMenu' | 'openImage
 
 /** 分镜表的表头一直盖在最上面，高 36 像素。 */
 const TABLE_HEAD_HEIGHT = 36
+
+/** 编辑器自带的这些删除键，在一段文字的开头和末尾会把两类文字并到一起，都换成自己的。 */
+const DELETE_BACKWARD = ['Backspace', 'Mod-Backspace', 'Shift-Backspace', ...onMac('Alt-Backspace', 'Ctrl-h')]
+const DELETE_FORWARD = ['Delete', 'Mod-Delete', ...onMac('Alt-Delete', 'Alt-d', 'Ctrl-d', 'Ctrl-Alt-Backspace')]
+/** 变成正文、标题、代码块、列表、引用。镜和格里用不上，用了会把「镜头」变成「画面」，把格变成标题。 */
+const CHANGE_BLOCK = [
+  ...['0', '1', '2', '3', '4', 'c'].map((key) => `Mod-Alt-${key}`),
+  ...['7', '8', 'b'].map((key) => `Mod-Shift-${key}`),
+]
+
+function onMac(...keys: string[]): string[] {
+  return isMacOS() ? keys : []
+}
+
+const bind = (keys: string[], run: () => boolean) => Object.fromEntries(keys.map((key) => [key, run]))
 
 /** 剧本编辑器。剧本视图和分镜表是同一个编辑器，只换排版。 */
 export class ScriptEditor {
@@ -111,7 +127,7 @@ export class ScriptEditor {
     this.cleanups.push(session.store.subscribe(() => this.syncSession()))
     this.followPointer()
     this.followInputMethod()
-    this.cleanups.push(followUndoKeys(this.editor, session.undo))
+    this.cleanups.push(followUndoKeys(this.editor.view.dom, (direction) => this.step(direction)))
     // 赶在编辑器自己处理之前，否则它会把图片当成文字来粘贴。
     this.editor.view.dom.addEventListener('drop', (event) => dropImage(this.editor.view, event, ui), { capture: true })
     const resize = new ResizeObserver(() => this.measureSoon())
@@ -128,6 +144,7 @@ export class ScriptEditor {
       return shot !== null
     }
     const layout = () => this.layout
+    const backspace = () => run(commands.backspace(this.layout))()
     return Extension.create({
       name: 'juben',
       priority: 1000,
@@ -135,8 +152,9 @@ export class ScriptEditor {
         Enter: run(commands.enter),
         'Shift-Enter': run(commands.splitField),
         'Mod-Enter': run(commands.nextShot),
-        Backspace: () => run(commands.backspace(this.layout))(),
-        Delete: run(commands.forwardDelete),
+        ...bind(DELETE_BACKWARD, backspace),
+        ...bind(DELETE_FORWARD, run(commands.forwardDelete)),
+        ...bind(CHANGE_BLOCK, () => commands.touchesShots(this.editor.state)),
         Tab: tab(1),
         'Shift-Tab': tab(-1),
         'Alt-ArrowUp': shift(-1),
@@ -148,8 +166,16 @@ export class ScriptEditor {
         idsPlugin(),
         writersPlugin((names) => this.ui.onBlocked(names)),
         pastePlugin(this.ui),
+        otherDeletesPlugin(backspace, run(commands.forwardDelete)),
       ],
     })
+  }
+
+  /** 撤销或重做一步。只能看的时候、拼音还没选成字的时候不动，返回 false。 */
+  step(direction: Direction): boolean {
+    if (!this.editor.isEditable || this.editor.view.composing) return false
+    this.session.undo[direction]()
+    return true
   }
 
   /** 能不能写、默认目标时长、谁在写，都跟着会话走。 */

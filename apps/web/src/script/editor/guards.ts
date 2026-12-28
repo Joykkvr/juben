@@ -28,6 +28,25 @@ export const idsPlugin = (): Plugin =>
   })
 
 /**
+ * 其他按法的删除，比如 Mac 上的 Ctrl + K、「编辑」菜单，浏览器会直接改页面，编辑器事后才知道。
+ * 动手之前先问一遍，和按退格、Delete 一样处理。
+ */
+export const otherDeletesPlugin = (backspace: () => boolean, forwardDelete: () => boolean): Plugin =>
+  new Plugin({
+    props: {
+      handleDOMEvents: {
+        beforeinput(view, event) {
+          const direction = /^delete\w+(Backward|Forward)$/.exec(event.inputType)?.[1]
+          if (!direction || view.composing) return false
+          const isHandled = direction === 'Backward' ? backspace() : forwardDelete()
+          if (isHandled) event.preventDefault()
+          return isHandled
+        },
+      },
+    },
+  })
+
+/**
  * 别人正在写的内容块不能删、不能分开，也不能换成别的类型：那样对方后面打的字会丢。改里面的文字不受限制。
  * 移动和撤销不经过这里，由 actions.ts 和撤销管理器各自处理。
  */

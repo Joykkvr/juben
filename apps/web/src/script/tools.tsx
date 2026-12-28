@@ -44,7 +44,7 @@ export function SegmentTabs({ outline, onOpen }: { outline: Outline; onOpen: (id
   )
 }
 
-export function EditTools({ opened: { editor, session } }: { opened: Opened }) {
+export function EditTools({ opened: { editor } }: { opened: Opened }) {
   const run = (command: Command, why?: () => string | null) => () => {
     const { state, view } = editor.editor
     if (!command(state, view.dispatch, view)) toast.info(why?.() ?? '光标在这里时用不了')
@@ -55,10 +55,10 @@ export function EditTools({ opened: { editor, session } }: { opened: Opened }) {
       <ToolButton onClick={run(toShots, () => whyNotToShots(editor.editor.state))}>切成镜头</ToolButton>
       <ToolButton onClick={run(headingToSegment, () => '先把光标放到要当格标题的那一行')}>设为格</ToolButton>
       <ToolButton onClick={run(newSegment)}>新建一格</ToolButton>
-      <ToolButton size="icon" aria-label="撤销" onClick={() => session.undo.undo()}>
+      <ToolButton size="icon" aria-label="撤销" onClick={() => editor.step('undo')}>
         <Icon icon={Undo02Icon} />
       </ToolButton>
-      <ToolButton size="icon" aria-label="重做" onClick={() => session.undo.redo()}>
+      <ToolButton size="icon" aria-label="重做" onClick={() => editor.step('redo')}>
         <Icon icon={Redo02Icon} />
       </ToolButton>
     </div>
@@ -87,8 +87,8 @@ export function removeBlocks({ editor, session }: Opened, indexes: number[], wha
     action: {
       label: '撤销',
       onClick: () => {
-        if (session.undo.undoStack.at(-1) === step) session.undo.undo()
-        else toast.info('之后又改了别的，请按 Ctrl/Cmd + Z 一步步撤销')
+        if (session.undo.undoStack.at(-1) !== step) toast.info('之后又改了别的，请按 Ctrl/Cmd + Z 一步步撤销')
+        else if (!editor.step('undo')) toast.info('现在不能编辑，撤销不了')
       },
     },
   })

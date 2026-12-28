@@ -1,8 +1,6 @@
-import type { ScriptUndoManager } from '@juben/script'
 import { isMacOS } from '@tiptap/core'
-import type { Editor } from '@tiptap/core'
 
-type Direction = 'undo' | 'redo'
+export type Direction = 'undo' | 'redo'
 
 /** 焦点在这些地方时，撤销的是它们自己的内容，不动正文。 */
 const SEPARATE = 'input:not([type=checkbox]), textarea, [role=dialog], [role=alertdialog]'
@@ -23,12 +21,11 @@ function directionOf(event: KeyboardEvent): Direction | null {
  * 勾选、改景别、填时长以后，焦点在那个控件上，编辑器收不到快捷键，浏览器就会用它自己的撤销来改正文。
  * 它只记得自己打过的字和当时的位置：撤的不是刚做的那一步，别人改过同一段时还会删错字。
  */
-export function followUndoKeys(editor: Editor, undo: ScriptUndoManager): () => void {
-  const { view } = editor
+export function followUndoKeys(dom: HTMLElement, run: (direction: Direction) => void): () => void {
   const step = (event: Event, direction: Direction) => {
     event.preventDefault()
-    // 看故事板时正文藏起来了，不去改看不见的东西。拼音还没选成字时也先不动。
-    if (editor.isEditable && !view.composing && view.dom.checkVisibility()) undo[direction]()
+    // 看故事板时正文藏起来了，不去改看不见的东西。
+    if (dom.checkVisibility()) run(direction)
   }
   const onKey = (event: KeyboardEvent) => {
     const direction = directionOf(event)
@@ -38,7 +35,7 @@ export function followUndoKeys(editor: Editor, undo: ScriptUndoManager): () => v
   }
   window.addEventListener('keydown', onKey)
   // 在浏览器的「编辑」菜单里点撤销，或者在输入框里撤到头还接着按，会走到这里。
-  view.dom.addEventListener('beforeinput', (event) => {
+  dom.addEventListener('beforeinput', (event) => {
     const direction = event.inputType === 'historyUndo' ? 'undo' : event.inputType === 'historyRedo' ? 'redo' : null
     if (!direction || isSeparate(event.target)) return
     if (isSeparate(document.activeElement)) event.preventDefault()

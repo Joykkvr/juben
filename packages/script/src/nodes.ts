@@ -1,5 +1,5 @@
 import { Extension, getSchema, mergeAttributes, Node } from '@tiptap/core'
-import type { Extensions } from '@tiptap/core'
+import type { AnyExtension, Extensions, InputRule, PasteRule } from '@tiptap/core'
 import { TableKit } from '@tiptap/extension-table'
 import type { Schema } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
@@ -93,6 +93,41 @@ export const BlockId = Extension.create({
   ],
 })
 
+/** 镜里的文字和格标题。除了粗体和斜体，它们变不成别的。 */
+const TEXT_ONLY = new Set(['field', 'segment'])
+
+/**
+ * 打出来、粘进来的 Markdown 符号，自带的规则会先删掉，再变成对应的格式。
+ * 镜和格标题里变不成，就只剩符号不见了，所以在那里不启用。
+ */
+function keepSymbols<Rule extends InputRule | PasteRule>(rules: Rule[] | undefined, mark: string | null): Rule[] {
+  for (const rule of rules ?? []) {
+    const { handler } = rule
+    rule.handler = (props: Parameters<typeof handler>[0]) => {
+      const { type } = props.state.doc.resolve(props.range.from).parent
+      const isPlain = !TEXT_ONLY.has(type.name)
+      return isPlain || (mark && type.allowsMarkType(type.schema.marks[mark]!)) ? handler(props as never) : null
+    }
+  }
+  return rules ?? []
+}
+
+const Kit = StarterKit.extend({
+  addExtensions() {
+    return (this.parent?.() ?? []).map((extension: AnyExtension) => {
+      const mark = extension.type === 'mark' ? extension.name : null
+      return extension.extend({
+        addInputRules() {
+          return keepSymbols(this.parent?.(), mark)
+        },
+        addPasteRules() {
+          return keepSymbols(this.parent?.(), mark)
+        },
+      })
+    })
+  },
+})
+
 export interface NodeOverrides {
   segment?: Node
   shot?: Node
@@ -103,7 +138,7 @@ export interface NodeOverrides {
 /** 编辑器和主机共用的扩展。页面通过 overrides 换上带界面的版本，结构不变。 */
 export function createExtensions(overrides: NodeOverrides = {}): Extensions {
   return [
-    StarterKit.configure({
+    Kit.configure({
       // 撤销由协作功能负责；自动补尾段会让每个人各补一段；下划线没有 Markdown 写法。
       undoRedo: false,
       trailingNode: false,
