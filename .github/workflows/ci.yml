@@ -1,8 +1,9 @@
 name: CI
 on:
   push:
-    # 只改了文档就不用跑。
+    # 只改了文档就不用跑。package/ 开头的分支只用来打包，同样的代码在自己的分支上检查。
     paths-ignore: ['docs/**', '*.md']
+    branches-ignore: ['package/**']
   workflow_dispatch:
 
 # 同一个分支又推了新的，前一次就不用跑完了。
@@ -54,4 +55,25 @@ jobs:
         with:
           name: e2e-${{ matrix.os }}
           path: apps/web/test-results
+          retention-days: 3
+
+  # 外壳在 Mac 上开发时跑过了，这里只看 Windows。
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @juben/desktop exec install-electron
+      - run: pnpm e2e:desktop
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-desktop
+          path: apps/desktop/test-results
           retention-days: 3

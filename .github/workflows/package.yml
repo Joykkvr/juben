@@ -1,0 +1,40 @@
+name: 打包
+# 打出 Windows 安装包，再真的装一遍、升级一遍、卸载一遍。Mac 的在自己电脑上打。
+#
+#   git push origin HEAD:package/0.3.1
+#
+# 签升级包的钥匙不放到 GitHub，这里试升级用的是临时的钥匙。
+on:
+  push:
+    branches: ['package/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @juben/desktop exec install-electron
+      # 旧版只用来试升级：代码和新版一样，版本号小一点就行。
+      - run: pnpm package 0.3.0
+      - run: pnpm package
+      - run: node apps/desktop/scripts/trial.ts 0.3.0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            apps/desktop/dist/installers/*.exe
+            apps/desktop/dist/installers/*.exe.json
+          compression-level: 0
+          retention-days: 1
