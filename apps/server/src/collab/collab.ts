@@ -4,14 +4,16 @@ import { Hocuspocus } from '@hocuspocus/server'
 import type { Connection, Document } from '@hocuspocus/server'
 import { BEAT_INTERVAL_MS, canEditScript, documentName, paths, scriptIdOf } from '@juben/contract'
 import type { ServerMessage } from '@juben/contract'
-import { buildOutline, FORMAT_VERSION, readScriptDoc, repairIds } from '@juben/script'
+import { buildOutline, FORMAT_VERSION, newId, readScriptDoc, repairIds, rewriteContent } from '@juben/script'
+import type { PMNode } from '@juben/script'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import * as Y from 'yjs'
 import { isSameOrigin, sessionFrom } from '../auth/session.ts'
 import type { Session } from '../auth/session.ts'
 import type { Db } from '../db/open.ts'
-import { notFound } from '../errors.ts'
+import { ApiError, notFound } from '../errors.ts'
+import { addAutoVersion, addVersion } from '../versions/versions.ts'
 
 /** 停手 1 秒后保存；一直在写时，最长 3 秒保存一次。 */
 const SAVE_DELAY_MS = 1_000
@@ -20,6 +22,9 @@ const RETRY_DELAY_MS = 10_000
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 /** 连续这么多次心跳都没有回应，就断开这个连接。 */
 const MAX_SILENT_BEATS = 5
+const VERSION_EVERY_MS = 30 * 60_000
+/** 恢复前先存一份。存的时候又有人写了就重存，最多这么多次。 */
+const MAX_BACKUPS = 20
 
 interface ConnectionContext {
   userId: string
@@ -30,6 +35,10 @@ interface ConnectionContext {
 
 interface Tracking {
   rev: number
+  /** 第几次为止的改动已经写进硬盘。 */
+  savedRev: number
+  /** 上一个版本以后，第一处改动是什么时候。没再改过为 null。 */
+  changedAt: number | null
   /** 这一轮改动有没有通知过「未保存」。 */
   announced: boolean
   savedAt: Date
@@ -46,16 +55,20 @@ const originUser = (origin: unknown): string | null => {
 export class Collab {
   private readonly db: Db
   private readonly version: string
+  private readonly versionEveryMs: number
   private readonly hocuspocus: Hocuspocus<ConnectionContext>
   private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
   private readonly open = new Map<WebSocket, Session & { silentBeats: number }>()
   private readonly tracking = new WeakMap<Document, Tracking>()
   private readonly beat = setInterval(() => this.heartbeat(), BEAT_INTERVAL_MS)
   private retryTimer: NodeJS.Timeout | undefined
+  /** 自动版本一个一个存：主机退出前要等它们存完；有人刚离开又回来，也不会把同样的内容存两次。 */
+  private keeping: Promise<void> = Promise.resolve()
 
-  constructor(db: Db, version: string) {
+  constructor(db: Db, version: string, versionEveryMs = VERSION_EVERY_MS) {
     this.db = db
     this.version = version
+    this.versionEveryMs = versionEveryMs
     this.hocuspocus = new Hocuspocus<ConnectionContext>({
       quiet: true,
       debounce: SAVE_DELAY_MS,
@@ -68,8 +81,14 @@ export class Collab {
         const { state, savedAt } = await this.stored(scriptIdOf(name)!)
         Y.applyUpdate(document, state)
         this.track(document, savedAt)
+        // 上次断电没来得及存的版本、加版本功能之前写的剧本，趁还没人改先补上。
+        await this.keepVersion(document, savedAt)
       },
       connected: async ({ connection }) => this.welcome(connection),
+      onDisconnect: async ({ document }) => {
+        const isLast = document.getConnections().every(({ readOnly }) => readOnly)
+        if (isLast && this.tracking.get(document)!.changedAt !== null) await this.keepVersion(document)
+      },
       onStoreDocument: async ({ document, documentName: name }) => this.save(scriptIdOf(name)!, document),
     })
   }
@@ -161,10 +180,11 @@ export class Collab {
   }
 
   private track(document: Document, savedAt: Date): void {
-    const tracking: Tracking = { rev: 0, announced: false, savedAt, editorId: null }
+    const tracking: Tracking = { rev: 0, savedRev: 0, changedAt: null, announced: false, savedAt, editorId: null }
     this.tracking.set(document, tracking)
     document.on('update', (_update: Uint8Array, origin: unknown) => {
       tracking.rev += 1
+      tracking.changedAt ??= Date.now()
       tracking.editorId = originUser(origin) ?? tracking.editorId
       if (tracking.announced) return
       tracking.announced = true
@@ -175,7 +195,9 @@ export class Collab {
   private async save(scriptId: string, document: Document): Promise<void> {
     repairIds(document)
     const tracking = this.tracking.get(document)!
-    const { rev, editorId } = tracking
+    const { rev, savedRev, editorId } = tracking
+    // 主机自己打开又关上时也会叫到这里。没改过就不写，不然「最后修改时间」会变。
+    if (rev === savedRev) return
     // 下面到 await 之前都是同步的：快照正好包含第 rev 次为止的改动。
     const state = new Uint8Array(Y.encodeStateAsUpdate(document))
     const { segmentCount, shotCount, totalTenths } = buildOutline(readScriptDoc(document), 0)
@@ -197,6 +219,7 @@ export class Collab {
         }),
       ])
       tracking.savedAt = savedAt
+      tracking.savedRev = rev
       this.send(document, { t: 'saved', rev, at: savedAt.toISOString() })
     } catch (error) {
       tracking.announced = true
@@ -219,12 +242,36 @@ export class Collab {
 
   /** 让页面知道主机还在，同时清掉已经断了却没有通知的连接。 */
   private heartbeat(): void {
-    for (const document of this.hocuspocus.documents.values()) this.send(document, { t: 'beat' })
+    for (const document of this.hocuspocus.documents.values()) {
+      this.send(document, { t: 'beat' })
+      const { changedAt } = this.tracking.get(document)!
+      if (changedAt !== null && Date.now() - changedAt >= this.versionEveryMs) void this.keepVersion(document)
+    }
     for (const [ws, session] of this.open) {
       if (session.silentBeats >= MAX_SILENT_BEATS) ws.terminate()
       session.silentBeats += 1
       ws.ping()
     }
+  }
+
+  /** 自动存一个版本。存不下不影响写字和保存，过一阵再存。 */
+  private keepVersion(document: Document, at?: Date): Promise<void> {
+    const tracking = this.tracking.get(document)!
+    tracking.changedAt = null
+    const version = {
+      scriptId: scriptIdOf(document.name)!,
+      doc: readScriptDoc(document),
+      userId: tracking.editorId,
+      at,
+    }
+    this.keeping = this.keeping
+      .then(() => addAutoVersion(this.db, version))
+      .then((isNew) => void (isNew && this.send(document, { t: 'history' })))
+      .catch((error: unknown) => {
+        console.error(`[存版本 ${document.name}]`, error)
+        tracking.changedAt ??= Date.now()
+      })
+    return this.keeping
   }
 
   private send(document: Document, message: ServerMessage): void {
@@ -243,6 +290,37 @@ export class Collab {
     const copy = new Y.Doc()
     Y.applyUpdate(copy, live ? Y.encodeStateAsUpdate(live) : (await this.stored(scriptId)).state)
     return copy
+  }
+
+  /** 剧本现在的内容，存版本用。 */
+  async snapshot(scriptId: string): Promise<PMNode> {
+    const live = this.hocuspocus.documents.get(documentName(scriptId))
+    if (live) repairIds(live)
+    return readScriptDoc(await this.read(scriptId))
+  }
+
+  /** 把正文换成旧版本的样子，算这个人的一次编辑。换掉的内容先存成「恢复前」的版本。 */
+  async restore(scriptId: string, userId: string, target: PMNode): Promise<void> {
+    const context: ConnectionContext = { userId, deviceId: '', outdated: false }
+    const direct = await this.hocuspocus.openDirectConnection(documentName(scriptId), context)
+    try {
+      const document = direct.document!
+      const tracking = this.tracking.get(document)!
+      const id = newId()
+      let backedUp = -1
+      for (let tries = 0; backedUp !== tracking.rev; tries += 1) {
+        if (tries === MAX_BACKUPS) throw new ApiError('conflict', '大家正写个不停，没有恢复成。请等大家停一下再试')
+        repairIds(document)
+        backedUp = tracking.rev
+        await addVersion(this.db, { id, scriptId, kind: 'before_restore', doc: readScriptDoc(document), userId })
+      }
+      // 从上面核对完到这里换完，中间没有等待，不会有人插进来写。
+      const done = direct.transact(() => rewriteContent(document, target))
+      tracking.changedAt = null
+      await done
+    } finally {
+      await direct.disconnect()
+    }
   }
 
   /**
@@ -265,6 +343,7 @@ export class Collab {
     clearInterval(this.beat)
     clearTimeout(this.retryTimer)
     await this.hocuspocus.destroy()
+    await this.keeping
     for (const ws of this.open.keys()) ws.terminate()
     this.sockets.close()
   }

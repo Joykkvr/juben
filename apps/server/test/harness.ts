@@ -21,10 +21,21 @@ export function onDisk(dataDir: string, scriptId: string) {
   const row = db
     .prepare('SELECT state, shot_count FROM script_docs JOIN scripts ON scripts.id = script_id WHERE script_id = ?')
     .get(scriptId) as { state: Buffer; shot_count: number }
+  const count = db.prepare('SELECT count(*) AS count FROM versions WHERE script_id = ?')
+  const versions = (count.get(scriptId) as { count: number }).count
   db.close()
   const doc = new Y.Doc()
   Y.applyUpdate(doc, row.state)
-  return { doc, shotCount: row.shot_count }
+  return { doc, shotCount: row.shot_count, versions }
+}
+
+/** 跟着剧本走的几张表里各剩几行。 */
+export function rowsLeft(dataDir: string) {
+  const db = new Database(join(dataDir, 'juben.db'), { readonly: true })
+  const count = (table: string) => [table, (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n]
+  const left = Object.fromEntries(['versions', 'script_events', 'comments'].map(count)) as Record<string, number>
+  db.close()
+  return left
 }
 
 /** 一台电脑：自己记着 cookie，像浏览器一样带上来源。 */
@@ -48,15 +59,18 @@ export class Computer {
   }
 }
 
-export async function startHost(dataDir = temporaryDirectory()) {
+export async function startHost(dataDir = temporaryDirectory(), options: { versionEveryMs?: number | undefined } = {}) {
   const server = await startServer({
+    ...options,
     dataDir,
     port: 0,
     hostname: '127.0.0.1',
     ownerKey: OWNER_KEY,
     version: '1.0.0',
   })
-  later(() => server.close())
+  let closing: Promise<void> | undefined
+  const close = () => (closing ??= server.close())
+  later(close)
 
   const computer = () => new Computer(server.port)
   const owner = computer()
@@ -71,12 +85,12 @@ export async function startHost(dataDir = temporaryDirectory()) {
     await member.call(api.join, { body: { code: links[0]!.split('#')[1]!, deviceName: `${name}的电脑` } })
     return member
   }
-  return { port: server.port, dataDir, computer, owner, enter, invite }
+  return { port: server.port, dataDir, computer, owner, enter, invite, close }
 }
 
 /** 已经设置好团队、建好一个项目的主机。 */
-export async function startTeam() {
-  const host = await startHost()
+export async function startTeam(options: Parameters<typeof startHost>[1] = {}) {
+  const host = await startHost(undefined, options)
   await host.enter()
   const project = await host.owner.call(api.createProject, { body: { name: '线上出游' } })
   const write = (title: string, markdown?: string) =>

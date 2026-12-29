@@ -20,6 +20,7 @@ import { projectRoutes } from './projects/routes.ts'
 import { scriptRoutes } from './scripts/routes.ts'
 import { readSetting, SETTINGS, writeSetting } from './services.ts'
 import type { Services } from './services.ts'
+import { versionRoutes } from './versions/routes.ts'
 
 export interface ServerOptions {
   dataDir: string
@@ -28,6 +29,8 @@ export interface ServerOptions {
   hostname?: string
   ownerKey: string
   version: string
+  /** 有改动以后隔多久自动存一个版本，测试时调短。 */
+  versionEveryMs?: number | undefined
   /** 页面文件所在的文件夹，开发时可以不填。 */
   webDir?: string
 }
@@ -42,7 +45,7 @@ const CONTENT_POLICY = [
 export async function startServer(options: ServerOptions) {
   const database = await openDatabase(options.dataDir)
   const { db } = database
-  const collab = new Collab(db, options.version)
+  const collab = new Collab(db, options.version, options.versionEveryMs)
   try {
     const hostId = (await readSetting(db, SETTINGS.hostId)) ?? newId()
     await writeSetting(db, SETTINGS.hostId, hostId)
@@ -77,6 +80,7 @@ export async function startServer(options: ServerOptions) {
     projectRoutes(app, services)
     scriptRoutes(app, services)
     commentRoutes(app, services)
+    versionRoutes(app, services)
     assetRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 

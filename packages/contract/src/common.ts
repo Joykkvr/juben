@@ -17,6 +17,12 @@ export const STATUS_LABELS: Record<ScriptStatus, string> = {
 
 export const canEditScript = (role: Role, status: ScriptStatus): boolean => role !== 'viewer' && status !== 'approved'
 
+/** 自动存的、手动存的、恢复之前存的、批准时存的。 */
+export const versionKindSchema = z.enum(['auto', 'manual', 'before_restore', 'approval'])
+export type VersionKind = z.infer<typeof versionKindSchema>
+export const eventActionSchema = z.enum(['submit', 'withdraw', 'approve', 'reopen', 'restore'])
+export type EventAction = z.infer<typeof eventActionSchema>
+
 interface Someone {
   id: string
   role: Role
@@ -33,6 +39,7 @@ export const teamName = label('团队名', 40)
 export const deviceName = label('电脑名', 60)
 export const projectName = label('项目名')
 export const scriptTitle = label('剧本名', 120)
+export const versionName = label('版本名')
 export const commentBody = label('评论', 2000)
 /** 评论时的原文，太长的只留开头。 */
 export const MAX_QUOTE_LENGTH = 200

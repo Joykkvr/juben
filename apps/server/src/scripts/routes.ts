@@ -18,6 +18,7 @@ import { mount, requireRole } from '../http.ts'
 import type { App } from '../http.ts'
 import { requireProject } from '../projects/routes.ts'
 import type { Services } from '../services.ts'
+import { versionRow } from '../versions/versions.ts'
 import { buildWorkbook } from './excel.ts'
 
 const ok = { ok: true } as const
@@ -59,14 +60,16 @@ const withoutIds = (node: JSONContent): JSONContent => ({
 export function scriptRoutes(app: App, { db, collab }: Services): void {
   async function create(
     user: User,
-    input: { projectId: string; title: string; defaultTarget: number; doc: JSONContent },
+    input: { projectId: string; title: string; defaultTarget: number; doc: JSONContent; versionName?: string },
   ): Promise<ScriptView> {
     const ydoc = createScriptDoc(input.doc)
-    const { segmentCount, shotCount, totalTenths } = buildOutline(readScriptDoc(ydoc), input.defaultTarget)
+    const doc = readScriptDoc(ydoc)
+    const { segmentCount, shotCount, totalTenths } = buildOutline(doc, input.defaultTarget)
+    const id = newId()
     const now = new Date()
-    const script = await db.script.create({
+    const creating = db.script.create({
       data: {
-        id: newId(),
+        id,
         projectId: input.projectId,
         title: input.title,
         defaultTarget: input.defaultTarget,
@@ -83,6 +86,9 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
       },
       include: withEditor,
     })
+    if (!input.versionName) return toView(await creating)
+    const first = versionRow({ scriptId: id, kind: 'auto', name: input.versionName, doc, userId: user.id, at: now })
+    const [script] = await db.$transaction([creating, db.version.create({ data: first })])
     return toView(script)
   }
 
@@ -100,11 +106,12 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
 
   mount(app, api.createScript, async ({ body, session }) => {
     await requireProject(db, body.projectId)
-    const imported =
-      body.markdown === undefined
-        ? { defaultTarget: DEFAULT_TARGET_SECONDS, doc: { type: 'doc', content: [{ type: 'paragraph' }] } }
-        : importMarkdown(body.markdown)
-    return create(session.user, { ...body, defaultTarget: imported.defaultTarget, doc: imported.doc })
+    if (body.markdown === undefined) {
+      const doc = { type: 'doc', content: [{ type: 'paragraph' }] }
+      return create(session.user, { ...body, defaultTarget: DEFAULT_TARGET_SECONDS, doc })
+    }
+    const { defaultTarget, doc } = importMarkdown(body.markdown)
+    return create(session.user, { ...body, defaultTarget, doc, versionName: '导入时的内容' })
   })
 
   mount(app, api.updateScript, async ({ params, body, session }) => {
@@ -128,6 +135,7 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
       title: `${source.title} 副本`,
       defaultTarget: source.defaultTarget,
       doc,
+      versionName: '复制时的内容',
     })
   })
 

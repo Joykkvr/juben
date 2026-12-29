@@ -22,6 +22,21 @@ enum ScriptStatus {
   approved
 }
 
+enum VersionKind {
+  auto
+  manual
+  before_restore
+  approval
+}
+
+enum EventAction {
+  submit
+  withdraw
+  approve
+  reopen
+  restore
+}
+
 model Setting {
   key   String @id
   value String
@@ -40,11 +55,13 @@ model User {
   invites         Invite[]
   devices         Device[]
   createdProjects Project[]
-  createdScripts  Script[]  @relation("creator")
-  editedScripts   Script[]  @relation("editor")
+  createdScripts  Script[]      @relation("creator")
+  editedScripts   Script[]      @relation("editor")
   assets          Asset[]
-  comments        Comment[] @relation("author")
-  resolved        Comment[] @relation("resolver")
+  comments        Comment[]     @relation("author")
+  resolved        Comment[]     @relation("resolver")
+  versions        Version[]
+  events          ScriptEvent[]
 
   @@map("users")
 }
@@ -108,11 +125,13 @@ model Script {
   shotCount    Int @map("shot_count")
   totalTenths  Int @map("total_tenths")
 
-  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdBy User       @relation("creator", fields: [createdById], references: [id])
-  updatedBy User       @relation("editor", fields: [updatedById], references: [id])
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User          @relation("creator", fields: [createdById], references: [id])
+  updatedBy User          @relation("editor", fields: [updatedById], references: [id])
   content   ScriptDoc?
   comments  Comment[]
+  versions  Version[]
+  events    ScriptEvent[]
 
   @@index([projectId])
   @@map("scripts")
@@ -154,6 +173,45 @@ model Comment {
   @@index([scriptId])
   @@index([parentId])
   @@map("comments")
+}
+
+/// 剧本在某一刻的完整内容。
+model Version {
+  id          String      @id
+  scriptId    String      @map("script_id")
+  kind        VersionKind
+  name        String?
+  /// 整份正文的 JSON。
+  content     String
+  format      Int
+  createdById String      @map("created_by_id")
+  createdAt   DateTime    @map("created_at")
+
+  script    Script        @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  createdBy User          @relation(fields: [createdById], references: [id])
+  events    ScriptEvent[]
+
+  @@index([scriptId, createdAt])
+  @@map("versions")
+}
+
+/// 提交、撤回、批准、退回草稿、恢复版本：谁、什么时候。
+model ScriptEvent {
+  id        String      @id
+  scriptId  String      @map("script_id")
+  action    EventAction
+  userId    String      @map("user_id")
+  /// 批准时存下的，或者恢复到的版本。那个版本过期清掉以后为空。
+  versionId String?     @map("version_id")
+  createdAt DateTime    @map("created_at")
+
+  script  Script   @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id])
+  version Version? @relation(fields: [versionId], references: [id], onDelete: SetNull)
+
+  @@index([scriptId])
+  @@index([versionId])
+  @@map("script_events")
 }
 
 /// 编号就是图片内容的 SHA-256，同一张图只存一份。

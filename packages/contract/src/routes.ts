@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   commentBody,
   deviceName,
+  eventActionSchema,
   idSchema,
   MAX_QUOTE_LENGTH,
   personName,
@@ -12,6 +13,8 @@ import {
   targetSeconds,
   teamName,
   timeSchema,
+  versionKindSchema,
+  versionName,
 } from './common.ts'
 
 /** 一个接口的全部约定。主机用它校验和注册，页面用它调用，两边不会对不上。 */
@@ -108,6 +111,20 @@ export const threadSchema = commentSchema.extend({
   replies: z.array(commentSchema),
 })
 export type Thread = z.infer<typeof threadSchema>
+
+const historyFields = { id: idSchema, at: timeSchema, by: z.string() }
+/** 版本面板里的一行：存下的一个版本，或者谁做了什么。批准时存了版本，不再另列一行。 */
+export const historyItemSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('version'), ...historyFields, kind: versionKindSchema, name: z.string().nullable() }),
+  z.object({
+    type: z.literal('event'),
+    ...historyFields,
+    action: eventActionSchema.exclude(['approve']),
+    /** 恢复到哪个版本。那个版本过期清掉以后为 null。 */
+    version: idSchema.nullable(),
+  }),
+])
+export type HistoryItem = z.infer<typeof historyItemSchema>
 
 export const trashItemSchema = z.object({
   type: z.enum(['project', 'script']),
@@ -304,6 +321,38 @@ export const api = {
     method: 'DELETE',
     path: '/api/comments/:id',
     access: 'viewer',
+    params: byId,
+    response: ok,
+  }),
+
+  /** 从新到旧。 */
+  history: route({
+    method: 'GET',
+    path: '/api/scripts/:id/history',
+    access: 'viewer',
+    params: byId,
+    response: z.array(historyItemSchema),
+  }),
+  saveVersion: route({
+    method: 'POST',
+    path: '/api/scripts/:id/versions',
+    access: 'editor',
+    params: byId,
+    body: z.object({ name: versionName }),
+    response: ok,
+  }),
+  version: route({
+    method: 'GET',
+    path: '/api/versions/:id',
+    access: 'viewer',
+    params: byId,
+    /** 整份正文。 */
+    response: z.object({ doc: z.looseObject({ type: z.literal('doc') }) }),
+  }),
+  restoreVersion: route({
+    method: 'POST',
+    path: '/api/versions/:id/restore',
+    access: 'editor',
     params: byId,
     response: ok,
   }),

@@ -1,4 +1,5 @@
 export type { JSONContent } from '@tiptap/core'
+export type { Node as PMNode } from '@tiptap/pm/model'
 export * from './ids.ts'
 export * from './kinds.ts'
 export * from './nodes.ts'

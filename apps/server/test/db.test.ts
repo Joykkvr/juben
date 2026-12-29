@@ -27,7 +27,7 @@ const tables = (file: string) => {
 
 it('第一次打开建好全部表，再打开不重复执行', () => {
   const file = join(temporaryDirectory(), 'juben.db')
-  expect(migrate(file, MIGRATIONS)).toEqual(['0001_init', '0002_comments'])
+  expect(migrate(file, MIGRATIONS)).toEqual(['0001_init', '0002_comments', '0003_versions'])
   expect(tables(file)).toEqual(
     expect.arrayContaining(['users', 'devices', 'invites', 'projects', 'scripts', 'script_docs', 'assets', 'settings']),
   )
