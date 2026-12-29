@@ -8,7 +8,7 @@ import { useSearchParams } from 'wouter'
 import { useStore } from 'zustand'
 import { Button } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
-import { messageOf, queryClient } from '@/lib/api.ts'
+import { messageOf, refresh } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { usePreferences } from '@/lib/preferences.ts'
@@ -61,10 +61,10 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
       { id, name, color },
       {
         // 断线可能是因为这台电脑被退出了，顺便核对一次身份。
-        onDisconnect: () => void queryClient.invalidateQueries({ queryKey: ['me'] }),
-        onState: () => void queryClient.invalidateQueries(),
-        onComments: () => void queryClient.invalidateQueries({ queryKey: threadsKey(scriptId) }),
-        onHistory: () => void queryClient.invalidateQueries({ queryKey: historyKey(scriptId) }),
+        onDisconnect: () => void refresh(['me']),
+        onState: () => void refresh(),
+        onComments: () => void refresh(threadsKey(scriptId)),
+        onHistory: () => void refresh(historyKey(scriptId)),
         onStatus: (status) => toast(STATUS_NEWS[status], { id: 'status' }),
         onRestored: (by, unsent) => {
           const { title } = session.store.getState()

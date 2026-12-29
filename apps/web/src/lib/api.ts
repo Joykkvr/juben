@@ -1,6 +1,7 @@
 import { api, createClient, RequestError, sendChecked } from '@juben/contract'
 import type { Me } from '@juben/contract'
 import { MutationCache, QueryCache, QueryClient, useMutation, useQuery } from '@tanstack/react-query'
+import type { QueryKey } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 const send = (path: string, init: RequestInit) => fetch(path, init)
@@ -30,9 +31,18 @@ export const queryClient: QueryClient = new QueryClient({
       staleTime: 5_000,
       retry: (count, error) => error instanceof RequestError && error.code === 'offline' && count < 2,
     },
-    mutations: { onSuccess: () => queryClient.invalidateQueries() },
+    mutations: { onSuccess: () => refresh() },
   },
 })
+
+/**
+ * 重新读一遍，不写 key 就是全部。
+ * 某一份第一次还没读完时，请求库会接着等那次的结果，里面没有刚发生的变化，所以先停掉它。
+ */
+export async function refresh(queryKey: QueryKey = []): Promise<void> {
+  await queryClient.cancelQueries({ queryKey })
+  await queryClient.invalidateQueries({ queryKey })
+}
 
 /** 还没登录时是 null。 */
 export const useMe = () =>

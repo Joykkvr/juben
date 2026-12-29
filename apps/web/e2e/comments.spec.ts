@@ -357,6 +357,25 @@ test('评论一时读不出来：以前读到的还在，正在写的也不受�
   await expect(panelOf(a)).not.toContainText('读取失败')
 })
 
+test('刚打开、评论还没读完就写了一条，读完也看得到', async ({ host }) => {
+  const id = await host.script(small('甲乙'))
+  const { page } = await host.owner()
+  // 第一次读得慢，读到的是写之前的样子。
+  let isFirst = true
+  await page.route(COMMENTS, async (route) => {
+    if (route.request().method() !== 'GET' || !isFirst) return route.fallback()
+    isFirst = false
+    const response = await route.fetch()
+    await page.waitForTimeout(1_500)
+    await route.fulfill({ response })
+  })
+  await openScript(page, id)
+  await commentShot(page, 1, '这里太快了')
+  // 等第一次的结果到了以后再看一遍。
+  await page.waitForTimeout(1_500)
+  await expect(threads(page).filter({ hasText: '这里太快了' })).toBeVisible()
+})
+
 test('上一条还在发就能写下一条；没等到回应，再发一次也不会多出一条', async ({ host }) => {
   const { page } = await host.owner()
   await openScript(page, await host.script(small('甲乙')))
