@@ -31,10 +31,19 @@ export interface SessionState {
 
 export const isEditable = ({ phase, online, canEdit }: SessionState): boolean => phase === 'ready' && online && canEdit
 
+/** 其他正在写的人，同一个人开几个窗口只算一次。 */
+export const writersOf = ({ me, store }: ScriptSession): string[] => {
+  const writers = store.getState().others.filter(({ user, writing }) => user.id !== me.id && writing.length > 0)
+  return [...new Map(writers.map(({ user }) => [user.id, user.name])).values()]
+}
+
 export interface SessionEvents {
   onDisconnect(): void
-  /** 评论可能有变化。刚连上时也会叫，断线时漏掉的通知靠它补上。 */
+  /** 评论、版本可能有变化。刚连上时也会叫，断线时漏掉的通知靠它补上。 */
   onComments(): void
+  onHistory(): void
+  /** 整份内容被这个人换成了旧版本。 */
+  onRestored(by: string): void
 }
 
 /** 一份打开的剧本：和主机的连接、保存状态、在线的人、撤销。 */
@@ -173,10 +182,19 @@ export class ScriptSession {
         if (canEdit && this.store.getState().save.state === 'refused') this.provider.forceSync()
         this.store.setState({ canEdit, title, defaultTarget, upgrade: upgradeFor(message) })
         this.events.onComments()
+        this.events.onHistory()
         break
       }
       case 'comments':
         this.events.onComments()
+        break
+      case 'history':
+        this.events.onHistory()
+        break
+      case 'restored':
+        // 之前的步骤都是在换掉的内容上做的，再撤销会把旧字拼回来。
+        this.undo.clear()
+        this.events.onRestored(message.by)
         break
       case 'gone':
         this.store.setState({ phase: 'gone', canEdit: false })

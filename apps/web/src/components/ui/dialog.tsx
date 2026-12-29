@@ -17,7 +17,7 @@ interface DialogProps {
 export const Dialog = ({ open, onClose, title, description, className, children }: DialogProps) => (
   <Primitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
     <Primitive.Portal>
-      <Primitive.Overlay className="fixed inset-0 z-40 bg-scrim data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      <Primitive.Overlay className="fixed inset-0 z-50 bg-scrim data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <Primitive.Content
         aria-describedby={undefined}
         className={cn(

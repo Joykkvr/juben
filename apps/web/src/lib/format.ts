@@ -2,8 +2,20 @@ const DAY = { month: 'numeric', day: 'numeric' } as const
 const CLOCK = { hour: '2-digit', minute: '2-digit', hour12: false } as const
 const dateTime = new Intl.DateTimeFormat('zh-CN', { ...DAY, ...CLOCK })
 const date = new Intl.DateTimeFormat('zh-CN', DAY)
+const day = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric' })
+const fullDay = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
 const clock = new Intl.DateTimeFormat('zh-CN', CLOCK)
 
 export const formatDateTime = (iso: string): string => dateTime.format(new Date(iso))
 export const formatDate = (iso: string): string => date.format(new Date(iso))
 export const formatClock = (at: Date): string => clock.format(at)
+
+/** 「今天」「昨天」「12月28日」，不是今年的带上年份。 */
+export function formatDay(iso: string, now = new Date()): string {
+  const at = new Date(iso)
+  const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  const ago = Math.round((midnight(now) - midnight(at)) / 86_400_000)
+  if (ago === 0) return '今天'
+  if (ago === 1) return '昨天'
+  return (at.getFullYear() === now.getFullYear() ? day : fullDay).format(at)
+}

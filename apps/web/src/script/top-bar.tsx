@@ -1,4 +1,10 @@
-import { ArrowLeft01Icon, Comment01Icon, Download01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
+import {
+  ArrowLeft01Icon,
+  Comment01Icon,
+  Download01Icon,
+  MoreHorizontalIcon,
+  WorkHistoryIcon,
+} from '@hugeicons/core-free-icons'
 import { api, scriptTitle, targetSeconds } from '@juben/contract'
 import { formatSeconds, parseSeconds } from '@juben/script'
 import { useQuery } from '@tanstack/react-query'
@@ -22,7 +28,7 @@ import { isEditable } from './session.ts'
 export const VIEWS = { script: '剧本', table: '分镜表', board: '故事板' } as const
 export type View = keyof typeof VIEWS
 /** 正文右边打开的面板。 */
-export type Panel = 'comments'
+export type Panel = 'comments' | 'history'
 
 /** 输入「12」「12.5 秒」都行。 */
 const targetText = z
@@ -59,6 +65,11 @@ export function TopBar({ scriptId, opened, view, onView, panel, onPanel, comment
     })
     if (next) update({ title: next })
   }
+  const toggle = (name: Panel) => ({
+    'aria-pressed': panel === name,
+    className: 'aria-pressed:bg-secondary',
+    onClick: () => onPanel(panel === name ? null : name),
+  })
   const retarget = async () => {
     const next = await askText({
       title: '每格默认目标时长',
@@ -100,15 +111,14 @@ export function TopBar({ scriptId, opened, view, onView, panel, onPanel, comment
       <div className="ml-auto flex items-center gap-2">
         <SaveStatus opened={opened} />
         <People opened={opened} />
-        <Button
-          size="sm"
-          aria-pressed={panel === 'comments'}
-          className="aria-pressed:bg-secondary"
-          onClick={() => onPanel(panel === 'comments' ? null : 'comments')}
-        >
+        <Button size="sm" {...toggle('comments')}>
           <Icon icon={Comment01Icon} />
           评论
           {commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}
+        </Button>
+        <Button size="sm" {...toggle('history')}>
+          <Icon icon={WorkHistoryIcon} />
+          版本
         </Button>
         <Menu
           trigger={

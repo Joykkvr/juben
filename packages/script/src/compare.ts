@@ -51,6 +51,8 @@ const MAX_EDITS = 2_000
 /** 两处改动中间，相同的不到这么多字就并进改动里，不然大改的一段会碎得没法读。 */
 const MIN_SAME = 3
 const HINT_LENGTH = 60
+/** 没改的长段落，只留改动旁边这么多字。 */
+const NEARBY = 30
 
 const replaced = (before: string, after: string): TextPart[] => {
   const parts: TextPart[] = [
@@ -90,6 +92,19 @@ export function compareText(before: string, after: string): TextPart[] {
   })
   flush()
   return parts
+}
+
+/** 省掉离改动远的字，一眼能看到改了哪里。省不了几个字的不动。 */
+export function nearChanges(parts: readonly TextPart[]): TextPart[] {
+  if (parts.length === 1) return [...parts]
+  return parts.map((part, i) => {
+    const letters = [...part.text]
+    const head = i > 0 ? NEARBY : 0
+    const tail = i < parts.length - 1 ? NEARBY : 0
+    if (part.type !== 'same' || letters.length <= head + tail + NEARBY) return part
+    const text = [...letters.slice(0, head), '…', ...letters.slice(letters.length - tail)].join('')
+    return { type: 'same', text }
+  })
 }
 
 interface Block {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareScripts, compareText, createScriptDoc, readScriptDoc } from '../src/index.ts'
+import { compareScripts, compareText, createScriptDoc, nearChanges, readScriptDoc } from '../src/index.ts'
 import type { Change, TextPart } from '../src/index.ts'
 import { doc, docJSON, field, h, image, p, segment, shot, text } from './build.ts'
 import { random, randomScript } from './random.ts'
@@ -249,4 +249,19 @@ it('随机改 300 次：增减对得上块数，每块只写一次，反过来�
     ])
     expect(compareScripts(after, after).groups, `种子 ${seed}`).toEqual([])
   }
+})
+
+it('没改的长段落只留改动旁边的字，短的和只有一段的原样显示', () => {
+  const long = '好'.repeat(100)
+  const near = '好'.repeat(30)
+  const show = (before: string, after: string) => nearChanges(compareText(before, after)).map(({ text }) => text)
+  expect(show(`${long}甲${long}乙${long}`, `${long}${long}乙丙${long}`)).toEqual([
+    `…${near}`,
+    '甲',
+    `${near}…${near.slice(1)}乙`,
+    '丙',
+    `${near}…`,
+  ])
+  expect(show(`${'好'.repeat(60)}甲`, '好'.repeat(60))).toEqual(['好'.repeat(60), '甲'])
+  expect(show(long, long)).toEqual([long])
 })

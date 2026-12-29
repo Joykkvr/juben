@@ -23,6 +23,8 @@ import { ScriptEditor } from './editor/editor.ts'
 import type { Opened, Selected } from './editor/editor.ts'
 import { ImagesDialog } from './images-dialog.tsx'
 import { uploadImage } from './images.ts'
+import { HistoryPanel } from './history/panel.tsx'
+import { historyKey } from './history/history.ts'
 import { leave } from './leave.ts'
 import { PasteDialog } from './paste-dialog.tsx'
 import { isEditable, ScriptSession } from './session.ts'
@@ -59,6 +61,8 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
         // 断线可能是因为这台电脑被退出了，顺便核对一次身份。
         onDisconnect: () => void queryClient.invalidateQueries({ queryKey: ['me'] }),
         onComments: () => void queryClient.invalidateQueries({ queryKey: threadsKey(scriptId) }),
+        onHistory: () => void queryClient.invalidateQueries({ queryKey: historyKey(scriptId) }),
+        onRestored: (by) => toast(`${by}把剧本恢复到了旧版本。换掉的内容在「版本」里，随时能找回来。`),
       },
     )
     const editor: ScriptEditor = new ScriptEditor(mount.current!, scroller.current!, session, {
@@ -166,6 +170,9 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
             onJump={jumpTo}
             onClose={() => setPanel(null)}
           />
+        )}
+        {opened && panel === 'history' && (
+          <HistoryPanel scriptId={scriptId} opened={opened} onClose={() => setPanel(null)} />
         )}
       </div>
       <footer className="flex h-8 shrink-0 items-center border-t bg-panel px-4 text-[13px] text-muted-foreground tabular-nums">
