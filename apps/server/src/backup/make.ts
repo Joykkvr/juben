@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, existsSync, mkdirSync, rmSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { mkdir, readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import { DATABASE_FILE } from '@juben/shell'
-import { BackupError, databaseFile, findBackups, imageFile, infoFile, sha256Of } from '@juben/shell/backup'
-import type { BackupInfo } from '@juben/shell/backup'
+import { BackupError, databaseFile, findBackups, imageFile, infoFile, putAt, sha256Of } from '@juben/shell/backup'
+import type { Backup, BackupInfo } from '@juben/shell/backup'
 import Database from 'better-sqlite3'
 import { isAsSaved } from '../db/content.ts'
 import { isDamaged, isIntact } from '../db/damaged.ts'
@@ -19,6 +19,10 @@ const DAY_MS = 24 * 3600_000
 const RESERVE_BYTES = 1e9
 /** 数行数的时候可能正好有人在写。连着几次都对不上，才是真的有问题。 */
 const MAX_COPIES = 3
+/** 图片所有日子共用一份，坏了要趁主机上的还在时补上。每天读一部分，这么多天轮一遍，最短的月份也轮得到。 */
+const IMAGE_ROUND_DAYS = 28
+/** Windows 上刚关掉的文件，杀毒软件可能还占着，多试几次。 */
+const CLEAN = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }
 
 export interface BackupJob {
   dataDir: string
@@ -62,8 +66,11 @@ export async function makeBackup(job: BackupJob, onProgress: () => void = () => 
     onProgress()
     const { images, damagedScripts, ...about } = read(copy, describe)
 
-    const isKept = (id: string, isThumbnail: boolean) => existsSync(join(directory, imageFile(id, isThumbnail)))
-    const newOnes = images.filter(({ id }) => !isKept(id, false) || !isKept(id, true))
+    const newOnes: Image[] = []
+    for (const image of images) {
+      if (!(await isKept(directory, image, new Date(at).getDate()))) newOnes.push(image)
+      onProgress()
+    }
     const bytes = newOnes.reduce((sum, { size }) => sum + size, (await stat(copy)).size)
     await needRoom(directory, bytes + (isSameDisk ? RESERVE_BYTES : 0), '备份位置')
 
@@ -82,14 +89,11 @@ export async function makeBackup(job: BackupJob, onProgress: () => void = () => 
     // 有剧本坏了时先不清理，好的那份可能只在以前的备份里。
     if (damagedScripts.length === 0) {
       // 新的已经做成了，清不掉旧的不要紧，下次还会再清。
-      await clear(directory, about.hostId, Date.parse(at)).catch((error) =>
-        console.error('清理以前的备份时出错：', error),
-      )
+      await clear(directory, { ...info, name }).catch((error) => console.error('清理以前的备份时出错：', error))
     }
     return { isSameDisk, missingImages, damagedScripts }
   } finally {
-    // Windows 上刚关掉的文件，杀毒软件可能还占着。
-    await rm(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    await rm(workspace, CLEAN)
   }
 }
 
@@ -129,7 +133,7 @@ function copyDatabase(database: string, copy: string): void {
   try {
     read(database, (live) => {
       for (let time = 1; ; time++) {
-        rmSync(dirname(copy), { recursive: true, force: true })
+        rmSync(dirname(copy), CLEAN)
         mkdirSync(dirname(copy))
         const before = countRows(live)
         live.prepare('VACUUM INTO ?').run(copy)
@@ -152,6 +156,11 @@ function copyDatabase(database: string, copy: string): void {
   }
 }
 
+interface Image {
+  id: string
+  size: number
+}
+
 function describe(db: Database.Database) {
   const setting = db.prepare<[string], string>('SELECT value FROM settings WHERE key = ?').pluck()
   // 不算回收站里的。
@@ -171,14 +180,22 @@ function describe(db: Database.Database) {
     teamName: setting.get(SETTINGS.teamName) ?? '',
     scripts,
     damagedScripts,
-    images: db.prepare<[], { id: string; size: number }>('SELECT id, size FROM assets').all(),
+    images: db.prepare<[], Image>('SELECT id, size FROM assets').all(),
   }
 }
 
-/** 抄一张图片过去，已经有了就不用再抄。主机上的找不到或者坏了时返回 false。 */
+/** 备份里已经有这张图片，而且没有坏。大小每次都看，内容轮到它的那天才读出来核对。 */
+async function isKept(directory: string, { id, size }: Image, day: number): Promise<boolean> {
+  const file = join(directory, imageFile(id))
+  const sizeOf = (path: string) => statSync(path, { throwIfNoEntry: false })?.size
+  if (sizeOf(file) !== size || !sizeOf(join(directory, imageFile(id, true)))) return false
+  const isItsTurn = (parseInt(id.slice(0, 8), 16) - day) % IMAGE_ROUND_DAYS === 0
+  return !isItsTurn || (await readFile(file).then(sha256Of, () => null)) === id
+}
+
+/** 抄一张图片过去。主机上的找不到或者坏了时返回 false。 */
 async function copyImage(from: string, to: string, name: string, sha256?: string): Promise<boolean> {
   const file = join(to, name)
-  if (existsSync(file)) return true
   const bytes = await readFile(join(from, name)).catch(() => null)
   if (!bytes || (sha256 && sha256Of(bytes) !== sha256)) return false
   await mkdir(dirname(file), { recursive: true })
@@ -221,7 +238,7 @@ async function putInPlace(file: string, write: (part: string) => Promise<boolean
   const part = `${file}.part`
   try {
     if (!(await write(part))) throw new BackupError('写到备份位置的内容读回来不一样，那块硬盘或 NAS 可能有问题。')
-    await rename(part, file)
+    await putAt(part, file)
   } catch (error) {
     // 位置断开了的话也删不掉，留到以后再清。
     await rm(part, { force: true }).catch(() => {})
@@ -232,13 +249,14 @@ async function putInPlace(file: string, write: (part: string) => Promise<boolean
 /** 我们自己起的名字，和没写完时的。 */
 const OURS = /^(\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d)\.(?:db\.gz|json)(?:\.part)?$/
 
-/** 清掉太久以前的，和没做完就断掉的。几台主机可能共用一个文件夹，别人的不动。 */
-async function clear(directory: string, hostId: string, now: number): Promise<void> {
-  const mine = (await findBackups(directory)).filter((backup) => backup.hostId === hostId)
+/** 刚做好一份以后，清掉太久以前的，和没做完就断掉的。几台主机可能共用一个文件夹，别人的不动。 */
+async function clear(directory: string, latest: Backup): Promise<void> {
+  const mine = (await findBackups(directory)).filter(({ hostId }) => hostId === latest.hostId)
   const dayOf = ({ name }: { name: string }) => name.slice(0, 10)
   const kept = [...new Set(mine.map(dayOf))].slice(0, KEEP_DAYS)
   for (const backup of mine) {
-    if (kept.includes(dayOf(backup))) continue
+    // 电脑的时间可能退到了很早以前，刚做好的看起来反而最旧。
+    if (backup.name === latest.name || kept.includes(dayOf(backup))) continue
     // 先删说明，剩下的就不算一份备份了。
     for (const file of [infoFile, databaseFile]) await rm(join(directory, file(backup.name)), { force: true })
   }
@@ -248,6 +266,6 @@ async function clear(directory: string, hostId: string, now: number): Promise<vo
     if (!base || names.includes(infoFile(base))) continue
     const file = join(directory, name)
     // 刚写的可能是另一台主机正在做的。
-    if (now - (await stat(file)).mtimeMs > DAY_MS) await rm(file, { force: true })
+    if (Date.parse(latest.at) - (await stat(file)).mtimeMs > DAY_MS) await rm(file, { force: true })
   }
 }

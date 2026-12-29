@@ -237,6 +237,24 @@ it('图片只抄新的；主机上已经没有或者坏了的，说有几张，�
   expect((await backUp(owner)).last?.missingImages).toBe(1)
 })
 
+it('备份里的图片坏了会从主机上补：缺了一截的下次就补，内容变了的一个月里轮得到', async () => {
+  const { owner, dataDir } = await startTeam()
+  const [cut, changed] = [await addImage(owner, 1), await addImage(owner, 2)]
+  await backUp(owner)
+  const directory = join(dataDir, 'backups')
+  const kept = (id: string) => join(directory, imageFile(id))
+  const isGood = (id: string) => readFileSync(kept(id)).equals(readFileSync(join(dataDir, imageFile(id))))
+  writeFileSync(kept(cut), '')
+  writeFileSync(kept(changed), readFileSync(kept(changed)).fill(0, 20, 30))
+  expect((await backUp(owner)).last?.missingImages).toBe(0)
+  expect(isGood(cut)).toBe(true)
+
+  for (let day = 1; day <= 28; day++) {
+    await makeBackup({ dataDir, directory, at: new Date(2027, 1, day).toISOString(), version: '1.0.0' })
+  }
+  expect(isGood(changed)).toBe(true)
+})
+
 it('留最近 30 天的，没有备份的日子不算；没做完的也清掉；另一台主机的和别的文件不动', async () => {
   const place = temporaryDirectory()
   setClock('2026-12-20T12:00:00')
@@ -273,6 +291,11 @@ it('留最近 30 天的，没有备份的日子不算；没做完的也清掉；
   const kept = ['2026-12-21 12.00.00', ...today, ...september.slice(2), others]
   const files = kept.flatMap((name) => [databaseFile(name), infoFile(name)])
   expect(readdirSync(place).sort()).toEqual([...files, fresh, '合同.docx'].sort())
+
+  // 主板电池没电，电脑的时间退到了很早以前：刚做好的也不能当成旧的清掉。
+  setClock('2020-01-01T00:00:10')
+  expect((await backUp(owner)).failure).toBeNull()
+  expect(await namesIn(place)).toContain('2020-01-01 00.00.10')
 })
 
 it('有剧本坏了时照样备份，说是哪一份；以前的先不清理，免得把好的也清掉；移到回收站就不管它了', async () => {
@@ -391,6 +414,40 @@ it.skipIf(process.platform === 'win32')('备份位置卡死了，换一个马上
   closeSync(openSync(pipe, constants.O_RDONLY | constants.O_NONBLOCK))
   await wait(200)
   expect(await namesIn(stuck)).toEqual([])
+})
+
+it.skipIf(process.platform === 'win32')('清理以前的备份时卡住了，图片和别的页面照常打得开', async () => {
+  const place = temporaryDirectory()
+  const { owner } = await startTeam({ backupDir: place })
+  const image = await addImage(owner, 1)
+  await backUp(owner)
+  const pipes = Array.from({ length: 8 }, (_, index) => {
+    const name = `2026-11-0${index + 1} 03.00.00`
+    writeFileSync(join(place, databaseFile(name)), '')
+    execFileSync('mkfifo', [join(place, infoFile(name))])
+    return join(place, infoFile(name))
+  })
+  /** 有人打开来写又关上，正等着读的就读到头了。 */
+  const release = () => {
+    for (const pipe of pipes) {
+      try {
+        closeSync(openSync(pipe, constants.O_WRONLY | constants.O_NONBLOCK))
+      } catch {
+        // 还没有轮到读它。
+      }
+    }
+  }
+  await owner.call(api.backUp)
+  // 新的一份做好以后才清理。这里不能去读说明文件，不然测试自己也卡住。
+  const count = () => Promise.resolve(readdirSync(place).filter((name) => name.endsWith(infoFile(''))).length)
+  await until(count, (files) => files === 10)
+  await wait(200)
+  const answer = Promise.all([owner.fetch(paths.asset(image)), backupOf(owner)])
+  const isOpen = await Promise.race([answer.then(() => true), wait(2_000, false)])
+  const timer = setInterval(release, 10)
+  await settled(owner)
+  clearInterval(timer)
+  expect(isOpen).toBe(true)
 })
 
 it('只有管理员能叫主机备份', async () => {

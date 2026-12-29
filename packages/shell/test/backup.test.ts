@@ -1,10 +1,19 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { databaseFile, findBackups, imageFile, infoFile, restoreBackup } from '../src/backup.ts'
+import { databaseFile, findBackups, imageFile, infoFile, putAt, restoreBackup } from '../src/backup.ts'
 import type { BackupInfo } from '../src/backup.ts'
 
 let root: string
@@ -107,6 +116,22 @@ it('数据库坏了时说明，什么都不留下；换一天的还能恢复', a
   }
   await restoreBackup(from, first!, to)
   expect(readFileSync(join(to, 'plume.db')).equals(database)).toBe(true)
+})
+
+// Windows 上杀毒软件占着刚写好的文件时，改名会说没有权限。这里用一个不让写的文件夹造出同样的错误。
+it.skipIf(process.platform === 'win32')('放到位时文件正被占着，等它放开再放；别的错误马上说', async () => {
+  backUp('甲', '2026-12-28T19:00:00.000Z')
+  const { id, bytes } = addImage()
+  const folder = dirname(join(to, imageFile(id)))
+  mkdirSync(folder, { recursive: true })
+  chmodSync(folder, 0o555)
+  setTimeout(() => chmodSync(folder, 0o755), 400)
+  await restoreBackup(from, (await findBackups(from))[0]!, to)
+  expect(readFileSync(join(to, imageFile(id))).equals(bytes)).toBe(true)
+
+  const start = performance.now()
+  await expect(putAt(join(from, '没有这个文件'), join(to, '甲'))).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(performance.now() - start).toBeLessThan(100)
 })
 
 it('坏掉的图片不要，说有几张，别的照样恢复', async () => {

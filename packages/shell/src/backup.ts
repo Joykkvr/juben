@@ -3,6 +3,7 @@ import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as wait } from 'node:timers/promises'
 import { createGunzip } from 'node:zlib'
 import { DATABASE_FILE } from './index.ts'
 
@@ -59,20 +60,37 @@ const namesIn = (directory: string): Promise<string[]> =>
     throw error
   })
 
+/**
+ * 改名放到位。Windows 上刚写好的文件，杀毒软件可能还占着，这时会说没有权限，等它放开就好。
+ * 一共等五秒多，和 rm 的 maxRetries: 10、retryDelay: 100 一样。
+ */
+export async function putAt(from: string, to: string): Promise<void> {
+  for (let times = 1; ; times++) {
+    try {
+      return await rename(from, to)
+    } catch (error) {
+      const isHeld = /^(EPERM|EACCES|EBUSY)$/.test(String((error as NodeJS.ErrnoException).code))
+      if (!isHeld || times > 10) throw error
+      await wait(times * 100)
+    }
+  }
+}
+
 /** 文件夹里做完的备份，新的在前。 */
 export async function findBackups(directory: string): Promise<Backup[]> {
   const all = await namesIn(directory)
-  const names = all.filter((name) => name.endsWith(infoFile(''))).map((name) => name.slice(0, -infoFile('').length))
-  const found = await Promise.all(
-    names.map(async (name) => {
-      if (!all.includes(databaseFile(name))) return []
-      const info = await readFile(join(directory, infoFile(name)), 'utf8')
-        .then((text) => JSON.parse(text) as Partial<BackupInfo> | null)
-        .catch(() => null)
-      return isInfo(info) ? [{ ...info, name }] : []
-    }),
-  )
-  return found.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const found: Backup[] = []
+  // 一个一个读。Node 读写文件的线程一共只有几条，NAS 突然没有反应时，同时读几个就全占住了，主机别的读写也跟着卡住。
+  for (const file of all) {
+    if (!file.endsWith(infoFile(''))) continue
+    const name = file.slice(0, -infoFile('').length)
+    if (!all.includes(databaseFile(name))) continue
+    const info = await readFile(join(directory, file), 'utf8')
+      .then((text) => JSON.parse(text) as Partial<BackupInfo> | null)
+      .catch(() => null)
+    if (isInfo(info)) found.push({ ...info, name })
+  }
+  return found.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
 /** 备份里的全部图片。Mac 和 NAS 会往文件夹里放自己的东西，那些不算。 */
@@ -137,10 +155,10 @@ export async function restoreBackup(
     }
     for (const file of restored) {
       await mkdir(dirname(join(to, file)), { recursive: true })
-      await rename(join(working, file), join(to, file))
+      await putAt(join(working, file), join(to, file))
     }
     // 数据库最后放，有它才算恢复好了。
-    await rename(join(working, DATABASE_FILE), join(to, DATABASE_FILE))
+    await putAt(join(working, DATABASE_FILE), join(to, DATABASE_FILE))
     onProgress(1)
     return { damagedImages }
   } finally {
