@@ -16,6 +16,13 @@ export function formatBytes(bytes: number): string {
   return `${Number(value.toFixed(value < 100 ? 1 : 0))} ${unit}`
 }
 
+/** 「第一集」「第二集」「第三集」等 5 份剧本 */
+export const formatTitles = (titles: string[]): string =>
+  titles
+    .slice(0, 3)
+    .map((title) => `「${title}」`)
+    .join('') + (titles.length > 3 ? `等 ${titles.length} 份剧本` : '')
+
 /** 「今天」「昨天」「12月28日」，不是今年的带上年份。 */
 export function formatDay(iso: string, now = new Date()): string {
   const at = new Date(iso)
@@ -25,3 +32,6 @@ export function formatDay(iso: string, now = new Date()): string {
   if (ago === 1) return '昨天'
   return (at.getFullYear() === now.getFullYear() ? day : fullDay).format(at)
 }
+
+/** 「今天 09:05」「12月28日 03:00」。 */
+export const formatMoment = (iso: string): string => `${formatDay(iso)} ${formatClock(new Date(iso))}`

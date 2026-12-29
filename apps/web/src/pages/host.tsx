@@ -1,12 +1,14 @@
 import { api } from '@juben/contract'
 import type { HostStatus } from '@juben/contract'
-import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Avatar } from '@/components/avatar.tsx'
 import { CopyButton } from '@/components/copy-button.tsx'
 import { ListState, Shell } from '@/components/shell.tsx'
-import { call } from '@/lib/api.ts'
-import { formatBytes, formatClock, formatDay } from '@/lib/format.ts'
+import { Button } from '@/components/ui/button.tsx'
+import { call, useAction } from '@/lib/api.ts'
+import { formatBytes, formatMoment, formatTitles } from '@/lib/format.ts'
+import { useHostStatus } from '@/lib/host.ts'
+import { plume, viaShell } from '@/lib/plume.ts'
 
 const REFRESH_MS = 5_000
 /** 剩得比这还少就提醒。放升级包、升级前留副本，一次就要一两个 GB。 */
@@ -14,7 +16,7 @@ const LOW_DISK_BYTES = 5e9
 
 /** 管理员在这里看主机那台电脑现在怎么样。 */
 export function HostPage() {
-  const status = useQuery({ queryKey: ['host'], queryFn: () => call(api.hostStatus), refetchInterval: REFRESH_MS })
+  const status = useHostStatus(REFRESH_MS)
   return (
     <Shell title="主机状态">
       <ListState query={status} isEmpty={false} empty={null}>
@@ -40,7 +42,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 const Hint = ({ children }: { children: ReactNode }) => <p className="text-[13px] text-muted-foreground">{children}</p>
 
-function Machine({ status: { addresses, lastSave, unsaved, disk } }: { status: HostStatus }) {
+function Machine({ status: { addresses, lastSave, unsaved, disk, backup } }: { status: HostStatus }) {
   return (
     <dl className="divide-y rounded-lg border bg-card">
       <Row label="地址">
@@ -60,20 +62,14 @@ function Machine({ status: { addresses, lastSave, unsaved, disk } }: { status: H
         )}
       </Row>
       <Row label="最近一次保存">
-        <p>
-          {lastSave
-            ? `${formatDay(lastSave.at)} ${formatClock(new Date(lastSave.at))}，「${lastSave.title}」`
-            : '还没有写过剧本。'}
-        </p>
+        <p>{lastSave ? `${formatMoment(lastSave.at)}，「${lastSave.title}」` : '还没有写过剧本。'}</p>
         {unsaved.map(({ id, title, reason }) => (
           <p key={id} className="text-destructive">
             「{title}」现在存不进去：{reason}。主机会一直重试，存好之前先别退出。
           </p>
         ))}
       </Row>
-      <Row label="最近一次备份">
-        <p className="text-warning">还没有自动备份，重要的剧本请随时导出一份留底。</p>
-      </Row>
+      <Backup backup={backup} />
       <Row label="剩余空间">
         <p>
           还剩 {formatBytes(disk.freeBytes)}，共 {formatBytes(disk.totalBytes)}
@@ -84,6 +80,52 @@ function Machine({ status: { addresses, lastSave, unsaved, disk } }: { status: H
         <Hint>剧本和图片存在主机的 {disk.directory}</Hint>
       </Row>
     </dl>
+  )
+}
+
+function Backup({ backup }: { backup: HostStatus['backup'] }) {
+  const { directory, isSameDisk, isRunning, last, failure } = backup
+  const { run, isPending } = useAction()
+  return (
+    <Row label="最近一次备份">
+      <p>
+        {last ? formatMoment(last.at) : '还没有备份过。'}
+        {last && last.directory !== directory && `，在原来的位置 ${last.directory}`}
+      </p>
+      {last && last.missingImages > 0 && (
+        <p className="text-destructive">有 {last.missingImages} 张图片在主机上找不到或者坏了，没有备份到。</p>
+      )}
+      {last && last.damagedScripts.length > 0 && (
+        <>
+          <p className="text-destructive">
+            {formatTitles(last.damagedScripts)}的内容坏了，打不开。以前的备份都先留着，没有清理。
+          </p>
+          <Hint>在另一台电脑的 Plume 里选「从备份恢复」，恢复坏掉以前那一天的，把这份剧本导出来，再导入到这里。</Hint>
+          <Hint>坏了的移到回收站，下次备份就不再提醒。</Hint>
+        </>
+      )}
+      {failure && (
+        <p className="text-destructive">
+          {formatMoment(failure.at)} 没有做成：{failure.reason}主机隔 10 分钟会再试一次。
+        </p>
+      )}
+      {isSameDisk && (
+        <p className="text-warning">备份和剧本在同一块硬盘上，硬盘坏了会一起丢。请换到移动硬盘或 NAS 上。</p>
+      )}
+      <Hint>每天凌晨 3 点做一次，留最近 30 天的，存在主机的 {directory}</Hint>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={isRunning || isPending} onClick={() => run(() => call(api.backUp))}>
+          {isRunning ? '正在备份…' : '立即备份'}
+        </Button>
+        {plume?.isHost ? (
+          <Button size="sm" disabled={isPending} onClick={() => run(() => viaShell(plume!.chooseBackupPlace()))}>
+            换个位置…
+          </Button>
+        ) : (
+          <Hint>要换位置，请在主机那台电脑上的 Plume 里打开这一页。</Hint>
+        )}
+      </div>
+    </Row>
   )
 }
 

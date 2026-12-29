@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { Link, useRoute } from 'wouter'
 import { useAction } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
+import { formatMoment, formatTitles } from '@/lib/format.ts'
+import { useHostStatus } from '@/lib/host.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { plume, viaShell } from '@/lib/plume.ts'
 import { usePreferences } from '@/lib/preferences.ts'
@@ -70,6 +72,31 @@ function useFreshPage(): void {
   }, [version, dataUpdatedAt])
 }
 
+/** 备份没有做成、备份时发现有剧本坏了，管理员除了剧本页，在每一页都看得到。「主机」页上写得更全，不用再说一遍。 */
+function BackupNotice() {
+  const { data } = useHostStatus(60_000)
+  const [isHostPage] = useRoute('/host')
+  if (!data || isHostPage) return null
+  const { failure, last } = data.backup
+  const damaged = last?.damagedScripts ?? []
+  if (!failure && damaged.length === 0) return null
+  return (
+    <p role="status" className="shrink-0 border-b bg-panel px-4 py-2 text-[13px] wrap-anywhere">
+      {failure ? (
+        <>
+          <span className="text-destructive">备份没有做成：{failure.reason}</span>
+          {last ? `最近一次做成是${formatMoment(last.at)}。` : '到现在一次都没有做成。'}
+        </>
+      ) : (
+        <span className="text-destructive">{formatTitles(damaged)}的内容坏了，打不开。</span>
+      )}
+      <Link href="/host" className="ml-1 underline">
+        去看看
+      </Link>
+    </p>
+  )
+}
+
 /** 除剧本页以外共用的外框。剧本页自己排版，不用它。 */
 export function Shell({ title, actions, children }: ShellProps) {
   const { user, teamName } = useSignedIn()
@@ -105,6 +132,7 @@ export function Shell({ title, actions, children }: ShellProps) {
           <UserMenu />
         </div>
       </header>
+      {user.role === 'admin' && <BackupNotice />}
       <main className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-5xl px-6 py-8">
           <div className="mb-6 flex min-h-9 flex-wrap items-center gap-3">
