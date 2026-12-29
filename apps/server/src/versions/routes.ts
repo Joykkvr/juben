@@ -1,9 +1,9 @@
 import { api } from '@juben/contract'
 import { newId, scriptSchema } from '@juben/script'
-import { ApiError, notFound } from '../errors.ts'
+import { notFound } from '../errors.ts'
 import { mount } from '../http.ts'
 import type { App } from '../http.ts'
-import { liveScript, requireScript } from '../scripts/routes.ts'
+import { liveScript, lockedError, requireScript } from '../scripts/routes.ts'
 import type { Services } from '../services.ts'
 import { addVersion } from './versions.ts'
 
@@ -51,7 +51,7 @@ export function versionRoutes(app: App, { db, collab }: Services): void {
 
   mount(app, api.restoreVersion, async ({ params, session }) => {
     const { id: versionId, scriptId, script, doc } = await requireVersion(params.id)
-    if (script.status === 'approved') throw new ApiError('conflict', '已批准的剧本要先退回草稿才能恢复旧版本')
+    if (script.status === 'approved') throw lockedError('恢复旧版本')
     const { user } = session
     await collab.restore(scriptId, user.id, scriptSchema.nodeFromJSON(doc))
     await db.scriptEvent.create({

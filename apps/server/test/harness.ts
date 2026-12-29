@@ -1,7 +1,9 @@
 import { join } from 'node:path'
 import { api, createClient } from '@juben/contract'
 import type { Role } from '@juben/contract'
+import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import Database from 'better-sqlite3'
+import { vi } from 'vitest'
 import * as Y from 'yjs'
 import { startServer } from '../src/server.ts'
 import { later, temporaryDirectory } from './temporary.ts'
@@ -13,6 +15,36 @@ export function tamper(dataDir: string, sql: string, ...values: unknown[]): void
   const db = new Database(join(dataDir, 'juben.db'))
   db.prepare(sql).run(...values)
   db.close()
+}
+
+/**
+ * 接下来启动的主机，每次碰数据库都先让出一下。平时一个请求从头到尾一口气做完，同时发生的事不会互相穿插，
+ * 要靠它才试得出先后顺序的问题。
+ */
+export function slowDatabase(): void {
+  const connect = Object.getOwnPropertyDescriptor(PrismaBetterSqlite3.prototype, 'connect')!
+    .value as PrismaBetterSqlite3['connect']
+  type Work = (...values: never[]) => Promise<unknown>
+  const slow = <T extends object>(target: T, names: (keyof T)[]) => {
+    for (const name of names) {
+      const work = (target[name] as Work).bind(target)
+      const slowly: Work = async (...values) => {
+        await new Promise((done) => setTimeout(done, 1))
+        return work(...values)
+      }
+      target[name] = slowly as T[keyof T]
+    }
+    return target
+  }
+  const spy = vi.spyOn(PrismaBetterSqlite3.prototype, 'connect').mockImplementation(async function (
+    this: PrismaBetterSqlite3,
+  ) {
+    const adapter = slow(await connect.call(this), ['queryRaw', 'executeRaw'])
+    const begin = adapter.startTransaction.bind(adapter)
+    adapter.startTransaction = async (level) => slow(await begin(level), ['queryRaw', 'executeRaw', 'commit'])
+    return adapter
+  })
+  later(() => spy.mockRestore())
 }
 
 /** 硬盘上实际存着的内容。 */

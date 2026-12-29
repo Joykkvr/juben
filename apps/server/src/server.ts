@@ -17,6 +17,7 @@ import { guard, handleErrors } from './http.ts'
 import type { Env } from './http.ts'
 import { memberRoutes } from './members/routes.ts'
 import { projectRoutes } from './projects/routes.ts'
+import { reviewRoutes } from './scripts/review.ts'
 import { scriptRoutes } from './scripts/routes.ts'
 import { readSetting, SETTINGS, writeSetting } from './services.ts'
 import type { Services } from './services.ts'
@@ -79,6 +80,7 @@ export async function startServer(options: ServerOptions) {
     memberRoutes(app, services)
     projectRoutes(app, services)
     scriptRoutes(app, services)
+    reviewRoutes(app, services)
     commentRoutes(app, services)
     versionRoutes(app, services)
     assetRoutes(app, services)

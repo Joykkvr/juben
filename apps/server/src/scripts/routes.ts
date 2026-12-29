@@ -40,15 +40,14 @@ const toView = (script: Script & { updatedBy: User }): ScriptView => ({
 export const liveScript = { deletedAt: null, project: { deletedAt: null } }
 const withEditor = { updatedBy: true }
 
-export async function requireScript(db: Db, id: string) {
+export async function requireScript(db: Pick<Db, 'script'>, id: string) {
   const script = await db.script.findFirst({ where: { id, ...liveScript }, include: withEditor })
   if (!script) throw notFound('剧本')
   return script
 }
 
-function assertDraft(script: Script, action: string): void {
-  if (script.status === 'approved') throw new ApiError('conflict', `已批准的剧本要先退回草稿才能${action}`)
-}
+/** 已批准的都锁着。 */
+export const lockedError = (action: string) => new ApiError('conflict', `已批准的剧本要先退回草稿才能${action}`)
 
 /** 去掉原来的编号，写入时会重新生成。复制出来的镜是新的镜。 */
 const withoutIds = (node: JSONContent): JSONContent => ({
@@ -115,16 +114,16 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
   })
 
   mount(app, api.updateScript, async ({ params, body, session }) => {
-    const current = await requireScript(db, params.id)
-    assertDraft(current, '修改')
+    await requireScript(db, params.id)
     if (body.projectId) await requireProject(db, body.projectId)
-    const script = await db.script.update({
-      where: { id: params.id },
+    // 状态和修改一起写：正好有人在批准时，也不会改到已批准的。
+    const { count } = await db.script.updateMany({
+      where: { id: params.id, status: { not: 'approved' } },
       data: { ...body, updatedAt: new Date(), updatedById: session.user.id },
-      include: withEditor,
     })
+    if (count === 0) throw lockedError('修改')
     await collab.refresh()
-    return toView(script)
+    return toView(await requireScript(db, params.id))
   })
 
   mount(app, api.copyScript, async ({ params, session }) => {
@@ -140,8 +139,12 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
   })
 
   mount(app, api.trashScript, async ({ params }) => {
-    assertDraft(await requireScript(db, params.id), '删除')
-    await db.script.update({ where: { id: params.id }, data: { deletedAt: new Date() } })
+    await requireScript(db, params.id)
+    const { count } = await db.script.updateMany({
+      where: { id: params.id, status: { not: 'approved' } },
+      data: { deletedAt: new Date() },
+    })
+    if (count === 0) throw lockedError('删除')
     await collab.refresh()
     return ok
   })

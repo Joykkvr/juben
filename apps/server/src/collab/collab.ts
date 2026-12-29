@@ -43,6 +43,8 @@ interface Tracking {
   announced: boolean
   savedAt: Date
   editorId: string | null
+  /** 已经批准，或者正在批准，谁也不能写。剧本开着时以它为准：数据库里的状态要晚一点才改。 */
+  locked: boolean
 }
 
 const tell = (connection: Connection, message: ServerMessage): void => connection.sendStateless(JSON.stringify(message))
@@ -78,11 +80,16 @@ export class Collab {
         connectionConfig.readOnly = !(await this.admit(name, context))
       },
       onLoadDocument: async ({ documentName: name, document }) => {
-        const { state, savedAt } = await this.stored(scriptIdOf(name)!)
+        const { state, savedAt, script } = await this.stored(scriptIdOf(name)!)
         Y.applyUpdate(document, state)
-        this.track(document, savedAt)
+        this.track(document, savedAt, script.status === 'approved')
         // 上次断电没来得及存的版本、加版本功能之前写的剧本，趁还没人改先补上。
         await this.keepVersion(document, savedAt)
+      },
+      // 登录时查好了能写，连接建好之前剧本却批准了：第一条消息处理之前拦下。
+      beforeHandleMessage: ({ document, connection }) => {
+        if (this.tracking.get(document)!.locked) connection.readOnly = true
+        return Promise.resolve()
       },
       connected: async ({ connection }) => this.welcome(connection),
       onDisconnect: async ({ document }) => {
@@ -158,19 +165,22 @@ export class Collab {
   }
 
   private async stored(scriptId: string) {
-    const row = await this.db.scriptDoc.findUnique({ where: { scriptId } })
+    const row = await this.db.scriptDoc.findUnique({ where: { scriptId }, include: { script: true } })
     if (!row) throw notFound('剧本')
     return row
   }
 
   /** 重新判断这个连接能不能写，并把剧本的最新情况告诉页面。 */
   private async refreshConnection(connection: Connection): Promise<void> {
-    const access = await this.accessOf(connection.context as ConnectionContext, scriptIdOf(connection.document.name)!)
-    const canEdit = access?.canEdit ?? false
+    const { document } = connection
+    const access = await this.accessOf(connection.context as ConnectionContext, scriptIdOf(document.name)!)
+    // 查数据库时剧本可能刚好锁上，所以查完再看一次。
+    const canEdit = (access?.canEdit ?? false) && !this.tracking.get(document)!.locked
     connection.readOnly = !canEdit
     if (!access) return tell(connection, { t: 'gone' })
-    const { title, defaultTarget } = access.script
-    tell(connection, { t: 'state', canEdit, title, defaultTarget, version: this.version, format: FORMAT_VERSION })
+    const { status, title, defaultTarget } = access.script
+    const { version } = this
+    tell(connection, { t: 'state', canEdit, status, title, defaultTarget, version, format: FORMAT_VERSION })
   }
 
   private async welcome(connection: Connection): Promise<void> {
@@ -179,8 +189,16 @@ export class Collab {
     tell(connection, announced ? { t: 'dirty', rev } : { t: 'saved', rev, at: savedAt.toISOString() })
   }
 
-  private track(document: Document, savedAt: Date): void {
-    const tracking: Tracking = { rev: 0, savedRev: 0, changedAt: null, announced: false, savedAt, editorId: null }
+  private track(document: Document, savedAt: Date, locked: boolean): void {
+    const tracking: Tracking = {
+      rev: 0,
+      savedRev: 0,
+      changedAt: null,
+      announced: false,
+      savedAt,
+      editorId: null,
+      locked,
+    }
     this.tracking.set(document, tracking)
     document.on('update', (_update: Uint8Array, origin: unknown) => {
       tracking.rev += 1
@@ -299,13 +317,57 @@ export class Collab {
     return readScriptDoc(await this.read(scriptId))
   }
 
-  /** 把正文换成旧版本的样子，算这个人的一次编辑。换掉的内容先存成「恢复前」的版本。 */
-  async restore(scriptId: string, userId: string, target: PMNode): Promise<void> {
+  /** 以这个人的身份在主机上打开剧本，做完再关上。做的时候剧本一直留在内存里。 */
+  private async hold(
+    scriptId: string,
+    userId: string,
+    work: (document: Document, tracking: Tracking, edit: (change: () => void) => Promise<void>) => Promise<void>,
+  ): Promise<void> {
     const context: ConnectionContext = { userId, deviceId: '', outdated: false }
     const direct = await this.hocuspocus.openDirectConnection(documentName(scriptId), context)
     try {
       const document = direct.document!
-      const tracking = this.tracking.get(document)!
+      await work(document, this.tracking.get(document)!, (change) => direct.transact(change))
+    } finally {
+      await direct.disconnect()
+    }
+  }
+
+  /**
+   * 批准。先锁住，谁也写不进来了，再把这一刻的内容存好，交给 finish 存版本、改状态。
+   * 哪一步失败都解锁，当作没有批准过。
+   */
+  approve(scriptId: string, userId: string, finish: (doc: PMNode) => Promise<void>): Promise<void> {
+    return this.hold(scriptId, userId, async (document, tracking) => {
+      if (tracking.locked) throw new ApiError('conflict', '已经有人在批准这份剧本了')
+      tracking.locked = true
+      // 有的消息已经过了上面那道检查，正要写进来，所以现有的连接也要马上改。
+      for (const connection of document.getConnections()) connection.readOnly = true
+      try {
+        await document.saveMutex.runExclusive(() => this.save(scriptId, document))
+        await finish(readScriptDoc(document))
+        tracking.changedAt = null
+      } catch (error) {
+        tracking.locked = false
+        throw error
+      } finally {
+        await this.refresh()
+      }
+    })
+  }
+
+  /** 退回草稿，finish 里改状态。剧本要在内存里开着才能改：别人正好在打开它时，读到的可能还是「已批准」。 */
+  reopen(scriptId: string, userId: string, finish: () => Promise<void>): Promise<void> {
+    return this.hold(scriptId, userId, async (_document, tracking) => {
+      await finish()
+      tracking.locked = false
+      await this.refresh()
+    })
+  }
+
+  /** 把正文换成旧版本的样子，算这个人的一次编辑。换掉的内容先存成「恢复前」的版本。 */
+  restore(scriptId: string, userId: string, target: PMNode): Promise<void> {
+    return this.hold(scriptId, userId, async (document, tracking, edit) => {
       const id = newId()
       let backedUp = -1
       for (let tries = 0; backedUp !== tracking.rev; tries += 1) {
@@ -314,13 +376,12 @@ export class Collab {
         backedUp = tracking.rev
         await addVersion(this.db, { id, scriptId, kind: 'before_restore', doc: readScriptDoc(document), userId })
       }
+      if (tracking.locked) throw new ApiError('conflict', '剧本刚刚批准了，没有恢复成。要先退回草稿')
       // 从上面核对完到这里换完，中间没有等待，不会有人插进来写。
-      const done = direct.transact(() => rewriteContent(document, target))
+      const done = edit(() => rewriteContent(document, target))
       tracking.changedAt = null
       await done
-    } finally {
-      await direct.disconnect()
-    }
+    })
   }
 
   /**

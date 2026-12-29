@@ -356,6 +356,38 @@ export const api = {
     params: byId,
     response: ok,
   }),
+  /** 草稿 → 待批准。 */
+  submitScript: route({
+    method: 'POST',
+    path: '/api/scripts/:id/submit',
+    access: 'editor',
+    params: byId,
+    response: ok,
+  }),
+  /** 待批准 → 草稿。 */
+  withdrawScript: route({
+    method: 'POST',
+    path: '/api/scripts/:id/withdraw',
+    access: 'editor',
+    params: byId,
+    response: ok,
+  }),
+  /** 待批准 → 已批准，锁定，并存一个版本。 */
+  approveScript: route({
+    method: 'POST',
+    path: '/api/scripts/:id/approve',
+    access: 'admin',
+    params: byId,
+    response: ok,
+  }),
+  /** 已批准 → 草稿。 */
+  reopenScript: route({
+    method: 'POST',
+    path: '/api/scripts/:id/reopen',
+    access: 'admin',
+    params: byId,
+    response: ok,
+  }),
 
   trash: route({
     method: 'GET',

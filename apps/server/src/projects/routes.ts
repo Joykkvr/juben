@@ -50,11 +50,15 @@ export function projectRoutes(app: App, { db, collab }: Services): void {
 
   mount(app, api.trashProject, async ({ params }) => {
     await requireProject(db, params.id)
-    const approved = await db.script.count({
-      where: { projectId: params.id, deletedAt: null, status: 'approved' },
+    const approved = { deletedAt: null, status: 'approved' } as const
+    const { count } = await db.project.updateMany({
+      where: { id: params.id, scripts: { none: approved } },
+      data: { deletedAt: new Date() },
     })
-    if (approved > 0) throw new ApiError('conflict', `里面有 ${approved} 份已批准的剧本，要先退回草稿才能删除`)
-    await db.project.update({ where: { id: params.id }, data: { deletedAt: new Date() } })
+    if (count === 0) {
+      const total = await db.script.count({ where: { projectId: params.id, ...approved } })
+      throw new ApiError('conflict', `里面有 ${total} 份已批准的剧本，要先退回草稿才能删除`)
+    }
     await collab.refresh()
     return ok
   })

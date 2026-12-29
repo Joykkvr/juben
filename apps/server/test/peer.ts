@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider'
 import { documentName, paths, serverMessageSchema } from '@juben/contract'
 import type { ServerMessage } from '@juben/contract'
@@ -88,3 +89,33 @@ export class Peer {
 /** 在这台电脑上打开一份剧本。format 是页面自己的剧本格式号。 */
 export const open = (computer: Computer, scriptId: string, format = FORMAT_VERSION): Peer =>
   new Peer(computer, scriptId, format)
+
+/** 协作消息里的一段内容：前面写着长度。 */
+function part(content: string | Uint8Array): number[] {
+  const bytes = Buffer.from(content)
+  const length: number[] = []
+  for (let rest = bytes.length; ; rest >>>= 7) {
+    length.push(rest < 128 ? rest : (rest & 127) | 128)
+    if (rest < 128) return [...length, ...bytes]
+  }
+}
+
+/**
+ * 不经过页面，自己拼消息。先只连上，返回的函数再把登录和一笔改动紧挨着发出去，不等主机回应，得到主机收没收下。
+ */
+export async function dial(computer: Computer, scriptId: string, format = FORMAT_VERSION) {
+  const url = `${computer.origin.replace('http', 'ws')}${paths.collab}?format=${format}`
+  const socket = new WebSocket(url, { headers: { cookie: computer.cookie, origin: computer.origin } })
+  later(() => socket.terminate())
+  await once(socket, 'open')
+  const name = part(documentName(scriptId))
+  return (update: Uint8Array) => {
+    socket.send(Uint8Array.from([...name, 2, 0, ...part('cookie')]))
+    socket.send(Uint8Array.from([...name, 0, 2, ...part(update)]))
+    return new Promise<boolean>((done) => {
+      socket.on('message', (data: Buffer) => {
+        if (data[name.length] === 8) done(data[name.length + 1] === 1)
+      })
+    })
+  }
+}

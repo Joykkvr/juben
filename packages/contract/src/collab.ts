@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { statusSchema } from './common.ts'
 
 /** 协作连接里除正文以外的通知。 */
 
@@ -25,6 +26,7 @@ export const serverMessageSchema = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('state'),
     canEdit: z.boolean(),
+    status: statusSchema,
     title: z.string(),
     defaultTarget: z.number(),
     /** 主机的版本和剧本格式号。和页面自己的不一样，就该刷新页面。 */
