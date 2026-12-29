@@ -112,6 +112,10 @@ function Backup({ backup }: { backup: HostStatus['backup'] }) {
       {isSameDisk && (
         <p className="text-warning">备份和剧本在同一块硬盘上，硬盘坏了会一起丢。请换到移动硬盘或 NAS 上。</p>
       )}
+      {/* 主机只看得出是不是同一个盘符。 */}
+      {!isSameDisk && /^[a-z]:/i.test(directory) && (
+        <Hint>Windows 的 C 盘、D 盘常常是同一块硬盘，那样硬盘坏了还是会一起丢。请确认这里是另外一块。</Hint>
+      )}
       <Hint>每天凌晨 3 点做一次，留最近 30 天的，存在主机的 {directory}</Hint>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={isRunning || isPending} onClick={() => run(() => call(api.backUp))}>

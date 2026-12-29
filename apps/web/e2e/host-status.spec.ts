@@ -140,6 +140,12 @@ test('备份没有做成时，管理员在别的页面也看得到原因和最�
   await page.clock.fastForward(1_000)
   await expect(backup).toContainText('今天 12:00')
   await expect(backup).not.toContainText('没有做成')
+  await expect(backup).not.toContainText('C 盘')
+
+  // 主机看不出 D 盘和 C 盘是不是同一块硬盘，要请人确认。
+  answer.backup.directory = answer.backup.last.directory = 'D:\\Plume 备份'
+  await page.clock.fastForward(5_000)
+  await expect(backup).toContainText('C 盘、D 盘常常是同一块硬盘')
   await page.getByRole('link', { name: '项目' }).click()
   await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
   await expect(notice).toBeHidden()
