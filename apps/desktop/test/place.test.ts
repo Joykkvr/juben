@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync,
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { makeWritable, placeIn, problemWith } from '../src/place.ts'
+import { databaseFile, infoFile } from '@juben/shell/backup'
+import { backupPlaceIn, freePlace, makeWritable, placeIn, problemWith, problemWithBackup } from '../src/place.ts'
 
 let root: string
 beforeEach(() => {
@@ -50,6 +51,41 @@ it('空文件夹直接用；有别的东西就在里面另建一个；已经有�
   writeFileSync(join(root, 'plume/plume.db'), '')
   expect(placeIn(root)).toEqual({ directory: join(root, 'plume'), hasData: true })
   expect(placeIn(join(root, 'plume'))).toEqual({ directory: join(root, 'plume'), hasData: true })
+})
+
+it('备份可以放在外接硬盘和 NAS 上，不能放在会传到网上的文件夹', () => {
+  expect(problemWithBackup(join(root, '坚果云', '备份'))).toContain('传出公司')
+  expect(problemWithBackup(join(root, '备份'))).toBeNull()
+  if (process.platform === 'darwin') {
+    expect(problemWithBackup('/Volumes/公司资料/Plume 备份')).toBeNull()
+    expect(problemWithBackup(join(homedir(), 'Documents/备份'))).toContain('文稿')
+  }
+  if (process.platform === 'win32') expect(problemWithBackup('\\\\nas\\公共\\Plume 备份')).toBeNull()
+})
+
+it('备份放在单独的文件夹里；选中的已经是放备份的地方就直接用', async () => {
+  const ours = join(root, 'Plume 备份')
+  expect(await backupPlaceIn(root)).toBe(ours)
+  expect(await backupPlaceIn(ours)).toBe(ours)
+  const info = { at: '2026-12-29T19:00:00.000Z', sha256: '' }
+  writeFileSync(join(root, infoFile('昨天')), JSON.stringify(info))
+  writeFileSync(join(root, databaseFile('昨天')), '')
+  expect(await backupPlaceIn(root)).toBe(root)
+})
+
+it('恢复到空文件夹；已经有剧本时在旁边另建一个', () => {
+  const place = join(root, 'plume')
+  expect(freePlace(place)).toBe(place)
+  // 上次恢复到一半留下的，还可以再用。
+  mkdirSync(join(place, '.restoring'), { recursive: true })
+  expect(freePlace(place)).toBe(place)
+  writeFileSync(join(place, 'plume.db'), '')
+  expect(freePlace(place)).toBe(`${place} 2`)
+  mkdirSync(`${place} 2`)
+  writeFileSync(join(`${place} 2`, 'plume.db'), '')
+  expect(freePlace(place)).toBe(`${place} 3`)
+  // 选中的文件夹里有别的东西，在里面另建。
+  expect(freePlace(root)).toBe(`${place} 3`)
 })
 
 it('建好文件夹，试写的东西不留下；写不进去时说清楚', () => {

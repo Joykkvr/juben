@@ -29,6 +29,10 @@
           <b>当主机</b>
           <span>所有剧本都存在这台电脑上，其他人连过来一起写。一个团队只要一台。</span>
         </button>
+        <button type="button" class="option" data-do="openRestore">
+          <b>从备份恢复</b>
+          <span>主机坏了，或者要换一台电脑。准备好放备份的 NAS 或移动硬盘，这台电脑会当新的主机。</span>
+        </button>
       </section>
 
       <section data-screen="host" hidden>
@@ -46,7 +50,7 @@
           <p class="error" role="alert"></p>
           <div class="row">
             <button class="primary">开始</button>
-            <button type="button" data-go="choose">返回</button>
+            <button type="button" data-back>返回</button>
           </div>
         </form>
       </section>
@@ -62,7 +66,38 @@
           <p class="error" role="alert"></p>
           <div class="row">
             <button class="primary">加入</button>
-            <button type="button" data-go="choose">返回</button>
+            <button type="button" data-back>返回</button>
+          </div>
+        </form>
+      </section>
+
+      <section data-screen="restore" hidden>
+        <h1>从备份恢复</h1>
+        <p>恢复好以后，这台电脑当主机。备份还留着，不会改动。</p>
+        <form data-do="restore">
+          <div class="field">
+            <label for="backups">备份在哪里</label>
+            <div class="row">
+              <input id="backups" readonly placeholder="NAS 或移动硬盘上的「Plume 备份」" />
+              <button type="button" data-do="pickBackups">选文件夹</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="backup">恢复哪一天的</label>
+            <select id="backup"></select>
+          </div>
+          <div class="field">
+            <label for="restore-to">剧本恢复到哪里</label>
+            <div class="row">
+              <input id="restore-to" readonly />
+              <button type="button" data-do="pickFreePlace">换个位置</button>
+            </div>
+          </div>
+          <p class="error" role="alert"></p>
+          <div class="row">
+            <button class="primary">恢复</button>
+            <button type="button" data-back>返回</button>
+            <p id="restoring" class="late" role="status"></p>
           </div>
         </form>
       </section>
@@ -71,7 +106,8 @@
         <h1>主机没有启动成功</h1>
         <p id="failed-reason"></p>
         <div class="row">
-          <button type="button" class="primary" data-do="retry">再试一次</button>
+          <button type="button" id="retry" class="primary" data-do="retry">再试一次</button>
+          <button type="button" id="restore-damaged" class="primary" data-do="openRestore">从备份恢复</button>
           <button type="button" data-do="openLog">打开日志</button>
           <button type="button" data-do="chooseAgain">重新选择用途</button>
         </div>

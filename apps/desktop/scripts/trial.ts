@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readdirSync, readFileSync } from 'node:fs'
 import { realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -20,6 +20,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { api, createClient } from '@juben/contract'
 import { DATABASE_FILE, DEFAULT_PORT, UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import type { ShellBridge } from '@juben/shell'
+import { infoFile, NEARBY_BACKUPS } from '@juben/shell/backup'
 import { buildPackage } from '@juben/shell/upgrade'
 import { chromium } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -266,7 +267,7 @@ async function leaveEvidence(): Promise<void> {
   }
 }
 
-/** 当主机：装旧版、写剧本、在应用里升级、重新打开、卸载。 */
+/** 当主机：装旧版、写剧本、在应用里升级、重新打开、备份、卸载。 */
 async function tryHost(): Promise<void> {
   const shellDir = isReal ? null : join(directory, '主机的 设置')
   const dataDir = isReal ? join(homedir(), 'plume') : join(directory, '剧本 数据')
@@ -343,6 +344,11 @@ async function tryHost(): Promise<void> {
   await page.getByText('柜门开了一条缝，升级前最后写的').waitFor()
   assert.equal(await page.evaluate(() => (window as unknown as { plume: ShellBridge }).plume.version), to)
   say('退出再打开，剧本一字不少')
+
+  await page.evaluate(() => fetch('/api/host/backup', { method: 'POST' }))
+  const isBackup = (name: string) => name.endsWith(infoFile(''))
+  await until('做成备份', () => readdirSync(join(dataDir, NEARBY_BACKUPS)).some(isBackup))
+  say('备份做成了')
 
   await uninstall(shellDir)
   assert(existsSync(join(dataDir, DATABASE_FILE)))

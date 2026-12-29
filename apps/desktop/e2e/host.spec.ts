@@ -98,6 +98,7 @@ test('主机启动不了时显示原因，解决以后点「再试一次」', as
   )
   await expect(page.getByText('主机没有启动成功')).toBeVisible()
   await expect(page.locator('#failed-reason')).toContainText('正在被另一个主机程序使用')
+  await expect(page.getByRole('button', { name: '从备份恢复' })).toBeHidden()
 
   await computer.leaveBy(() => computer.quit())
   await page.getByRole('button', { name: '再试一次' }).click()

@@ -2,7 +2,8 @@
  * 把外壳和主机的代码各打成一份，放进 dist。本机试用、测试和出安装包都用它们。
  *
  *   dist/app    外壳，打进应用
- *   dist/host   主机：代码合成一个文件，旁边是数据库组件、迁移文件和页面。相对位置和仓库里一样，见主机的 files.ts
+ *   dist/host   主机：代码合成一个文件，做备份的线程另外一个，旁边是数据库组件、迁移文件和页面。
+ *               相对位置和仓库里一样，见主机的 files.ts
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -15,6 +16,7 @@ const desktop = join(import.meta.dirname, '..')
 const root = join(desktop, '../..')
 export const APP_DIR = join(desktop, 'dist/app')
 export const HOST_DIR = join(desktop, 'dist/host')
+const HOST_SOURCE = join(HOST_DIR, 'apps/server/src')
 
 const readJson = <T>(file: string) => JSON.parse(readFileSync(file, 'utf8')) as T
 const writeJson = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value, null, 2))
@@ -58,10 +60,19 @@ async function bundleShell(version: string): Promise<void> {
 }
 
 async function bundleHost(version: string): Promise<void> {
-  const source = join(HOST_DIR, 'apps/server/src')
-  mkdirSync(source, { recursive: true })
+  mkdirSync(HOST_SOURCE, { recursive: true })
+  await Promise.all([bundleNode('main.ts', 'main.mjs'), bundleNode('backup/worker.ts', 'backup-worker.mjs')])
+
+  for (const path of ['apps/server/prisma/migrations', 'apps/server/upgrade-key.pem', 'apps/web/dist']) {
+    cpSync(join(root, path), join(HOST_DIR, path), { recursive: true })
+  }
+  writeJson(join(HOST_DIR, 'package.json'), { version, type: 'module' })
+}
+
+/** 把主机的一个入口打成一个文件。 */
+async function bundleNode(entry: string, name: string): Promise<void> {
   const bundle = await rolldown({
-    input: join(root, 'apps/server/src/main.ts'),
+    input: join(root, 'apps/server/src', entry),
     platform: 'node',
     // 数据库组件自带各个系统编译好的文件，平时在运行时挑。打包时直接指定这台电脑的，文件复制到旁边。
     resolve: { alias: { 'better-sqlite3': `better-sqlite3/${targetOf(process)}` } },
@@ -70,18 +81,13 @@ async function bundleHost(version: string): Promise<void> {
         name: 'native',
         resolveId(id, importer) {
           if (!id.endsWith('.node')) return null
-          cpSync(join(dirname(importer!), id), join(source, basename(id)))
+          cpSync(join(dirname(importer!), id), join(HOST_SOURCE, basename(id)))
           return { id: `./${basename(id)}`, external: true }
         },
       },
     ],
   })
-  await bundle.write({ file: join(source, 'main.mjs'), format: 'esm', codeSplitting: false })
-
-  for (const path of ['apps/server/prisma/migrations', 'apps/server/upgrade-key.pem', 'apps/web/dist']) {
-    cpSync(join(root, path), join(HOST_DIR, path), { recursive: true })
-  }
-  writeJson(join(HOST_DIR, 'package.json'), { version, type: 'module' })
+  await bundle.write({ file: join(HOST_SOURCE, name), format: 'esm', codeSplitting: false })
 }
 
 export async function bundle(version = rootVersion()): Promise<void> {

@@ -1,16 +1,26 @@
-import { createReadStream, mkdirSync, readFileSync } from 'node:fs'
+import { createReadStream, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { findInvite, LOGIN_COOKIE, targetOf, UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import type { ShellBridge } from '@juben/shell'
+import { findBackups, NEARBY_BACKUPS, restoreBackup } from '@juben/shell/backup'
 import { app, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell } from 'electron'
-import type { IpcMainInvokeEvent, MessageBoxOptions, Tray } from 'electron'
+import type { IpcMainInvokeEvent, MessageBoxOptions, Tray, WebContents } from 'electron'
 import { Host } from './host.ts'
+import type { BackupPlace, RestoreChoice } from './local/bridge.ts'
 import { isLocalUrl, registerLocalPages, serveLocalPages } from './local/protocol.ts'
 import { log, logFile, openLog } from './log.ts'
 import { applicationMenu, createTray } from './menu.ts'
-import { makeWritable, placeIn, problemWith } from './place.ts'
+import {
+  BACKUP_FOLDER,
+  backupPlaceIn,
+  freePlace,
+  makeWritable,
+  placeIn,
+  problemWith,
+  problemWithBackup,
+} from './place.ts'
 import { askHostId, findAddress } from './remote.ts'
 import { save, settings } from './settings.ts'
 import { isInPlace } from './upgrade/mac.ts'
@@ -85,6 +95,16 @@ const ask = (options: MessageBoxOptions) => {
 }
 const tell = (options: MessageBoxOptions) => ask({ type: 'info', buttons: ['知道了'], ...options })
 
+/** 把做到哪里告诉页面，变化不到百分之一就不说。 */
+function reportTo(page: WebContents): (done: number) => void {
+  let shown = 0
+  return (done) => {
+    if ((done - shown < 0.01 && done < 1) || page.isDestroyed()) return
+    shown = done
+    page.send('progress', done)
+  }
+}
+
 /** 主机的地址。这台电脑自己当主机时走本机，不受网络变化影响。 */
 function hostUrl(): string | null {
   const { use, port } = settings()
@@ -106,7 +126,7 @@ function present(): void {
   if (!use) window.show({ t: 'choose', place: placeIn(join(homedir(), 'plume')) })
   else if (use.as === 'member') void connect(use)
   else if (host.address) window.load(`${hostUrl()}/owner#${host.address.ownerKey}`)
-  else if (host.failure) window.show({ t: 'failed', reason: host.failure })
+  else if (host.failure) window.show({ t: 'failed', ...host.failure })
   else window.show({ t: 'wait', text: '正在启动主机…' })
 }
 
@@ -126,9 +146,9 @@ async function connect({ url, hostId }: { url: string; hostId: string }): Promis
 // 当主机
 
 function startHosting(): void {
-  const { use, port } = settings()
+  const { use, port, backupTo } = settings()
   if (use?.as !== 'host') return
-  host.start({ dataDir: use.dataDir, port })
+  host.start({ dataDir: use.dataDir, port, backupTo })
   // 覆盖升级或者换过位置以后，系统不一定还认原来登记的，所以每次都核对。
   if (settings().opensAtLogin !== false && !isOpenAtLogin()) setOpenAtLogin(true)
   awake ??= powerSaveBlocker.start('prevent-app-suspension')
@@ -145,14 +165,19 @@ async function stopHosting(): Promise<void> {
 
 /** 窗口没开着，或者里面是主机的页面、可能还有没存好的内容时，不换掉窗口，另外弹出来问。 */
 async function askAboutFailure(): Promise<void> {
+  const { reason, isDamaged } = host.failure!
   const { response } = await ask({
     type: 'error',
     message: '主机停下了，其他人现在连不上',
-    detail: host.failure ?? '',
-    buttons: ['重新启动', '打开日志', '以后再说'],
+    detail: reason,
+    buttons: [isDamaged ? '从备份恢复' : '重新启动', '打开日志', '以后再说'],
     cancelId: 2,
   })
-  if (response === 0) startHosting()
+  if (response === 0 && !isDamaged) startHosting()
+  if (response === 0 && isDamaged) {
+    window.open()
+    present()
+  }
   if (response === 1) await shell.openPath(logFile())
 }
 
@@ -166,19 +191,27 @@ function setOpenAtLogin(isOn: boolean): void {
 
 // 选用途
 
-async function pickPlace() {
-  const options = { properties: ['openDirectory' as const, 'createDirectory' as const], buttonLabel: '放在这里' }
+/** 请用户选一个文件夹。没选就返回 null。 */
+async function pickFolder(buttonLabel: string): Promise<string | null> {
+  const options = { properties: ['openDirectory' as const, 'createDirectory' as const], buttonLabel }
   const { filePaths } = await dialog.showOpenDialog(window.browserWindow!, options)
-  if (!filePaths[0]) return null
-  const place = placeIn(filePaths[0])
-  const problem = problemWith(place.directory)
+  return filePaths[0] ?? null
+}
+
+function insist(problem: string | null): void {
   if (problem) throw new Error(problem)
+}
+
+async function pickPlace() {
+  const picked = await pickFolder('放在这里')
+  if (!picked) return null
+  const place = placeIn(picked)
+  insist(problemWith(place.directory))
   return place
 }
 
 function becomeHost(directory: string): void {
-  const problem = problemWith(directory)
-  if (problem) throw new Error(problem)
+  insist(problemWith(directory))
   makeWritable(directory)
   save({ use: { as: 'host', dataDir: directory } })
   setOpenAtLogin(true)
@@ -238,6 +271,79 @@ async function chooseAgain(): Promise<void> {
   present()
 }
 
+// 备份和恢复
+
+/** 换备份的位置，马上往那里做一次。 */
+async function chooseBackupPlace(): Promise<void> {
+  if (settings().use?.as !== 'host') throw new Error('备份的位置要在主机那台电脑上换。')
+  const picked = await pickFolder('备份到这里')
+  if (!picked) return
+  const directory = await backupPlaceIn(picked)
+  insist(problemWithBackup(directory))
+  makeWritable(directory)
+  save({ backupTo: directory })
+  host.backUpTo(directory)
+}
+
+/** 这几个文件夹里，第一个有备份的。 */
+async function firstWithBackups(directories: string[]): Promise<BackupPlace | null> {
+  for (const directory of directories) {
+    const backups = await findBackups(directory)
+    if (backups.length > 0) return { directory, backups }
+  }
+  return null
+}
+
+async function suggestRestore() {
+  const { use, backupTo } = settings()
+  const dataDir = use?.as === 'host' ? use.dataDir : join(homedir(), 'plume')
+  const known = [...(backupTo ? [backupTo] : []), join(dataDir, NEARBY_BACKUPS)]
+  // NAS 没有连上、没有权限时，让用户自己选。
+  return { from: await firstWithBackups(known).catch(() => null), to: freePlace(dataDir) }
+}
+
+async function pickBackups(): Promise<BackupPlace | null> {
+  const picked = await pickFolder('选这个文件夹')
+  if (!picked) return null
+  const found = await firstWithBackups([picked, join(picked, BACKUP_FOLDER), join(picked, NEARBY_BACKUPS)])
+  if (!found) {
+    throw new Error(`这里没有 Plume 的备份。请选「${BACKUP_FOLDER}」那个文件夹，或者原来主机上存剧本的文件夹。`)
+  }
+  return found
+}
+
+async function pickFreePlace(): Promise<string | null> {
+  const picked = await pickFolder('放在这里')
+  if (!picked) return null
+  const directory = freePlace(picked)
+  insist(problemWith(directory))
+  return directory
+}
+
+/** 恢复一份备份，这台电脑从此当主机。 */
+async function restore({ sender }: IpcMainInvokeEvent, { from, name, to }: RestoreChoice): Promise<void> {
+  insist(problemWith(to))
+  makeWritable(to)
+  const backup = (await findBackups(from)).find((one) => one.name === name)
+  if (!backup) throw new Error('这份备份找不到了，那块硬盘或 NAS 可能断开了。')
+  const { damagedImages } = await restoreBackup(from, backup, to, reportTo(sender))
+
+  const wasHost = settings().use?.as === 'host'
+  // 备份在别的硬盘或 NAS 上的，以后接着备份到那里。不是的话，这台电脑上原来选过的位置照旧。
+  const isElsewhere = statSync(from).dev !== statSync(to).dev && problemWithBackup(from) === null
+  if (isElsewhere) save({ backupTo: from })
+  becomeHost(to)
+  const notes = [
+    '那次备份以后写的内容不在里面。',
+    !wasHost &&
+      '同事连不上时，把「主机」页上的地址发给他们，在 Plume 里填进去就能接着用，不用重新加入。用浏览器打开的人，要重新发一次邀请。',
+    !wasHost && '原来的主机别再打开，不然会有两份不一样的剧本。',
+    damagedImages > 0 && `有 ${damagedImages} 张图片在备份里也坏了，没有恢复。`,
+  ]
+  const message = wasHost ? '恢复好了' : '恢复好了，这台电脑现在是主机'
+  void tell({ message, detail: notes.filter(Boolean).join('\n\n') })
+}
+
 // 升级
 
 /** 主机升级自己。先把新版准备好再停主机，准备的时候大家照常写。 */
@@ -273,12 +379,7 @@ async function upgradeMember({ sender }: IpcMainInvokeEvent): Promise<void> {
   const headers = { cookie: `${LOGIN_COOKIE}=${key?.value}` }
   const response = await fetch(url + UPGRADE_PACKAGE_PATH, { headers }).catch(() => null)
   if (!response?.ok || !response.body) throw new Error('没有从主机取到安装包，请再试一次。')
-  let shown = 0
-  const { version, install } = await prepareUpgrade(response.body, (done) => {
-    if (done - shown < 0.01 && done < 1) return
-    shown = done
-    sender.send('plume:progress', done)
-  })
+  const { version, install } = await prepareUpgrade(response.body, reportTo(sender))
   // 换不上去就说明原因，窗口还开着，照常用。
   await install()
   save({ upgradingTo: version })
@@ -345,6 +446,10 @@ function listenToPages(): void {
   answer('local:now', isLocalUrl, () => window.currentScreen)
   answer('local:pickPlace', isLocalUrl, pickPlace)
   answer('local:becomeHost', isLocalUrl, (_event, directory: string) => becomeHost(directory))
+  answer('local:suggestRestore', isLocalUrl, suggestRestore)
+  answer('local:pickBackups', isLocalUrl, pickBackups)
+  answer('local:pickFreePlace', isLocalUrl, pickFreePlace)
+  answer('local:restore', isLocalUrl, restore)
   answer('local:join', isLocalUrl, (_event, text: string) => joinHost(text))
   answer('local:retry', isLocalUrl, () => {
     if (host.failure) startHosting()
@@ -366,6 +471,7 @@ function listenToPages(): void {
   answer('plume:upgrade', isHostUrl, upgradeMember)
   answer('plume:join', isHostUrl, (_event, link: string) => joinHost(link))
   answer('plume:chooseAgain', isHostUrl, chooseAgain)
+  answer('plume:chooseBackupPlace', isHostUrl, chooseBackupPlace)
 }
 
 // 启动

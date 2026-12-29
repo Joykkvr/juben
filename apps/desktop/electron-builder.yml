@@ -30,6 +30,8 @@ mac:
   artifactName: Plume-${version}-mac-${arch}.${ext}
   extendInfo:
     NSLocalNetworkUsageDescription: Plume 要连接公司内网里的主机，才能打开剧本。
+    NSNetworkVolumesUsageDescription: 备份放在 NAS 上时，Plume 每天要往那里写一次。
+    NSRemovableVolumesUsageDescription: 备份放在移动硬盘上时，Plume 每天要往那里写一次。
 dmg:
   writeUpdateInfo: false
   title: Plume
