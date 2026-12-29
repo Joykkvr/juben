@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './shell.ts'
+import type { Computer } from './shell.ts'
 
 const backup = (page: Page) => page.locator('dl > div').filter({ hasText: '最近一次备份' })
 /** 这个文件夹里有几份做完的备份。 */
@@ -47,7 +48,7 @@ test('换到 NAS 上备份；换一台电脑从备份恢复，同事填新地址
   await page.getByRole('button', { name: '换个位置…' }).click()
   await expect(backup(page)).toContainText(/今天 \d\d:\d\d/)
   await expect(backup(page)).toContainText(`存在主机的 ${place}`)
-  expect(old.settings).toMatchObject({ backupTo: place })
+  expect(old.settings).toMatchObject({ backupTo: { [old.dataDir]: place } })
 
   // 意外退出后重新启动，还是备份到新的位置。
   const pid = (await old.hostPid())!
@@ -99,7 +100,8 @@ test('剧本数据坏了时，主机说明原因，可以恢复到旁边的文�
   const damaged = Buffer.alloc(200_000, 7)
   writeFileSync(file, damaged)
   // 后来换到 NAS 上备份，现在没有连上，只能用以前留在这台电脑上的。
-  const backupTo = join(directory, 'NAS/Plume 备份')
+  const nas = join(directory, 'NAS/Plume 备份')
+  const backupTo = { [computer.dataDir]: nas }
   writeFileSync(join(computer.directory, 'shell/settings.json'), JSON.stringify({ ...computer.settings, backupTo }))
 
   // 登录电脑时在后台启动，也要让人知道。
@@ -121,10 +123,17 @@ test('剧本数据坏了时，主机说明原因，可以恢复到旁边的文�
   await expect.poll(async () => (await computer.read('asked')).at(-1)).toBe('恢复好了')
   expect(readFileSync(file).equals(damaged)).toBe(true)
   expect(existsSync(join(`${computer.dataDir} 2`, 'plume.db'))).toBe(true)
-  expect(computer.settings).toMatchObject({ use: { dataDir: `${computer.dataDir} 2` }, backupTo })
+  // 主机还是这一台，恢复以后也备份到原来选过的地方。
+  const next = `${computer.dataDir} 2`
+  expect(computer.settings).toMatchObject({ use: { dataDir: next }, backupTo: { ...backupTo, [next]: nas } })
 })
 
-test('从移动硬盘恢复的，以后接着备份到那里', async ({ computer, newComputer, directory, later }) => {
+test('从移动硬盘恢复的，问过才接着往那里备份：只是试一试的，不能和真正的主机混在一起', async ({
+  computer,
+  newComputer,
+  directory,
+  later,
+}) => {
   test.skip(process.platform !== 'darwin', '用磁盘映像当移动硬盘')
   const page = await computer.becomeHost()
   await page.getByRole('link', { name: '主机' }).click()
@@ -140,19 +149,33 @@ test('从移动硬盘恢复的，以后接着备份到那里', async ({ computer
   later(() => hdiutil('detach', '-force', disk))
   cpSync(join(computer.dataDir, 'backups'), join(disk, 'backups'), { recursive: true })
 
-  const next = await newComputer()
-  const restored = await next.start()
-  await restored.getByRole('button', { name: '从备份恢复' }).click()
-  await next.pick(disk)
-  await restored.getByRole('button', { name: '选文件夹' }).click()
-  await expect(restored.getByLabel('备份在哪里')).toHaveValue(join(disk, 'backups'))
-  await next.pick(next.dataDir)
-  await restored.getByRole('button', { name: '换个位置' }).click()
-  await expect(restored.getByLabel('剧本恢复到哪里')).toHaveValue(next.dataDir)
-  await restored.getByRole('button', { name: '恢复', exact: true }).click()
-  await restored.getByRole('link', { name: '主机' }).click()
+  /** 从移动硬盘恢复，弹出来的话选第几个按钮。返回「主机」页。 */
+  const restoreOn = async (next: Computer, choice: number) => {
+    const restored = await next.start()
+    await next.answer(choice)
+    await restored.getByRole('button', { name: '从备份恢复' }).click()
+    await next.pick(disk)
+    await restored.getByRole('button', { name: '选文件夹' }).click()
+    await expect(restored.getByLabel('备份在哪里')).toHaveValue(join(disk, 'backups'))
+    await next.pick(next.dataDir)
+    await restored.getByRole('button', { name: '换个位置' }).click()
+    await expect(restored.getByLabel('剧本恢复到哪里')).toHaveValue(next.dataDir)
+    await restored.getByRole('button', { name: '恢复', exact: true }).click()
+    await restored.getByRole('link', { name: '主机' }).click()
+    return restored
+  }
+
+  const [trial, next] = [await newComputer(), await newComputer()]
+  const tried = await restoreOn(trial, 1)
+  await expect(backup(tried)).toContainText(`存在主机的 ${join(trial.dataDir, 'backups')}`)
+  await tried.getByRole('button', { name: '立即备份' }).click()
+  await expect(backup(tried)).toContainText(/今天 \d\d:\d\d/)
+  await expect(backup(tried)).toContainText('备份和剧本在同一块硬盘上')
+  expect(countIn(join(disk, 'backups'))()).toBe(1)
+
+  const restored = await restoreOn(next, 0)
   await expect(backup(restored)).toContainText(`存在主机的 ${join(disk, 'backups')}`)
-  await restored.getByRole('button', { name: '立即备份' }).click()
   await expect.poll(countIn(join(disk, 'backups'))).toBe(2)
   await expect(backup(restored)).not.toContainText('同一块硬盘')
+  expect(next.settings).toMatchObject({ backupTo: { [next.dataDir]: join(disk, 'backups') } })
 })

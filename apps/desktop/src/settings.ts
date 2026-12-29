@@ -9,8 +9,8 @@ export interface Settings {
   use?: { as: 'host'; dataDir: string } | { as: 'member'; url: string; hostId: string } | undefined
   /** 当主机时用的端口。 */
   port: number
-  /** 当主机时备份到哪个文件夹。没选过就放在数据文件夹里。 */
-  backupTo?: string | undefined
+  /** 当主机时，哪个数据文件夹备份到哪里。没选过的就放在它自己里面。 */
+  backupTo?: Record<string, string>
   /** 上次关窗口时的位置和大小。 */
   bounds?: Rectangle
   isMaximized?: boolean

@@ -148,7 +148,7 @@ async function connect({ url, hostId }: { url: string; hostId: string }): Promis
 function startHosting(): void {
   const { use, port, backupTo } = settings()
   if (use?.as !== 'host') return
-  host.start({ dataDir: use.dataDir, port, backupTo })
+  host.start({ dataDir: use.dataDir, port, backupTo: backupTo?.[use.dataDir] })
   // 覆盖升级或者换过位置以后，系统不一定还认原来登记的，所以每次都核对。
   if (settings().opensAtLogin !== false && !isOpenAtLogin()) setOpenAtLogin(true)
   awake ??= powerSaveBlocker.start('prevent-app-suspension')
@@ -273,15 +273,19 @@ async function chooseAgain(): Promise<void> {
 
 // 备份和恢复
 
+const rememberBackupPlace = (dataDir: string, directory: string) =>
+  save({ backupTo: { ...settings().backupTo, [dataDir]: directory } })
+
 /** 换备份的位置，马上往那里做一次。 */
 async function chooseBackupPlace(): Promise<void> {
-  if (settings().use?.as !== 'host') throw new Error('备份的位置要在主机那台电脑上换。')
+  const { use } = settings()
+  if (use?.as !== 'host') throw new Error('备份的位置要在主机那台电脑上换。')
   const picked = await pickFolder('备份到这里')
   if (!picked) return
   const directory = await backupPlaceIn(picked)
   insist(problemWithBackup(directory))
   makeWritable(directory)
-  save({ backupTo: directory })
+  rememberBackupPlace(use.dataDir, directory)
   host.backUpTo(directory)
 }
 
@@ -297,7 +301,8 @@ async function firstWithBackups(directories: string[]): Promise<BackupPlace | nu
 async function suggestRestore() {
   const { use, backupTo } = settings()
   const dataDir = use?.as === 'host' ? use.dataDir : join(homedir(), 'plume')
-  const known = [...(backupTo ? [backupTo] : []), join(dataDir, NEARBY_BACKUPS)]
+  const chosen = backupTo?.[dataDir]
+  const known = [...(chosen ? [chosen] : []), join(dataDir, NEARBY_BACKUPS)]
   // NAS 没有连上、没有权限时，让用户自己选。
   return { from: await firstWithBackups(known).catch(() => null), to: freePlace(dataDir) }
 }
@@ -328,20 +333,32 @@ async function restore({ sender }: IpcMainInvokeEvent, { from, name, to }: Resto
   if (!backup) throw new Error('这份备份找不到了，那块硬盘或 NAS 可能断开了。')
   const { damagedImages } = await restoreBackup(from, backup, to, reportTo(sender))
 
-  const wasHost = settings().use?.as === 'host'
-  // 备份在别的硬盘或 NAS 上的，以后接着备份到那里。不是的话，这台电脑上原来选过的位置照旧。
-  const isElsewhere = statSync(from).dev !== statSync(to).dev && problemWithBackup(from) === null
-  if (isElsewhere) save({ backupTo: from })
+  const { use, backupTo } = settings()
+  const wasHost = use?.as === 'host'
+  // 主机还是这一台，原来选过的位置照旧。
+  const chosen = wasHost ? backupTo?.[use.dataDir] : undefined
+  if (chosen) rememberBackupPlace(to, chosen)
   becomeHost(to)
+  // 备份在别的硬盘或 NAS 上的，以后也该放在那里。但要先问：只是来试一试的，放过去会和真正的主机混在一起，
+  // 出事时分不清哪份是真的。
+  const canStay = from !== chosen && statSync(from).dev !== statSync(to).dev && problemWithBackup(from) === null
   const notes = [
     '那次备份以后写的内容不在里面。',
     !wasHost &&
       '同事连不上时，把「主机」页上的地址发给他们，在 Plume 里填进去就能接着用，不用重新加入。用浏览器打开的人，要重新发一次邀请。',
     !wasHost && '原来的主机别再打开，不然会有两份不一样的剧本。',
     damagedImages > 0 && `有 ${damagedImages} 张图片在备份里也坏了，没有恢复。`,
+    canStay && `以后也备份到 ${from} 吗？只是试一试，或者只想取回几份剧本，就先不要，免得和真正的主机混在一起。`,
   ]
-  const message = wasHost ? '恢复好了' : '恢复好了，这台电脑现在是主机'
-  void tell({ message, detail: notes.filter(Boolean).join('\n\n') })
+  void tell({
+    message: wasHost ? '恢复好了' : '恢复好了，这台电脑现在是主机',
+    detail: notes.filter(Boolean).join('\n\n'),
+    ...(canStay && { buttons: ['以后也备份到那里', '先不要'], cancelId: 1 }),
+  }).then(({ response }) => {
+    if (!canStay || response !== 0) return
+    rememberBackupPlace(to, from)
+    host.backUpTo(from)
+  })
 }
 
 // 升级
