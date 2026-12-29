@@ -222,8 +222,10 @@ async function cleanUp(): Promise<void> {
 }
 
 /** 没通过时留下线索：还开着哪些程序、屏幕上是什么、应用自己的日志。 */
-function leaveEvidence(): void {
+async function leaveEvidence(): Promise<void> {
   mkdirSync(EVIDENCE, { recursive: true })
+  const targets = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`).then((reply) => reply.text(), String)
+  console.error(`窗口里的页面：${targets}`)
   if (isMac) {
     console.error(
       run('ps', ['-axo', 'pid,ppid,lstart,command'])
@@ -245,7 +247,11 @@ function leaveEvidence(): void {
         $image.Save('${join(EVIDENCE, 'screen.png')}')`),
     )
   }
-  if (isMac && isReal) console.error(loginItemsOnMac().join('\n'))
+  // 在自己的电脑上不截屏，会截到别的内容。
+  if (isMac && isReal) {
+    run('screencapture', ['-x', join(EVIDENCE, 'screen.png')])
+    console.error(loginItemsOnMac().join('\n'))
+  }
   const settings = isMac ? join(homedir(), 'Library/Application Support') : process.env.APPDATA!
   const places = [
     join(directory, '主机的 设置'),
@@ -405,7 +411,7 @@ try {
 } catch (error) {
   console.error(error)
   process.exitCode = 1
-  leaveEvidence()
+  await leaveEvidence()
 } finally {
   await cleanUp()
 }
