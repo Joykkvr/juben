@@ -129,19 +129,25 @@ it('登录时还能写、连接还没建好剧本就批准了，也写不进来'
     ;(field.get(0) as Y.XmlText).insert(0, word)
     return Y.encodeStateAsUpdate(mine, vector)
   }
-  // 先都连上。批准的当中一个接一个地发，总有几个正好卡在中间。
+  // 先都连上。批准以前送一笔，批准的当中一笔接一笔地送，总有几笔正好卡在中间，批准以后再送一笔。
   const sends = await Promise.all(Array.from({ length: 80 }, () => dial(editor, script.id)))
   const answers: Promise<boolean>[] = []
+  const attempt = () => {
+    const answer = sends[answers.length]!(insert(`〔${answers.length}〕`))
+    answers.push(answer)
+    return answer
+  }
+  expect(await attempt()).toBe(true)
   let isOver = false
   const approving = approve().then(() => (isOver = true))
-  while (answers.length < sends.length && !isOver) {
-    answers.push(sends[answers.length]!(insert(`〔${answers.length}〕`)))
+  while (answers.length < sends.length - 1 && !isOver) {
+    void attempt()
     await pause(3)
   }
-  const accepted = await Promise.all(answers)
   await approving
+  expect(await attempt()).toBe(false)
+  const accepted = await Promise.all(answers)
   await pause(100)
-  expect(new Set(accepted)).toEqual(new Set([true, false]))
   const content = await approved()
   expect(json(doc)).toEqual(content)
   expect(disk()).toEqual(content)
