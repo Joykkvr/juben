@@ -1,15 +1,22 @@
 name: CI
 on:
   push:
-    branches: [main]
-  pull_request:
+    # 只改了文档就不用跑。
+    paths-ignore: ['docs/**', '*.md']
+  workflow_dispatch:
+
+# 同一个分支又推了新的，前一次就不用跑完了。
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # 平时就在 Mac 上开发，提交前都跑过。GitHub 的 Mac 每分钟要贵十倍，不在那里再跑。
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -41,3 +48,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @juben/web exec playwright install --with-deps chromium
       - run: pnpm e2e
+      # 没通过时留下每一步的记录，下载后用 pnpm --filter @juben/web exec playwright show-trace 打开。
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-${{ matrix.os }}
+          path: apps/web/test-results
+          retention-days: 3
