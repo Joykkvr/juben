@@ -1,0 +1,150 @@
+/* 样子和主机页面上「还没有加入」那些整页提示一样。颜色用的是同一份 tokens.css，打包时放到旁边。 */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font:
+    14px/1.625 system-ui,
+    -apple-system,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  display: grid;
+  align-content: center;
+  gap: 20px;
+  width: 100%;
+  max-width: 432px;
+  min-height: 100%;
+  margin: auto;
+  padding: 24px;
+}
+img {
+  width: 48px;
+}
+section,
+form {
+  display: grid;
+  gap: 16px;
+}
+h1 {
+  font-size: 18px;
+  line-height: 1.55;
+  font-weight: 600;
+}
+p {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.row {
+  display: flex;
+  gap: 8px;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+label {
+  font-weight: 500;
+}
+input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+input:focus-visible {
+  border-color: var(--primary);
+}
+input:read-only {
+  color: var(--muted-foreground);
+}
+button {
+  flex: none;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+button:hover {
+  background: var(--secondary);
+}
+button.primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+button.primary:hover {
+  background: color-mix(in oklab, var(--primary) 90%, transparent);
+}
+button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+button.option {
+  display: grid;
+  gap: 2px;
+  height: auto;
+  padding: 14px 16px;
+  background: var(--panel);
+  text-align: left;
+}
+button.option:hover {
+  background: var(--secondary);
+}
+button.option span {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+}
+.error {
+  color: var(--destructive);
+  font-size: 13px;
+}
+.error:empty {
+  display: none;
+}
+
+/* 一般一眨眼就过去了，等久了才显示，免得闪一下。 */
+.late {
+  animation: appear 0.2s 0.4s backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

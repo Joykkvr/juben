@@ -1,5 +1,9 @@
 /** 桌面外壳、主机、页面三方之间的约定。它们互不引用对方的代码，只认这里写的。 */
 
+export const DEFAULT_PORT = 5190
+/** 整个升级包：管理员往这里传，其他人的应用从这里取。 */
+export const UPGRADE_PACKAGE_PATH = '/api/upgrade/package'
+
 /** 主机告诉外壳的。 */
 export type HostMessage =
   /** 能用了。钥匙用消息告诉外壳，不写在启动参数里，免得这台电脑上的其他账号看到。 */
@@ -28,7 +32,14 @@ export interface ShellBridge {
   upgrade(onProgress: (done: number) => void): Promise<void>
   /** 换成用这个邀请链接加入。 */
   join(link: string): Promise<void>
+  /** 重新选这台电脑当主机还是加入别人。问过用户才会换。 */
+  chooseAgain(): Promise<void>
 }
+
+/** 数据文件夹里的数据库文件。外壳看有没有它，就知道这里是不是已经有剧本了。 */
+export const DATABASE_FILE = 'plume.db'
+/** 登录密钥放在这个 cookie 里。主机换了地址时，外壳把它带到新地址去，不用重新加入。 */
+export const LOGIN_COOKIE = 'juben_key'
 
 /** 安装包按这个区分：darwin-arm64、win32-x64。 */
 export const targetOf = ({ platform, arch }: { platform: string; arch: string }): string => `${platform}-${arch}`

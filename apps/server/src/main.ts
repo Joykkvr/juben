@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { DEFAULT_PORT } from '@juben/shell'
 import type { HostMessage, ShellMessage } from '@juben/shell'
 import { newSecret } from './auth/secrets.ts'
 import { UPGRADE_KEY_FILE, VERSION, WEB_DIR } from './files.ts'
@@ -11,7 +12,7 @@ import { startServer } from './server.ts'
 const { values } = parseArgs({
   options: {
     data: { type: 'string', default: join(homedir(), 'plume') },
-    port: { type: 'string', default: '5190' },
+    port: { type: 'string', default: String(DEFAULT_PORT) },
     'owner-key': { type: 'string', default: newSecret() },
   },
 })

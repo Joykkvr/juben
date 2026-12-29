@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { DATABASE_FILE } from '@juben/shell'
 import Database from 'better-sqlite3'
 import { MIGRATIONS_DIR } from '../files.ts'
 import { PrismaClient } from './generated/client.ts'
@@ -33,7 +34,7 @@ export async function openDatabase(directory: string, migrations = MIGRATIONS_DI
   mkdirSync(directory, { recursive: true })
   const held = lock(directory)
   try {
-    const file = join(directory, 'plume.db')
+    const file = join(directory, DATABASE_FILE)
     migrate(file, migrations, join(directory, 'backups'))
     const db: Db = new PrismaClient({ adapter: new QueuedSqlite({ url: `file:${file}` }) })
     await db.$connect()

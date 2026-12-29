@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>Plume</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="local.css" />
+    <script defer src="page.js"></script>
+  </head>
+  <body>
+    <main>
+      <img src="icon.svg" alt="" />
+
+      <section data-screen="wait" class="late" hidden>
+        <h1 id="wait-text"></h1>
+      </section>
+
+      <section data-screen="choose" hidden>
+        <h1>这台电脑怎么用？</h1>
+        <button type="button" class="option" data-go="join">
+          <b>加入已有的主机</b>
+          <span>团队里已经有人开了主机。准备好管理员发来的邀请链接。</span>
+        </button>
+        <button type="button" class="option" data-go="host">
+          <b>当主机</b>
+          <span>所有剧本都存在这台电脑上，其他人连过来一起写。一个团队只要一台。</span>
+        </button>
+      </section>
+
+      <section data-screen="host" hidden>
+        <h1>这台电脑当主机</h1>
+        <p>它要一直开着，其他人才能写。关掉窗口后会留在后台，登录电脑时自动打开。</p>
+        <form data-do="becomeHost">
+          <div class="field">
+            <label for="directory">剧本存在哪里</label>
+            <div class="row">
+              <input id="directory" readonly />
+              <button type="button" data-do="pickPlace">换个位置</button>
+            </div>
+            <p id="has-data">这里已经有剧本，会接着用。</p>
+          </div>
+          <p class="error" role="alert"></p>
+          <div class="row">
+            <button class="primary">开始</button>
+            <button type="button" data-go="choose">返回</button>
+          </div>
+        </form>
+      </section>
+
+      <section data-screen="join" hidden>
+        <h1>加入已有的主机</h1>
+        <form data-do="join">
+          <div class="field">
+            <label for="invite">邀请链接</label>
+            <input id="invite" placeholder="http://192.168.1.10:5190/join#…" autocomplete="off" />
+            <p>管理员在「成员」页发给你的那一条，整条粘贴进来。</p>
+          </div>
+          <p class="error" role="alert"></p>
+          <div class="row">
+            <button class="primary">加入</button>
+            <button type="button" data-go="choose">返回</button>
+          </div>
+        </form>
+      </section>
+
+      <section data-screen="failed" hidden>
+        <h1>主机没有启动成功</h1>
+        <p id="failed-reason"></p>
+        <div class="row">
+          <button type="button" class="primary" data-do="retry">再试一次</button>
+          <button type="button" data-do="openLog">打开日志</button>
+          <button type="button" data-do="chooseAgain">重新选择用途</button>
+        </div>
+      </section>
+
+      <section data-screen="unreachable" hidden>
+        <h1>连不上主机</h1>
+        <p id="unreachable-reason"></p>
+        <p id="unreachable-url"></p>
+        <p id="local-network">
+          如果 Mac 问过要不要让 Plume 查找本地网络上的设备，而你选了不允许，请到「系统设置 → 隐私与安全性 →
+          本地网络」里打开。
+        </p>
+        <form data-do="moveTo">
+          <div class="field">
+            <label for="address">主机换了地址？</label>
+            <div class="row">
+              <input id="address" placeholder="192.168.1.10" autocomplete="off" />
+              <button>用这个地址</button>
+            </div>
+          </div>
+          <p class="error" role="alert"></p>
+        </form>
+        <div class="row">
+          <button type="button" class="primary" data-do="retry">再试一次</button>
+          <button type="button" data-do="chooseAgain">重新选择用途</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

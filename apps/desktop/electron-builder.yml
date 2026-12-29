@@ -1,0 +1,48 @@
+# 用 scripts/package.ts 打包，它会先把代码打好放进 dist。
+appId: app.plume.desktop
+productName: Plume
+directories: { app: dist/app, output: dist/installers }
+publish: null
+npmRebuild: false
+electronDist: node_modules/electron/dist
+electronVersion: 45.8.2
+electronLanguages: [zh_CN, zh-CN, en, en-US]
+asar: true
+extraResources: [{ from: dist/host, to: host }]
+afterPack: scripts/after-pack.cjs
+# 不让人用环境变量或启动参数把应用变成一个普通的 Node 来跑别的代码，也不加载被改过的外壳代码。
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+
+mac:
+  target: { target: dmg, arch: arm64 }
+  icon: icons/app.icns
+  category: public.app-category.productivity
+  # 没有买苹果的证书，用临时签名。第一次打开要在系统设置里点「仍要打开」。
+  identity: '-'
+  hardenedRuntime: false
+  minimumSystemVersion: '13.0'
+  artifactName: Plume-${version}-mac-${arch}.${ext}
+  extendInfo:
+    NSLocalNetworkUsageDescription: Plume 要连接公司内网里的主机，才能打开剧本。
+dmg:
+  writeUpdateInfo: false
+  title: Plume
+
+win:
+  target: { target: nsis, arch: x64 }
+  icon: icons/app.ico
+  artifactName: Plume-${version}-win-${arch}.${ext}
+nsis:
+  # 装到当前用户，不需要管理员权限，双击就装好。
+  oneClick: true
+  perMachine: false
+  differentialPackage: false
+  include: scripts/installer.nsh
+  # 卸载不删剧本，也不删这台电脑的设置。
+  deleteAppDataOnUninstall: false

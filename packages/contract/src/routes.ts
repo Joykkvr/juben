@@ -448,8 +448,6 @@ export const paths = {
   asset: (id: string) => `/api/assets/${id}`,
   thumbnail: (id: string) => `/api/assets/${id}/thumbnail`,
   excel: (scriptId: string) => `/api/scripts/${scriptId}/export.xlsx`,
-  /** 管理员上传，其他人的应用下载。内容是整个升级包。 */
-  upgradePackage: '/api/upgrade/package',
 }
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024

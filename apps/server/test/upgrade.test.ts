@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { api, paths } from '@juben/contract'
-import { targetOf } from '@juben/shell'
+import { api } from '@juben/contract'
+import { targetOf, UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import { buildPackage } from '@juben/shell/upgrade'
 import { expect, it, vi } from 'vitest'
 import { startHost, startTeam, upgradeKeys } from './harness.ts'
@@ -19,7 +19,7 @@ async function makePackage(version: string, target = HERE, size = 1000): Promise
   return Buffer.from(readFileSync(file))
 }
 const upload = async (computer: Computer, body: Buffer<ArrayBuffer>, headers = {}) => {
-  const response = await computer.fetch(paths.upgradePackage, { method: 'POST', body, headers })
+  const response = await computer.fetch(UPGRADE_PACKAGE_PATH, { method: 'POST', body, headers })
   const reply = (await response.json()) as { error?: { message: string } }
   return [response.status, reply.error?.message]
 }
@@ -29,7 +29,7 @@ it('管理员放上升级包，大家都能看到、能下载，内容一字不�
   const { owner, invite, computer } = await startTeam({ install: () => {} })
   const viewer = await invite('观众', 'viewer')
   expect(await viewer.call(api.upgrade)).toEqual({ version: '1.0.0', package: null, status: 'current', reason: null })
-  expect((await viewer.fetch(paths.upgradePackage)).status).toBe(404)
+  expect((await viewer.fetch(UPGRADE_PACKAGE_PATH)).status).toBe(404)
 
   // 比其他接口的上限大。
   const file = await makePackage('1.1.0', HERE, 30 * 1024 * 1024)
@@ -40,10 +40,10 @@ it('管理员放上升级包，大家都能看到、能下载，内容一字不�
     status: 'ready',
     reason: null,
   })
-  const response = await viewer.fetch(paths.upgradePackage)
+  const response = await viewer.fetch(UPGRADE_PACKAGE_PATH)
   expect(response.headers.get('content-length')).toBe(String(file.length))
   expect(Buffer.from(await response.arrayBuffer()).equals(file)).toBe(true)
-  expect((await computer().fetch(paths.upgradePackage)).status).toBe(401)
+  expect((await computer().fetch(UPGRADE_PACKAGE_PATH)).status).toBe(401)
 })
 
 it('只有管理员能放升级包、能点升级，从别的网页发来的不收', async () => {

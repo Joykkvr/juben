@@ -1,6 +1,7 @@
 import { api } from '@juben/contract'
 import type { Me } from '@juben/contract'
 import { newId } from '@juben/script'
+import { LOGIN_COOKIE } from '@juben/shell'
 import type { Context } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
 import type { User } from '../db/generated/client.ts'
@@ -12,10 +13,10 @@ import { nextColor } from '../members/colors.ts'
 import { readSetting, SETTINGS, writeSetting } from '../services.ts'
 import type { Services } from '../services.ts'
 import { digest, newSecret, sameSecret } from './secrets.ts'
-import { COOKIE, COOKIE_MAX_AGE, sessionFrom } from './session.ts'
+import { COOKIE_MAX_AGE, sessionFrom } from './session.ts'
 
 function remember(c: Context, key: string): void {
-  setCookie(c, COOKIE, key, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: COOKIE_MAX_AGE })
+  setCookie(c, LOGIN_COOKIE, key, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: COOKIE_MAX_AGE })
 }
 
 /** 给这台电脑发一把登录密钥，写进页面脚本读不到的 cookie。 */
@@ -80,7 +81,7 @@ export function authRoutes(app: App, services: Services): void {
 
   mount(app, api.me, async ({ session, c }) => {
     // 每次打开都重新计时，常用的电脑不会过期。
-    remember(c, getCookie(c, COOKIE)!)
+    remember(c, getCookie(c, LOGIN_COOKIE)!)
     return meOf(session.user)
   })
 }

@@ -1,5 +1,6 @@
-import { ERROR_STATUS, MAX_IMAGE_BYTES, paths } from '@juben/contract'
+import { ERROR_STATUS, MAX_IMAGE_BYTES } from '@juben/contract'
 import type { ErrorCode, Role, Route } from '@juben/contract'
+import { UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { except } from 'hono/combine'
@@ -81,7 +82,7 @@ export function guard(app: App, db: Db): void {
     throw new ApiError('too_large', '内容太大了，图片不能超过 20 MB')
   }
   // 升级包不进内存，先核对身份再边收边写硬盘，大小由它自己限制。
-  app.use('/api/*', except(paths.upgradePackage, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge })))
+  app.use('/api/*', except(UPGRADE_PACKAGE_PATH, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge })))
   app.use('/api/*', async (c, next) => {
     if (c.req.method !== 'GET' && !isSameOrigin(c.req.header('origin'), c.req.header('host'))) {
       throw new ApiError('forbidden', '请求不是从 Plume 的页面发出的')
