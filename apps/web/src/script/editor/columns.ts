@@ -14,7 +14,7 @@ export const columnsOf = (kinds: readonly FieldKind[]): string =>
   [
     '[pick] 56px [no] 40px [image] 64px [size] 84px [seconds] 84px',
     ...kinds.map((kind) => `[${kind}] ${WIDTHS[kind]}`),
-    '[more] 36px',
+    '[comment] 36px [more] 36px',
   ].join(' ')
 
 /** 哪几列文字要显示。没有手动开关过时，对白列有内容才显示，其他列都显示。 */

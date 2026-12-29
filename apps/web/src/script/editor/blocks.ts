@@ -11,6 +11,8 @@ export interface BlocksState {
   defaultTarget: number
   /** 别人正在写的内容块：编号对应到人。 */
   writers: ReadonlyMap<string, Person>
+  /** 每个内容块有几条没解决的评论。 */
+  comments: ReadonlyMap<string, number>
   /** 分镜表里勾选的镜。 */
   picked: ReadonlySet<string>
   /** 光标所在的镜，分镜表里它自动展开。 */
@@ -20,6 +22,7 @@ export interface BlocksState {
 
 /** 传给镜和格的界面用的信息。 */
 export interface BlockSpec {
+  comments?: number
   picked?: boolean
   total?: string
   missing?: number
@@ -55,8 +58,18 @@ export function posOf(doc: PMNode, id: string): number | null {
   return found
 }
 
+/** 某个编号的内容块在哪，列表和表格里面的段落也找。 */
+export function findBlock(doc: PMNode, id: string): number | null {
+  let found: number | null = null
+  doc.descendants((node, pos) => {
+    if (node.attrs.id === id) found = pos
+    return found === null && !node.isTextblock
+  })
+  return found
+}
+
 /**
- * 算出镜号、合计、谁在写、勾选，作为属性挂在内容块的网页元素上，由样式表显示。
+ * 算出镜号、合计、谁在写、勾选、评论条数，作为属性挂在内容块的网页元素上，由样式表显示。
  * 这些都不存进文档。
  */
 export function blocksPlugin(): Plugin<BlocksState> {
@@ -68,6 +81,7 @@ export function blocksPlugin(): Plugin<BlocksState> {
           outline: buildOutline(doc, 0),
           defaultTarget: 0,
           writers: new Map(),
+          comments: new Map(),
           picked: new Set(),
           activeId: null,
           decorations: DecorationSet.empty,
@@ -86,8 +100,10 @@ export function blocksPlugin(): Plugin<BlocksState> {
   })
 }
 
+const BLOCKS_WITH_BUTTONS = new Set(['shot', 'segment'])
+
 function withDecorations(doc: PMNode, state: BlocksState): BlocksState {
-  const { outline, writers, picked, activeId } = state
+  const { outline, writers, comments, picked, activeId } = state
   const found: Decoration[] = []
   const mark = (pos: number, node: PMNode, attrs: Record<string, string>, spec?: BlockSpec) =>
     found.push(Decoration.node(pos, pos + node.nodeSize, attrs, spec))
@@ -96,21 +112,28 @@ function withDecorations(doc: PMNode, state: BlocksState): BlocksState {
   const segments = new Map(outline.segments.map((segment) => [segment.pos, segment]))
   doc.forEach((node, pos) => {
     const shot = shots.get(pos)
+    const count = comments.get(String(node.attrs.id)) ?? 0
     if (shot) {
       const isPicked = picked.has(shot.id)
       const classes = [shot.id === activeId ? 'is-active' : '', isPicked ? 'is-picked' : '']
-      mark(pos, node, { 'data-no': String(shot.no), class: classes.join(' ').trim() }, { picked: isPicked })
+      const attrs = { 'data-no': String(shot.no), class: classes.join(' ').trim() }
+      mark(pos, node, attrs, { picked: isPicked, comments: count })
       stackFields(node, pos, mark)
     } else if (node.type.name === 'segment') {
       const { totalTenths, missing, status } = segments.get(pos)!
       const total = formatTotal(totalTenths)
-      mark(pos, node, { 'data-status': status }, { total, missing, target: formatTotal(toTenths(state.defaultTarget)) })
+      const target = formatTotal(toTenths(state.defaultTarget))
+      mark(pos, node, { 'data-status': status }, { total, missing, target, comments: count })
     }
   })
-  if (writers.size > 0) {
+  if (writers.size > 0 || comments.size > 0) {
     doc.descendants((node, pos) => {
-      const writer = writers.get(String(node.attrs.id))
+      const id = String(node.attrs.id)
+      const writer = writers.get(id)
       if (writer) mark(pos, node, { 'data-writer': `${writer.name}正在写`, style: `--writer: ${writer.color}` })
+      // 镜和格有自己的评论按钮，说明文字没有地方放按钮，由样式表画在右边。
+      const count = comments.get(id)
+      if (count && !BLOCKS_WITH_BUTTONS.has(node.type.name)) mark(pos, node, { 'data-comments': String(count) })
       return !node.isTextblock
     })
   }

@@ -1,30 +1,35 @@
+import { Comment01Icon } from '@hugeicons/core-free-icons'
 import { RequestError } from '@juben/contract'
-import { FIELD_KINDS, formatTotal, KIND_LABELS } from '@juben/script'
+import { formatTotal } from '@juben/script'
 import type { FieldKind, Outline } from '@juben/script'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Link, useSearchParams } from 'wouter'
+import { useSearchParams } from 'wouter'
 import { useStore } from 'zustand'
-import { Notice } from '@/components/notice.tsx'
 import { Button } from '@/components/ui/button.tsx'
-import { Dialog, DialogActions } from '@/components/ui/dialog.tsx'
+import { Icon } from '@/components/ui/icon.tsx'
 import { messageOf, queryClient } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { usePreferences } from '@/lib/preferences.ts'
+import { Banner, Unavailable } from './banner.tsx'
 import { Board, topCard } from './board.tsx'
-import { columnsOf, visibleKinds } from './editor/columns.ts'
-import { insertImported } from './editor/commands.ts'
+import { CommentsPanel } from './comments/panel.tsx'
+import type { CommentTarget } from './comments/panel.tsx'
+import { countOpen, threadsKey, useThreads } from './comments/threads.ts'
+import { visibleKinds } from './editor/columns.ts'
+import { point } from './editor/dom.ts'
 import { ScriptEditor } from './editor/editor.ts'
-import type { Opened } from './editor/editor.ts'
-import { pastePlain } from './editor/paste.ts'
+import type { Opened, Selected } from './editor/editor.ts'
 import { ImagesDialog } from './images-dialog.tsx'
 import { uploadImage } from './images.ts'
 import { leave } from './leave.ts'
+import { PasteDialog } from './paste-dialog.tsx'
 import { isEditable, ScriptSession } from './session.ts'
+import { TableHead } from './table-head.tsx'
 import { BatchBar, BlockMenu, ColumnMenu, EditTools, SegmentTabs } from './tools.tsx'
 import { TopBar, VIEWS } from './top-bar.tsx'
-import type { View } from './top-bar.tsx'
+import type { Panel, TopBarProps, View } from './top-bar.tsx'
 
 const EMPTY: Outline = { segments: [], segmentCount: 0, shotCount: 0, totalTenths: 0 }
 
@@ -38,11 +43,23 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null)
   const [imagesOf, setImagesOf] = useState<string | null>(null)
   const [pasted, setPasted] = useState<string | null>(null)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [selected, setSelected] = useState<Selected | null>(null)
+  const [target, setTarget] = useState<CommentTarget | null>(null)
+  const comment = useCallback((next: CommentTarget) => {
+    setTarget(next)
+    setPanel('comments')
+  }, [])
 
   useEffect(() => {
-    // 断线可能是因为这台电脑被退出了，顺便核对一次身份。
-    const session = new ScriptSession(scriptId, { id, name, color }, () =>
-      queryClient.invalidateQueries({ queryKey: ['me'] }),
+    const session = new ScriptSession(
+      scriptId,
+      { id, name, color },
+      {
+        // 断线可能是因为这台电脑被退出了，顺便核对一次身份。
+        onDisconnect: () => void queryClient.invalidateQueries({ queryKey: ['me'] }),
+        onComments: () => void queryClient.invalidateQueries({ queryKey: threadsKey(scriptId) }),
+      },
     )
     const editor: ScriptEditor = new ScriptEditor(mount.current!, scroller.current!, session, {
       onOutline: setOutline,
@@ -50,6 +67,11 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
       onBlocked: (names) => toast.warning(`${names.join('、')}正在写，先别动这里`, { id: 'blocked' }),
       openMenu: (blockId, anchor) => setMenu({ id: blockId, anchor }),
       openImages: setImagesOf,
+      openComments: comment,
+      onSelected: (next) =>
+        setSelected((now) =>
+          now?.left === next?.left && now?.top === next?.top && now?.quote === next?.quote ? now : next,
+        ),
       askShots: setPasted,
       addImages: (shotId, files) => addImages(editor, shotId, files),
     })
@@ -59,7 +81,11 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
       editor.destroy()
       leave(session)
     }
-  }, [scriptId, id, name, color])
+  }, [scriptId, id, name, color, comment])
+
+  const { data: threads } = useThreads(scriptId)
+  const comments = useMemo(() => countOpen(threads ?? []), [threads])
+  useEffect(() => opened?.editor.setComments(comments), [opened, comments])
 
   const [params, setParams] = useSearchParams()
   const view = (params.get('view') ?? 'script') in VIEWS ? ((params.get('view') ?? 'script') as View) : 'script'
@@ -80,22 +106,67 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
     if (opened && anchor && view !== 'board') opened.editor.reveal(anchor)
   }, [opened, view, anchor])
 
+  /** 从评论跳到正文里的那一块。故事板里没有说明文字，要换到剧本去看。 */
+  const jumpTo = (blockId: string) => {
+    if (view !== 'board') return opened!.editor.point(blockId)
+    const card = document.querySelector<HTMLElement>(`[data-board] [data-id="${blockId}"]`)
+    if (card) return point(card)
+    show('script', blockId)
+    requestAnimationFrame(() => opened!.editor.point(blockId))
+  }
+
   const shot = outline.segments.flatMap(({ shots }) => shots).find((item) => item.id === imagesOf)
 
   return (
     <div className="relative flex h-full flex-col">
       {opened ? (
-        <Chrome opened={opened} scriptId={scriptId} view={view} outline={outline} kinds={kinds} onView={show} />
+        <Chrome
+          opened={opened}
+          scriptId={scriptId}
+          view={view}
+          onView={show}
+          panel={panel}
+          onPanel={setPanel}
+          commentCount={[...comments.values()].reduce((sum, count) => sum + count, 0)}
+          outline={outline}
+          kinds={kinds}
+        />
       ) : (
         <div className="h-24 border-b bg-panel" />
       )}
-      <div className="relative min-h-0 flex-1">
-        <div ref={scroller} className={cn('h-full overflow-auto', view === 'board' && 'hidden')}>
-          {view === 'table' && <TableHead kinds={kinds} />}
-          <div ref={mount} />
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1">
+          <div
+            ref={scroller}
+            data-scroller
+            className={cn('relative h-full overflow-auto', view === 'board' && 'hidden')}
+          >
+            {view === 'table' && <TableHead kinds={kinds} />}
+            <div ref={mount} />
+            {selected && <SelectedButton selected={selected} onClick={() => comment(selected)} />}
+          </div>
+          {view === 'board' && (
+            <Board
+              outline={outline}
+              startAt={anchor}
+              comments={comments}
+              onOpen={(shotId) => show('table', shotId)}
+              onComments={(blockId) => comment({ blockId, quote: opened!.editor.quoteOf(blockId) })}
+            />
+          )}
+          {opened && view === 'table' && <BatchBar opened={opened} outline={outline} picked={picked} />}
         </div>
-        {view === 'board' && <Board outline={outline} startAt={anchor} onOpen={(shotId) => show('table', shotId)} />}
-        {opened && view === 'table' && <BatchBar opened={opened} outline={outline} picked={picked} />}
+        {opened && panel === 'comments' && (
+          <CommentsPanel
+            scriptId={scriptId}
+            opened={opened}
+            outline={outline}
+            target={target}
+            onTarget={setTarget}
+            onJump={jumpTo}
+            onClose={() => setPanel(null)}
+          />
+        )}
       </div>
       <footer className="flex h-8 shrink-0 items-center border-t bg-panel px-4 text-[13px] text-muted-foreground tabular-nums">
         {outline.segmentCount} 格 · {outline.shotCount} 镜 · 共 {formatTotal(outline.totalTenths)} 秒
@@ -124,6 +195,21 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
   )
 }
 
+/** 选中文字后，在旁边出现的「评论」。 */
+const SelectedButton = ({ selected: { left, top }, onClick }: { selected: Selected; onClick: () => void }) => (
+  <Button
+    size="sm"
+    className="absolute z-5 mt-1 border bg-card shadow-float"
+    style={{ left, top }}
+    // 按下时别把选中的文字弄没了。
+    onMouseDown={(event) => event.preventDefault()}
+    onClick={onClick}
+  >
+    <Icon icon={Comment01Icon} />
+    评论
+  </Button>
+)
+
 function addImages(editor: ScriptEditor, shotId: string, files: File[]): void {
   if (files.length === 0) return
   const work = Promise.all(files.map(uploadImage)).then((ids) => {
@@ -133,35 +219,14 @@ function addImages(editor: ScriptEditor, shotId: string, files: File[]): void {
   toast.promise(work, { loading: `正在上传 ${files.length} 张参考图…`, success: '参考图放好了', error: messageOf })
 }
 
-/** 剧本被删除或读不出来时，盖住整个页面。 */
-function Unavailable({ opened }: { opened: Opened }) {
-  const phase = useStore(opened.session.store, (state) => state.phase)
-  if (phase !== 'gone' && phase !== 'broken') return null
-  return (
-    <div className="absolute inset-0 z-30 bg-background">
-      <Notice title={phase === 'gone' ? '这份剧本不在了' : '这份剧本读取失败'}>
-        <p className="text-muted-foreground">
-          {phase === 'gone' ? '可能刚被删到回收站，编辑可以在回收站里恢复它。' : '其他剧本不受影响，请告诉管理员。'}
-        </p>
-        <Button asChild variant="primary">
-          <Link href="/">回到项目</Link>
-        </Button>
-      </Notice>
-    </div>
-  )
-}
-
-interface ChromeProps {
-  opened: Opened
-  scriptId: string
-  view: View
+interface ChromeProps extends TopBarProps {
   outline: Outline
   kinds: readonly FieldKind[]
-  onView: (view: View, at?: string | null) => void
 }
 
 /** 正文上面的几行：顶栏、提示、格标签和工具。 */
-function Chrome({ opened, scriptId, view, outline, kinds, onView }: ChromeProps) {
+function Chrome({ outline, kinds, ...bar }: ChromeProps) {
+  const { opened, view } = bar
   const state = useStore(opened.session.store)
   const canEdit = isEditable(state)
   const open = (blockId: string) => {
@@ -171,7 +236,7 @@ function Chrome({ opened, scriptId, view, outline, kinds, onView }: ChromeProps)
   }
   return (
     <>
-      <TopBar scriptId={scriptId} opened={opened} view={view} onView={onView} />
+      <TopBar {...bar} />
       <Banner opened={opened} />
       <div className="flex h-11 shrink-0 items-center gap-2 border-b bg-panel px-3">
         <SegmentTabs outline={outline} onOpen={open} />
@@ -180,85 +245,5 @@ function Chrome({ opened, scriptId, view, outline, kinds, onView }: ChromeProps)
         {state.phase === 'ready' && !state.canEdit && <span className="text-[13px] text-muted-foreground">只读</span>}
       </div>
     </>
-  )
-}
-
-function Banner({ opened }: { opened: Opened }) {
-  const { phase, online, upgrade, save } = useStore(opened.session.store)
-  const message =
-    upgrade === 'locked'
-      ? '应用升级了，这个页面现在只能看。有没送到的内容请先复制，再刷新页面。'
-      : phase === 'ready' && !online
-        ? '和主机断开了，正在重连。写过的内容都还在，连上后会自动合并。'
-        : save.state === 'refused'
-          ? '这份剧本现在只能看，你刚写的内容没有存进主机。请先复制出来，再刷新页面。'
-          : save.state === 'failed'
-            ? `主机保存失败：${save.reason}。内容还在，主机正在重试，请先别关窗口。`
-            : null
-  if (!message) return null
-  const needsReload = upgrade === 'locked' || (online && save.state === 'refused')
-  return (
-    <p role="alert" className="flex shrink-0 items-center gap-3 border-b bg-warning/15 px-4 py-2 text-[13px]">
-      {message}
-      {needsReload && (
-        <Button size="sm" onClick={() => location.reload()}>
-          刷新
-        </Button>
-      )}
-    </p>
-  )
-}
-
-const HEADS = [
-  ['no', '镜'],
-  ['image', '参考图'],
-  ['size', '景别'],
-  ['seconds', '时长'],
-] as const
-
-function TableHead({ kinds }: { kinds: readonly FieldKind[] }) {
-  const heads = [
-    ...HEADS,
-    ...FIELD_KINDS.filter((kind) => kinds.includes(kind)).map((kind) => [kind, KIND_LABELS[kind]] as const),
-  ]
-  return (
-    <div
-      className="sticky top-0 z-10 grid h-9 min-w-[860px] items-center border-b bg-panel text-[13px] text-muted-foreground"
-      style={{ gridTemplateColumns: columnsOf(kinds) }}
-    >
-      {heads.map(([column, label]) => (
-        <span
-          key={column}
-          style={{ gridColumn: column }}
-          className={column === 'no' || column === 'image' ? 'text-center' : 'px-2.5'}
-        >
-          {label}
-        </span>
-      ))}
-    </div>
-  )
-}
-
-function PasteDialog({ opened, text, onClose }: { opened: Opened; text: string; onClose: () => void }) {
-  const { view } = opened.editor.editor
-  const paste = (work: () => void) => () => {
-    onClose()
-    if (view.editable) work()
-    view.focus()
-  }
-  return (
-    <Dialog open onClose={onClose} title="粘贴的文字里有镜头标记" description="按镜头导入会认出格、镜、时长和景别。">
-      <DialogActions>
-        <Button onClick={paste(() => pastePlain(view, text))}>按普通文字粘贴</Button>
-        <Button
-          variant="primary"
-          onClick={paste(() =>
-            view.dispatch(insertImported(view.state, text, opened.session.store.getState().defaultTarget)),
-          )}
-        >
-          按镜头导入
-        </Button>
-      </DialogActions>
-    </Dialog>
   )
 }

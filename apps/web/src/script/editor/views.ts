@@ -11,6 +11,7 @@ import { h, icon } from './dom.ts'
 export interface BlockUi {
   openMenu(id: string, anchor: HTMLElement): void
   openImages(id: string, anchor: HTMLElement): void
+  openComments(id: string): void
   pick(id: string, picked: boolean, range: boolean): void
   startDrag(id: string, event: PointerEvent): void
   addShotAfter(id: string): void
@@ -68,6 +69,23 @@ abstract class BlockView implements NodeView {
     this.view.dispatch(this.view.state.tr.setNodeAttribute(this.pos, name, value).setMeta(WRITING, this.id))
   }
 
+  /** 评论按钮：有没解决的评论时显示条数，没有时悬停才出现。只读时也能用。 */
+  protected commentButton(open: (id: string) => void): HTMLButtonElement {
+    const button = h('button', { type: 'button', className: 'block-comments' })
+    // 按下时别把选中的文字弄没了，写评论时要引用它。
+    button.addEventListener('mousedown', (event) => event.preventDefault())
+    button.addEventListener('click', () => open(this.id))
+    return button
+  }
+
+  protected showComments(button: HTMLButtonElement, count: number): void {
+    if (button.dataset.count === String(count)) return
+    button.dataset.count = String(count)
+    button.title = count > 0 ? `${count} 条评论` : '写评论'
+    button.classList.toggle('comment-mark', count > 0)
+    button.replaceChildren(count > 0 ? String(count) : icon('comment'))
+  }
+
   /** 填秒数的输入框：回车或离开时生效，填错就恢复原来的值，清空表示不填。 */
   protected secondsInput(name: string, label: string): HTMLInputElement {
     const input = h('input', { className: 'seconds-input', inputMode: 'decimal', ariaLabel: label })
@@ -108,6 +126,7 @@ export class ShotView extends BlockView {
   private readonly images = h('button', { type: 'button', className: 'shot-images' })
   private readonly size = h('select', { className: 'shot-size', ariaLabel: '景别' })
   private readonly seconds = this.secondsInput('seconds', '时长，秒')
+  private readonly comments = this.commentButton((id) => this.ui.openComments(id))
   private readonly ui: BlockUi
 
   constructor(
@@ -147,6 +166,7 @@ export class ShotView extends BlockView {
         this.size,
         h('span', { className: 'shot-seconds' }, this.seconds),
         this.images,
+        this.comments,
         more,
       ),
       // 底格放在正文前面，这样正文盖在上面，点到文字时是编辑器在处理。
@@ -225,7 +245,9 @@ export class ShotView extends BlockView {
   }
 
   override update(node: PMNode, decorations: readonly Decoration[]): boolean {
-    this.pickBox.checked = specOf(decorations).picked ?? false
+    const { picked = false, comments = 0 } = specOf(decorations)
+    this.pickBox.checked = picked
+    this.showComments(this.comments, comments)
     return super.update(node)
   }
 }
@@ -238,6 +260,7 @@ export class SegmentView extends BlockView {
   private readonly target = this.secondsInput('targetSeconds', '这一格的目标时长，秒')
   private readonly total = h('span', { className: 'segment-total' })
   private readonly missing = h('span', { className: 'segment-missing' })
+  private readonly comments: HTMLButtonElement
 
   constructor(
     node: PMNode,
@@ -247,6 +270,7 @@ export class SegmentView extends BlockView {
     ui: BlockUi,
   ) {
     super(node, view, getPos)
+    this.comments = this.commentButton((id) => ui.openComments(id))
     const more = h('button', { type: 'button', className: 'block-more', title: '更多操作' }, icon('more'))
     more.addEventListener('click', () => ui.openMenu(this.id, more))
     this.dom = h(
@@ -260,6 +284,7 @@ export class SegmentView extends BlockView {
         this.total,
         this.target,
         '秒',
+        this.comments,
         more,
       ),
     )
@@ -268,7 +293,8 @@ export class SegmentView extends BlockView {
   }
 
   override update(node: PMNode, decorations: readonly Decoration[]): boolean {
-    const { total = '', missing = 0, target = '' } = specOf(decorations)
+    const { total = '', missing = 0, target = '', comments = 0 } = specOf(decorations)
+    this.showComments(this.comments, comments)
     this.total.textContent = `合计 ${total} /`
     this.missing.textContent = missing > 0 ? `${missing} 镜没填时长` : ''
     // 没有单独设过时，用浅色显示整份剧本的默认值。

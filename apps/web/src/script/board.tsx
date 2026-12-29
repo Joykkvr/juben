@@ -3,16 +3,20 @@ import { formatSeconds, formatTotal } from '@juben/script'
 import type { Outline } from '@juben/script'
 import { memo, useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/cn.ts'
+import { CommentMark } from './comments/mark.tsx'
 
 interface BoardProps {
   outline: Outline
   /** 打开时先滚到这一块。 */
   startAt: string | null
+  /** 每个内容块有几条没解决的评论。 */
+  comments: ReadonlyMap<string, number>
   onOpen: (shotId: string) => void
+  onComments: (blockId: string) => void
 }
 
 /** 故事板：每镜一张卡片。第一期只看不改，点卡片回到分镜表的那一镜。 */
-export function Board({ outline, startAt, onOpen }: BoardProps) {
+export function Board({ outline, startAt, comments, onOpen, onComments }: BoardProps) {
   const board = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (startAt) board.current!.querySelector(`[data-id="${startAt}"]`)?.scrollIntoView({ block: 'start' })
@@ -27,7 +31,7 @@ export function Board({ outline, startAt, onOpen }: BoardProps) {
       )}
       {outline.segments.map((segment) => (
         <section key={segment.id ?? 'ungrouped'} data-id={segment.id} className="mb-6">
-          <h2 className="sticky top-0 z-10 flex gap-4 bg-background py-3 font-semibold">
+          <h2 className="group sticky top-0 z-10 flex items-center gap-4 bg-background py-3 font-semibold">
             <span className="min-w-0 flex-1 truncate">{segment.title || '没有标题的格'}</span>
             <span
               className={cn(
@@ -39,6 +43,13 @@ export function Board({ outline, startAt, onOpen }: BoardProps) {
             >
               合计 {formatTotal(segment.totalTenths)} / {formatTotal(segment.targetTenths)} 秒
             </span>
+            {segment.id && (
+              <CommentMark
+                count={comments.get(segment.id) ?? 0}
+                className="-my-1"
+                onClick={() => onComments(segment.id!)}
+              />
+            )}
           </h2>
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
             {segment.shots.map(({ id, no, seconds, size, images, texts }) => (
@@ -50,7 +61,9 @@ export function Board({ outline, startAt, onOpen }: BoardProps) {
                 size={size ?? ''}
                 cover={images[0] ?? ''}
                 text={texts.visual.join('\n')}
+                comments={comments.get(id) ?? 0}
                 onOpen={onOpen}
+                onComments={onComments}
               />
             ))}
           </ul>
@@ -67,12 +80,14 @@ interface CardProps {
   size: string
   cover: string
   text: string
+  comments: number
   onOpen: (shotId: string) => void
+  onComments: (shotId: string) => void
 }
 
-const Card = memo(function Card({ id, no, time, size, cover, text, onOpen }: CardProps) {
+const Card = memo(function Card({ id, no, time, size, cover, text, comments, onOpen, onComments }: CardProps) {
   return (
-    <li>
+    <li className="group relative">
       <button
         type="button"
         data-id={id}
@@ -93,6 +108,7 @@ const Card = memo(function Card({ id, no, time, size, cover, text, onOpen }: Car
         </span>
         <span className="line-clamp-4 text-[13px] leading-relaxed whitespace-pre-line">{text}</span>
       </button>
+      <CommentMark count={comments} className="absolute top-4 right-4" onClick={() => onComments(id)} />
     </li>
   )
 })

@@ -31,6 +31,12 @@ export interface SessionState {
 
 export const isEditable = ({ phase, online, canEdit }: SessionState): boolean => phase === 'ready' && online && canEdit
 
+export interface SessionEvents {
+  onDisconnect(): void
+  /** 评论可能有变化。刚连上时也会叫，断线时漏掉的通知靠它补上。 */
+  onComments(): void
+}
+
 /** 一份打开的剧本：和主机的连接、保存状态、在线的人、撤销。 */
 export class ScriptSession {
   readonly me: Person
@@ -48,6 +54,7 @@ export class ScriptSession {
     unsaved: false,
     others: [],
   }))
+  private readonly events: SessionEvents
   private readonly socket: HocuspocusProviderWebsocket
   private readonly cleanups: (() => void)[] = []
   private lastHeard = 0
@@ -60,8 +67,9 @@ export class ScriptSession {
   private hostVersion = ''
   private left = false
 
-  constructor(scriptId: string, me: Person, onDisconnect: () => void) {
+  constructor(scriptId: string, me: Person, events: SessionEvents) {
     this.me = me
+    this.events = events
     this.doc.on('update', (_update: Uint8Array, origin: unknown) => {
       if (origin !== this.provider && !this.store.getState().unsaved) this.store.setState({ unsaved: true })
     })
@@ -80,7 +88,7 @@ export class ScriptSession {
         this.toldSaved = false
         this.dirtyRev = this.savedRev = 0
         this.refresh()
-        onDisconnect()
+        events.onDisconnect()
       },
     })
     this.provider = new PausableProvider({
@@ -164,8 +172,12 @@ export class ScriptSession {
         // 又能写了：把刚才没收下的重新送一遍。
         if (canEdit && this.store.getState().save.state === 'refused') this.provider.forceSync()
         this.store.setState({ canEdit, title, defaultTarget, upgrade: upgradeFor(message) })
+        this.events.onComments()
         break
       }
+      case 'comments':
+        this.events.onComments()
+        break
       case 'gone':
         this.store.setState({ phase: 'gone', canEdit: false })
         break

@@ -8,15 +8,18 @@ import type { Command } from '@tiptap/pm/state'
 import { isEditable } from '../session.ts'
 import type { ScriptSession } from '../session.ts'
 import { Actions } from './actions.ts'
-import { blockIdAt, blocksOf, blocksPlugin, changeBlocks, posOf } from './blocks.ts'
+import { blockIdAt, blocksOf, blocksPlugin, changeBlocks, findBlock } from './blocks.ts'
 import * as commands from './commands.ts'
 import type { Layout } from './commands.ts'
 import { columnsOf } from './columns.ts'
+import { point } from './dom.ts'
 import { startDrag } from './drag.ts'
 import { idsPlugin, isFromCollab, otherDeletesPlugin, writersPlugin } from './guards.ts'
 import { kindLabelRule, shotMarkerRule } from './input-rules.ts'
 import { dropImage, pastePlugin } from './paste.ts'
 import type { PasteUi } from './paste.ts'
+import { quoteMarksPlugin, quoteOf, selectedQuote } from './quotes.ts'
+import type { Quoted } from './quotes.ts'
 import { followUndoKeys } from './undo-keys.ts'
 import type { Direction } from './undo-keys.ts'
 import { SegmentView, ShotView, tabToCell, writingTarget } from './views.ts'
@@ -28,10 +31,22 @@ export interface EditorUi extends PasteUi, Pick<BlockUi, 'openMenu' | 'openImage
   onBlocked(names: string[]): void
   onOutline(outline: Outline): void
   onPicked(picked: ReadonlySet<string>): void
+  /** 选中了一段文字，在它旁边放「评论」按钮；没有选中时是 null。 */
+  onSelected(selected: Selected | null): void
+  openComments(target: Quoted): void
+}
+
+/** 选中的文字，和选区末尾在滚动区域里的位置。 */
+export interface Selected extends Quoted {
+  left: number
+  top: number
 }
 
 /** 分镜表的表头一直盖在最上面，高 36 像素。 */
 const TABLE_HEAD_HEIGHT = 36
+
+/** 「评论」按钮大约这么宽，选到最右边时往左让，别伸到外面去。 */
+const SELECTED_BUTTON_WIDTH = 92
 
 /** 编辑器自带的这些删除键，在一段文字的开头和末尾会把两类文字并到一起，都换成自己的。 */
 const DELETE_BACKWARD = ['Backspace', 'Mod-Backspace', 'Shift-Backspace', ...onMac('Alt-Backspace', 'Ctrl-h')]
@@ -71,6 +86,7 @@ export class ScriptEditor {
     const blockUi: BlockUi = {
       openMenu: (id, anchor) => ui.openMenu(id, anchor),
       openImages: (id, anchor) => ui.openImages(id, anchor),
+      openComments: (id) => ui.openComments({ blockId: id, quote: this.quoteOf(id) }),
       visibleKinds: () => this.kinds,
       pick: (id, picked, range) => this.pick(id, picked, range),
       startDrag: (id, event) => this.drag(id, event),
@@ -122,15 +138,20 @@ export class ScriptEditor {
         this.measureSoon()
       }
       this.syncActive()
+      this.syncSelected()
     })
     this.syncSession()
     this.cleanups.push(session.store.subscribe(() => this.syncSession()))
     this.followPointer()
+    this.followSelection()
     this.followInputMethod()
     this.cleanups.push(followUndoKeys(this.editor.view.dom, (direction) => this.step(direction)))
     // 赶在编辑器自己处理之前，否则它会把图片当成文字来粘贴。
     this.editor.view.dom.addEventListener('drop', (event) => dropImage(this.editor.view, event, ui), { capture: true })
-    const resize = new ResizeObserver(() => this.measureSoon())
+    const resize = new ResizeObserver(() => {
+      this.measureSoon()
+      this.syncSelected()
+    })
     resize.observe(mount)
     this.cleanups.push(() => resize.disconnect())
   }
@@ -167,6 +188,7 @@ export class ScriptEditor {
         writersPlugin((names) => this.ui.onBlocked(names)),
         pastePlugin(this.ui),
         otherDeletesPlugin(backspace, run(commands.forwardDelete)),
+        quoteMarksPlugin((id) => this.ui.openComments({ blockId: id, quote: this.quoteOf(id) })),
       ],
     })
   }
@@ -205,10 +227,36 @@ export class ScriptEditor {
     const up = () => {
       this.pointerDown = false
       this.syncActive()
+      this.syncSelected()
     }
     this.editor.view.dom.addEventListener('pointerdown', down)
     window.addEventListener('pointerup', up)
     this.cleanups.push(() => window.removeEventListener('pointerup', up))
+  }
+
+  /** 只读时编辑器拿不到焦点，也不一定有新的事务，所以跟着浏览器的选区走。 */
+  private followSelection(): void {
+    const follow = () => this.syncSelected()
+    document.addEventListener('selectionchange', follow)
+    this.cleanups.push(() => document.removeEventListener('selectionchange', follow))
+  }
+
+  /** 选中的文字变了就告诉页面。按着鼠标时还没选完，先不说。 */
+  private syncSelected(): void {
+    if (this.pointerDown || this.editor.isDestroyed) return
+    const { view, state } = this.editor
+    const { type, anchorNode, focusNode } = getSelection()!
+    const isInside = type === 'Range' && view.dom.contains(anchorNode) && view.dom.contains(focusNode)
+    const quoted = isInside ? selectedQuote(state) : null
+    if (!quoted) return this.ui.onSelected(null)
+    const { right, bottom } = view.coordsAtPos(state.selection.to, -1)
+    const { left, top } = this.scroller.getBoundingClientRect()
+    const { clientWidth, scrollLeft, scrollTop } = this.scroller
+    this.ui.onSelected({
+      ...quoted,
+      left: Math.min(right - left, clientWidth - SELECTED_BUTTON_WIDTH) + scrollLeft,
+      top: bottom - top + scrollTop,
+    })
   }
 
   /** 拼音选成字之前，先不合并别人的改动。 */
@@ -269,6 +317,16 @@ export class ScriptEditor {
     this.ui.onPicked(picked)
   }
 
+  /** 每个内容块有几条没解决的评论。 */
+  setComments(comments: ReadonlyMap<string, number>): void {
+    this.editor.view.dispatch(changeBlocks(this.editor.state.tr, { comments }))
+  }
+
+  /** 给这一块写评论时引用的原文。 */
+  quoteOf(id: string): string {
+    return quoteOf(this.editor.state, id)
+  }
+
   setLayout(layout: Layout, kinds: readonly FieldKind[]): void {
     const { dom } = this.editor.view
     this.layout = layout
@@ -279,10 +337,20 @@ export class ScriptEditor {
     this.measureSoon()
   }
 
+  private elementOf(id: string): HTMLElement | null {
+    const pos = findBlock(this.editor.state.doc, id)
+    return pos === null ? null : (this.editor.view.nodeDOM(pos) as HTMLElement)
+  }
+
   /** 把某个内容块滚动到最上面。 */
   reveal(id: string): void {
-    const pos = posOf(this.editor.state.doc, id)
-    if (pos !== null) (this.editor.view.nodeDOM(pos) as HTMLElement).scrollIntoView({ block: 'start' })
+    this.elementOf(id)?.scrollIntoView({ block: 'start' })
+  }
+
+  /** 从别处跳过来：滚到中间，闪一下。 */
+  point(id: string): void {
+    const element = this.elementOf(id)
+    if (element) point(element)
   }
 
   /** 正在看的是哪一块：光标所在的那块看得见就用它，否则用最上面露出来的那块。换视图时靠它停在原处。 */

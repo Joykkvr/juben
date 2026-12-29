@@ -34,6 +34,24 @@
     margin-block: 0.5em;
     position: relative;
   }
+  /* 评论条数画在说明文字右边。怎么点见 quotes.ts。 */
+  & [data-comments] {
+    position: relative;
+    &::before {
+      content: attr(data-comments);
+      position: absolute;
+      top: 0.15em;
+      right: -1.5rem;
+      cursor: pointer;
+    }
+  }
+  /* 单元格里没有空地方，把字往左让出来。 */
+  & :is(td, th) [data-comments] {
+    padding-right: 26px;
+    &::before {
+      right: 0;
+    }
+  }
   & :is(h1, h2, h3, h4) {
     font-weight: 600;
     line-height: 1.4;
@@ -185,7 +203,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  & :is(.block-more, .shot-grip, .shot-images) {
+  & :is(.block-more, .block-comments:not(.comment-mark), .shot-grip, .shot-images) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -208,7 +226,14 @@
     cursor: grab;
     touch-action: none;
   }
-  /* 只读或断线时，会改内容的控件不能点；看图和菜单仍然可以用。 */
+  /* 没有评论的，悬停或正在写这一块时才出现。 */
+  & .block-comments:not(.comment-mark) {
+    opacity: 0;
+  }
+  & :is(.shot, .segment):is(:hover, .is-active, :focus-within) .block-comments {
+    opacity: 1;
+  }
+  /* 只读或断线时，会改内容的控件不能点；看图、评论和菜单仍然可以用。 */
   &[contenteditable='false'] :is(.seconds-input, .shot-size, .shot-grip, .shot-add) {
     pointer-events: none;
   }
@@ -262,7 +287,7 @@
     & .shot-size {
       width: 5.5rem;
     }
-    & .block-more {
+    & .block-comments {
       margin-left: auto;
     }
     & .is-blank:is(.shot-images) {
@@ -316,7 +341,7 @@
   font-size: 14px;
   line-height: 1.7;
   padding-bottom: 40vh;
-  min-width: 860px;
+  min-width: 900px;
   /* 跳到某一镜时，给盖在上面的表头留位置。 */
   & > * {
     scroll-margin-top: 2.25rem;
@@ -403,6 +428,24 @@
     grid-row: 1 / -1;
     margin-top: 0.35rem;
   }
+  & .shot .block-comments {
+    grid-column: comment;
+    grid-row: 1 / -1;
+    align-self: start;
+    justify-self: center;
+    margin-top: 0.35rem;
+    &.comment-mark {
+      margin-top: 0.55rem;
+    }
+  }
+  /* 说明文字占满整行，条数画在里面，右边没有地方了。 */
+  & [data-comments]::before {
+    right: 0;
+  }
+  & > [data-comments]::before {
+    top: 0.5rem;
+    right: 0.75rem;
+  }
   & .shot-cell {
     grid-row: 1 / -1;
     border-left: 1px solid var(--border);
@@ -450,7 +493,7 @@
   & .shot-expand {
     display: none;
     position: absolute;
-    right: 44px;
+    right: 80px;
     bottom: 2px;
     z-index: 2;
     padding: 0 0.5rem;
@@ -505,6 +548,25 @@
       opacity: 1;
     }
   }
+}
+
+/* ---------- 评论条数 ---------- */
+.comment-mark,
+.script-editor [data-comments]::before {
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  /* 左下角尖一点，像说话的气泡。 */
+  border-radius: 8px 8px 8px 2px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  font-style: normal;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 多人 ---------- */

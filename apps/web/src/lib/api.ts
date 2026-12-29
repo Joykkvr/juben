@@ -4,7 +4,9 @@ import { MutationCache, QueryCache, QueryClient, useMutation, useQuery } from '@
 import { toast } from 'sonner'
 
 const send = (path: string, init: RequestInit) => fetch(path, init)
-export const call = createClient(send)
+/** 网络断了但没报错时，请求会一直等着。超过这么久就算连不上，不然按钮一直不能再点。上传图片可能要更久，不限。 */
+const PATIENCE_MS = 15_000
+export const call = createClient((path, init) => send(path, { ...init, signal: AbortSignal.timeout(PATIENCE_MS) }))
 export const request = (path: string, init?: RequestInit) => sendChecked(send, path, init)
 
 export const messageOf = (error: unknown): string =>
