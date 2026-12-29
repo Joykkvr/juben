@@ -9,7 +9,7 @@ async function call<T>(name: string, ...args: unknown[]): Promise<T> {
 }
 
 // 自带页面和主机的页面共用这个文件，各自只拿到自己那几个功能。外壳收到时还会再核对一次是谁在叫。
-if (location.protocol === 'file:') {
+if (location.protocol === 'plume:') {
   contextBridge.exposeInMainWorld('local', {
     isMac: process.platform === 'darwin',
     onScreen: (show) => {

@@ -18,12 +18,16 @@ export const HOST_DIR = join(desktop, 'dist/host')
 
 const readJson = <T>(file: string) => JSON.parse(readFileSync(file, 'utf8')) as T
 const writeJson = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value, null, 2))
-export const versionOf = (directory: string) => readJson<{ version: string }>(join(directory, 'package.json')).version
+const versionOf = (directory: string) => readJson<{ version: string }>(join(directory, 'package.json')).version
+export const rootVersion = () => versionOf(root)
+
+/** 只在打包时用到、但是会影响装出来的应用的。 */
+const PACKAGING = ['electron-builder.yml', 'scripts/installer.nsh', 'icons/app.icns', 'icons/app.ico']
 
 /** 外壳的标识：代码、界面、Electron 或打包设置变了才变，和版本号无关。成员的应用靠它知道自己要不要升级。 */
 function identify(): string {
   const hash = createHash('sha256').update(`${targetOf(process)} ${versionOf(join(desktop, 'node_modules/electron'))}`)
-  hash.update(readFileSync(join(desktop, 'electron-builder.yml')))
+  for (const name of PACKAGING) hash.update(readFileSync(join(desktop, name)))
   const files = globSync('**/*', { cwd: APP_DIR, withFileTypes: true }).filter((entry) => entry.isFile())
   for (const file of files.map(({ parentPath, name }) => join(parentPath, name)).sort()) {
     hash.update(file.slice(APP_DIR.length)).update(readFileSync(file))
@@ -80,8 +84,8 @@ async function bundleHost(version: string): Promise<void> {
   writeJson(join(HOST_DIR, 'package.json'), { version, type: 'module' })
 }
 
-export async function bundle(version = process.env.APP_VERSION ?? versionOf(root)): Promise<void> {
-  rmSync(join(desktop, 'dist'), { recursive: true, force: true })
+export async function bundle(version = rootVersion()): Promise<void> {
+  for (const directory of [APP_DIR, HOST_DIR]) rmSync(directory, { recursive: true, force: true })
   const env = { ...process.env, APP_VERSION: version }
   execFileSync('pnpm build', { cwd: root, env, stdio: ['ignore', 'ignore', 'inherit'], shell: true })
   await Promise.all([bundleShell(version), bundleHost(version)])

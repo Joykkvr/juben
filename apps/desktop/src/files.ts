@@ -4,7 +4,7 @@ import { app } from 'electron'
 // 打包以后，外壳的代码、图标和自带页面都在同一个文件夹里，见 scripts/bundle.ts。
 const here = import.meta.dirname
 export const PRELOAD = join(here, 'preload.cjs')
-export const LOCAL_PAGE = join(here, 'local/index.html')
+export const LOCAL_FILES = join(here, 'local')
 export const ICONS = join(here, 'icons')
 
 /** 主机在单独的进程里跑，带着自己的页面、迁移文件和数据库组件，所以整个放在应用的外壳代码之外。 */

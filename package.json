@@ -1,6 +1,6 @@
 {
   "name": "juben",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.1.2",
@@ -13,12 +13,16 @@
     "dev:web": "pnpm --filter @juben/web exec vite",
     "start": "node apps/server/src/main.ts",
     "build": "pnpm --filter @juben/web exec vite build",
+    "desktop": "node apps/desktop/scripts/bundle.ts && pnpm --filter @juben/desktop exec electron dist/app",
+    "package": "node apps/desktop/scripts/package.ts",
+    "package:upgrade": "node apps/desktop/scripts/upgrade-package.ts",
     "db:generate": "pnpm --filter @juben/server exec prisma generate",
     "typecheck": "pnpm -r --parallel exec tsc -p .",
     "lint": "eslint . && prettier --check .",
     "format": "eslint --fix . && prettier --write .",
     "test": "vitest run",
     "e2e": "pnpm build && pnpm --filter @juben/web exec playwright test",
+    "e2e:desktop": "node apps/desktop/scripts/bundle.ts && pnpm --filter @juben/desktop exec playwright test",
     "prepare": "husky && pnpm db:generate"
   },
   "devDependencies": {

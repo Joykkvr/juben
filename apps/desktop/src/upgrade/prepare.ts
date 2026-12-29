@@ -20,14 +20,17 @@ export function cleanUpgrade(): void {
   }
 }
 
-/**
- * 从升级包里取出给这台电脑用的安装包，检查好，放在一边。做这些的时候应用照常使用，出错也没有影响。
- * 返回的函数把新版换上去，并安排好在应用退出后重新打开；换上去以后要马上退出。
- */
+interface Prepared {
+  version: string
+  /** 把新版换上去，并安排好在应用退出后重新打开。做完要马上退出。 */
+  install: () => void | Promise<void>
+}
+
+/** 从升级包里取出给这台电脑用的安装包，检查好，放在一边。做这些的时候应用照常使用，出错也没有影响。 */
 export async function prepareUpgrade(
   source: AsyncIterable<Uint8Array>,
   onProgress?: (done: number) => void,
-): Promise<() => void | Promise<void>> {
+): Promise<Prepared> {
   if (!app.isPackaged) throw new Error('这是开发时运行的应用，不能覆盖安装。')
   if (isMac) checkReplaceable()
   cleanUpgrade()
@@ -40,5 +43,5 @@ export async function prepareUpgrade(
   if (compareVersions(version, app.getVersion()) < 0) {
     throw new Error(`升级包是 ${version}，比现在的 ${app.getVersion()} 还旧，不能安装。`)
   }
-  return isMac ? prepareMac(file, version) : () => installWindows(file)
+  return { version, install: isMac ? await prepareMac(file, version) : () => installWindows(file) }
 }

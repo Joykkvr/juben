@@ -51,6 +51,8 @@ test('退出前先问；确定后存好再退，下次打开内容还在，不�
   await computer.answer(0)
   await computer.leaveBy(() => computer.quit())
   await expect(fetch(`http://127.0.0.1:${computer.port}/health`)).rejects.toThrow()
+  // 「还在后台运行」只说一次，要留到真的只关窗口时再说。
+  expect(computer.settings.knowsBackground).toBeUndefined()
 
   const reopened = await computer.start()
   await expect(reopened.getByText('线上出游').first()).toBeVisible()

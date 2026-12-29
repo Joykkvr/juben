@@ -7,6 +7,7 @@ import type { ShellBridge } from '@juben/shell'
 import { app, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell } from 'electron'
 import type { IpcMainInvokeEvent, MessageBoxOptions, Tray } from 'electron'
 import { Host } from './host.ts'
+import { isLocalUrl, registerLocalPages, serveLocalPages } from './local/protocol.ts'
 import { log, logFile, openLog } from './log.ts'
 import { applicationMenu, createTray } from './menu.ts'
 import { makeWritable, placeIn, problemWith } from './place.ts'
@@ -14,7 +15,7 @@ import { askHostId, findAddress } from './remote.ts'
 import { save, settings } from './settings.ts'
 import { isInPlace } from './upgrade/mac.ts'
 import { cleanUpgrade, prepareUpgrade } from './upgrade/prepare.ts'
-import { guard, isLocalUrl, MainWindow } from './window.ts'
+import { guard, MainWindow } from './window.ts'
 
 const isMac = process.platform === 'darwin'
 /** 连不上主机时，隔这么久再试一次。 */
@@ -29,6 +30,7 @@ if (shellDir) {
   app.setPath('userData', shellDir)
 }
 app.setAppUserModelId('app.plume.desktop')
+registerLocalPages()
 // 访问主机不走系统代理，电脑上开着代理软件时也连得上。
 app.commandLine.appendSwitch('no-proxy-server')
 
@@ -239,18 +241,18 @@ async function chooseAgain(): Promise<void> {
 async function upgradeHost(file: string): Promise<void> {
   const wasOpen = window.browserWindow !== null
   try {
-    const install = await prepareUpgrade(createReadStream(file))
+    const { version, install } = await prepareUpgrade(createReadStream(file))
     isUpgrading = true
     // 先关窗口。这台电脑上刚写的内容，趁主机还在都存好。
     await window.close({ force: true })
     await host.stop()
-    save({ openHidden: !wasOpen })
+    save({ openHidden: !wasOpen, upgradingTo: version })
     await install()
     await leave()
   } catch (error) {
     failedUpgrade = explain(error)
     isUpgrading = false
-    save({ openHidden: false })
+    save({ openHidden: false, upgradingTo: undefined })
     if (host.isRunning) {
       host.send({ t: 'install-failed', message: failedUpgrade })
       failedUpgrade = null
@@ -269,13 +271,14 @@ async function upgradeMember({ sender }: IpcMainInvokeEvent): Promise<void> {
   const response = await fetch(url + UPGRADE_PACKAGE_PATH, { headers }).catch(() => null)
   if (!response?.ok || !response.body) throw new Error('没有从主机取到安装包，请再试一次。')
   let shown = 0
-  const install = await prepareUpgrade(response.body, (done) => {
+  const { version, install } = await prepareUpgrade(response.body, (done) => {
     if (done - shown < 0.01 && done < 1) return
     shown = done
     sender.send('plume:progress', done)
   })
   // 换不上去就说明原因，窗口还开着，照常用。
   await install()
+  save({ upgradingTo: version })
   isUpgrading = true
   await window.close({ force: true })
   await leave()
@@ -292,8 +295,13 @@ async function leave(): Promise<void> {
 
 /** 先关窗口，页面上有没存好的内容会问；再让主机存好退出。 */
 async function quit(): Promise<void> {
-  if (isLeaving || !(await window.close()) || isLeaving) return
+  if (isLeaving) return
+  // 先记下是在退出，关窗口时才不会说「还在后台运行」。
   isLeaving = true
+  if (!(await window.close())) {
+    isLeaving = false
+    return
+  }
   await stopHosting()
   await leave()
 }
@@ -384,6 +392,8 @@ async function start(): Promise<void> {
   if (!(await moveIntoPlace())) return
   cleanUpgrade()
 
+  serveLocalPages()
+
   const { defaultSession } = session
   // 只允许复制和全屏，其他权限这个应用都用不到。
   const isPermitted = (name: string) => name === 'clipboard-sanitized-write' || name === 'fullscreen'
@@ -408,8 +418,14 @@ async function start(): Promise<void> {
     else open()
   })
 
-  const { use, openHidden } = settings()
-  if (openHidden) save({ openHidden: false })
+  const { use, openHidden, upgradingTo } = settings()
+  save({ openHidden: false, upgradingTo: undefined })
+  if (upgradingTo && upgradingTo !== app.getVersion()) {
+    const reason = '安装程序没有换成新版。请再试一次，还不行就手动运行新版的安装包。'
+    // 主机的原因显示在页面上，点升级的人不一定在这台电脑前。
+    if (use?.as === 'host') failedUpgrade = reason
+    else void tell({ type: 'error', message: `没有升级到 ${upgradingTo}`, detail: reason })
+  }
   startHosting()
   const isHidden = openHidden || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin
   if (use?.as !== 'host' || !isHidden) open()
@@ -429,9 +445,9 @@ app.on('browser-window-created', (_event, created) => {
 // 关掉窗口以后怎么办由 MainWindow 的 onClosed 决定。有人听着这个事件，Electron 就不会自己退出。
 app.on('window-all-closed', () => {})
 app.on('before-quit', (event) => {
-  if (isLeaving) return
+  // 真正退出都由 leave() 来做，它不会触发这个事件。正在存的时候又按一次退出，也要等存完。
   event.preventDefault()
-  void askToQuit()
+  if (!isLeaving) void askToQuit()
 })
 
 if (process.argv.includes('--quit')) void quitTheOther()

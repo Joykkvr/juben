@@ -1,8 +1,8 @@
-import { fileURLToPath } from 'node:url'
 import { BrowserWindow, dialog, nativeTheme, screen as displays, shell } from 'electron'
 import type { Rectangle, WebContents } from 'electron'
-import { LOCAL_PAGE, PRELOAD } from './files.ts'
+import { PRELOAD } from './files.ts'
 import type { Screen } from './local/bridge.ts'
+import { isLocalUrl, LOCAL_URL } from './local/protocol.ts'
 import { showContextMenu } from './menu.ts'
 import { save, settings } from './settings.ts'
 
@@ -10,10 +10,6 @@ const DEFAULT_SIZE = { width: 1360, height: 860 }
 const FORCE_CLOSE_MS = 3000
 /** 自己取消的加载，比如正在打开时又换了别的页面。 */
 const ABORTED = -3
-
-export function isLocalUrl(url: string): boolean {
-  return url.startsWith('file:') && fileURLToPath(url.replace(/[?#].*/, '')) === LOCAL_PAGE
-}
 
 /** 别的网址交给浏览器打开。其他协议可能会启动别的程序，一律不理。 */
 function openOutside(url: string): void {
@@ -133,10 +129,10 @@ export class MainWindow {
     this.screen = screen
     if (!this.window) return
     if (this.isLocal) this.window.webContents.send('local:screen', screen)
-    else void this.window.loadFile(LOCAL_PAGE).catch(() => {})
+    else this.load(LOCAL_URL)
   }
 
-  /** 打开主机的页面。打不开会触发 onLoadFailed。 */
+  /** 打开一个页面。打不开会触发 onLoadFailed。 */
   load(url: string): void {
     void this.window?.loadURL(url).catch(() => {})
   }

@@ -16,6 +16,8 @@ export interface Settings {
   knowsBackground?: boolean
   /** 升级前窗口是关着的，装好重新打开时也不要弹出来。 */
   openHidden?: boolean
+  /** 退出时正要换成这一版。再打开时还不是它，就是没有装成。 */
+  upgradingTo?: string | undefined
 }
 
 const file = () => join(app.getPath('userData'), 'settings.json')
