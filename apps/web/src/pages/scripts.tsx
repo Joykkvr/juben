@@ -1,5 +1,5 @@
 import { Add01Icon, ArrowLeft01Icon, FileImportIcon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
-import { api, scriptTitle, STATUS_LABELS } from '@juben/contract'
+import { api, scriptTitle } from '@juben/contract'
 import type { Script } from '@juben/contract'
 import { formatTotal } from '@juben/script'
 import { useQuery } from '@tanstack/react-query'
@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { Link, useLocation } from 'wouter'
 import { askText } from '@/components/ask.tsx'
 import { ListState, Shell } from '@/components/shell.tsx'
+import { StatusTag } from '@/components/status-tag.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
 import { Input } from '@/components/ui/input.tsx'
@@ -134,9 +135,7 @@ function ScriptRow({ script, canEdit, projects }: ScriptRowProps) {
       <Link href={`/scripts/${script.id}`} className="grid min-w-0 flex-1 gap-1 py-3 pl-4">
         <span className="flex items-center gap-2">
           <span className="truncate font-medium">{script.title}</span>
-          <span className="shrink-0 rounded-md bg-secondary px-1.5 text-xs leading-5 text-muted-foreground">
-            {STATUS_LABELS[script.status]}
-          </span>
+          <StatusTag status={script.status} />
         </span>
         <span className="text-[13px] text-muted-foreground tabular-nums">
           {script.segmentCount} 格 · {script.shotCount} 镜 · {formatTotal(script.totalTenths)} 秒

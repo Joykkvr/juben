@@ -1,3 +1,4 @@
+import { api } from '@juben/contract'
 import type { Locator, Page } from '@playwright/test'
 import { caret, cell, dragShot, editorOf, openScript, openTogether, shotAt, textOf } from './editor.ts'
 import { expect, test } from './host.ts'
@@ -170,6 +171,18 @@ test('只读的人也能选中文字写评论', async ({ host }) => {
   await expect(threads(page)).toHaveCount(2)
   await threads(page).first().getByRole('button', { name: '标记已解决' }).click()
   await expect(threads(page)).toHaveCount(1)
+  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'false')
+})
+
+test('已批准的剧本也能选中文字写评论', async ({ host }) => {
+  const id = await host.script(small('甲乙丙丁戊己庚辛'))
+  const { page, call } = await host.owner()
+  await call(api.submitScript, { params: { id } })
+  await call(api.approveScript, { params: { id } })
+  await page.goto(`/scripts/${id}`)
+  await expect(page.getByText('只读', { exact: true })).toBeVisible()
+  await comment(page, cell(page, 2), 0, 1, '批准以后才发现')
+  await expect(threads(page).locator('blockquote')).toHaveText('乙')
   await expect(editorOf(page)).toHaveAttribute('contenteditable', 'false')
 })
 

@@ -256,10 +256,10 @@ reopen(scriptId: string, userId: string, finish: () => Promise<void>): Promise<v
 
 ### Task 7: 批准（页面）
 
-- [ ] **Step 1: 测试**
+- [x] **Step 1: 测试**
   - `packages/script/test/outline.test.ts` 加检查清单；`e2e/review.spec.ts`：编辑提交，弹窗列出时长不对的格、没填时长的镜、画面空的镜、谁正在写，点一条跳过去；撤回；管理员批准，另一个窗口 1 秒内变只读并看到提示，还能评论；退回后接着写。
-- [ ] **Step 2: 状态标签、按钮、弹窗**
-- [ ] **Step 3: 检查并提交**
+- [x] **Step 2: 状态标签、按钮、弹窗**
+- [x] **Step 3: 检查并提交**
 
 ### Task 8: 收尾
 

@@ -233,11 +233,11 @@
   & :is(.shot, .segment):is(:hover, .is-active, :focus-within) .block-comments {
     opacity: 1;
   }
-  /* 只读或断线时，会改内容的控件不能点；看图、评论和菜单仍然可以用。 */
-  &[contenteditable='false'] :is(.seconds-input, .shot-size, .shot-grip, .shot-add) {
+  /* 只读或断线时，会改内容的控件不能点，只用来改的收起来；看图、评论和格的菜单仍然可以用。 */
+  &[contenteditable='false'] :is(.seconds-input, .shot-size) {
     pointer-events: none;
   }
-  &[contenteditable='false'] .shot .block-more {
+  &[contenteditable='false'] :is(.shot .block-more, .shot-pick, .shot-add) {
     visibility: hidden;
   }
 }

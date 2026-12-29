@@ -15,6 +15,7 @@ import { useStore } from 'zustand'
 import { askText } from '@/components/ask.tsx'
 import { Avatar } from '@/components/avatar.tsx'
 import { UserMenu } from '@/components/shell.tsx'
+import { StatusTag } from '@/components/status-tag.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
 import { Menu, MenuItem } from '@/components/ui/menu.tsx'
@@ -23,6 +24,8 @@ import { cn } from '@/lib/cn.ts'
 import { formatClock } from '@/lib/format.ts'
 import type { Opened } from './editor/editor.ts'
 import { copyWhole, downloadExcel, downloadWhole } from './export.ts'
+import { Review } from './review.tsx'
+import type { ReviewProps } from './review.tsx'
 import { isEditable } from './session.ts'
 
 export const VIEWS = { script: '剧本', table: '分镜表', board: '故事板' } as const
@@ -35,9 +38,7 @@ const targetText = z
   .string()
   .refine((text) => targetSeconds.safeParse(parseSeconds(text)).success, '请填 0.1 到 600 之间的秒数')
 
-export interface TopBarProps {
-  scriptId: string
-  opened: Opened
+export interface TopBarProps extends ReviewProps {
   view: View
   onView: (view: View) => void
   panel: Panel | null
@@ -46,9 +47,10 @@ export interface TopBarProps {
   commentCount: number
 }
 
-export function TopBar({ scriptId, opened, view, onView, panel, onPanel, commentCount }: TopBarProps) {
+export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }: TopBarProps) {
+  const { scriptId, opened } = review
   const state = useStore(opened.session.store)
-  const { title, defaultTarget } = state
+  const { status, title, defaultTarget } = state
   const script = useQuery({
     queryKey: ['script', scriptId],
     queryFn: () => call(api.script, { params: { id: scriptId } }),
@@ -90,7 +92,8 @@ export function TopBar({ scriptId, opened, view, onView, panel, onPanel, comment
       <h1 className="max-w-72 truncate font-semibold" title={title}>
         {title}
       </h1>
-      <nav aria-label="视图" className="flex items-center gap-1 text-sm text-muted-foreground">
+      {status && <StatusTag status={status} />}
+      <nav aria-label="视图" className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
         {(Object.keys(VIEWS) as View[]).map((name, index) => (
           <Fragment key={name}>
             {index > 0 && <span aria-hidden>›</span>}
@@ -132,6 +135,7 @@ export function TopBar({ scriptId, opened, view, onView, panel, onPanel, comment
           <MenuItem onSelect={() => copyWhole(opened)}>复制全文 Markdown</MenuItem>
           <MenuItem onSelect={() => downloadExcel(opened, scriptId)}>导出分镜表 Excel</MenuItem>
         </Menu>
+        <Review key={status} {...review} />
         {isEditable(state) && (
           <Menu
             trigger={

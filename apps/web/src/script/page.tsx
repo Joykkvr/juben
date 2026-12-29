@@ -27,6 +27,7 @@ import { HistoryPanel } from './history/panel.tsx'
 import { historyKey } from './history/history.ts'
 import { leave } from './leave.ts'
 import { PasteDialog } from './paste-dialog.tsx'
+import { STATUS_NEWS } from './review.tsx'
 import { isEditable, ScriptSession } from './session.ts'
 import { TableHead } from './table-head.tsx'
 import { BatchBar, BlockMenu, ColumnMenu, EditTools, SegmentTabs } from './tools.tsx'
@@ -62,6 +63,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
         onDisconnect: () => void queryClient.invalidateQueries({ queryKey: ['me'] }),
         onComments: () => void queryClient.invalidateQueries({ queryKey: threadsKey(scriptId) }),
         onHistory: () => void queryClient.invalidateQueries({ queryKey: historyKey(scriptId) }),
+        onStatus: (status) => toast(STATUS_NEWS[status], { id: 'status' }),
         onRestored: (by) => toast(`${by}把剧本恢复到了旧版本。换掉的内容在「版本」里，随时能找回来。`),
       },
     )
@@ -110,7 +112,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
     if (opened && anchor && view !== 'board') opened.editor.reveal(anchor)
   }, [opened, view, anchor])
 
-  /** 从评论跳到正文里的那一块。故事板里没有说明文字，要换到剧本去看。 */
+  /** 从评论、提醒跳到正文里的那一块。故事板里没有说明文字，要换到剧本去看。 */
   const jumpTo = (blockId: string) => {
     if (view !== 'board') return opened!.editor.point(blockId)
     const card = document.querySelector<HTMLElement>(`[data-board] [data-id="${blockId}"]`)
@@ -133,6 +135,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
           onPanel={setPanel}
           commentCount={[...comments.values()].reduce((sum, count) => sum + count, 0)}
           outline={outline}
+          onJump={jumpTo}
           kinds={kinds}
         />
       ) : (
@@ -227,13 +230,12 @@ function addImages(editor: ScriptEditor, shotId: string, files: File[]): void {
 }
 
 interface ChromeProps extends TopBarProps {
-  outline: Outline
   kinds: readonly FieldKind[]
 }
 
 /** 正文上面的几行：顶栏、提示、格标签和工具。 */
-function Chrome({ outline, kinds, ...bar }: ChromeProps) {
-  const { opened, view } = bar
+function Chrome({ kinds, ...bar }: ChromeProps) {
+  const { opened, view, outline } = bar
   const state = useStore(opened.session.store)
   const canEdit = isEditable(state)
   const open = (blockId: string) => {

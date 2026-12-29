@@ -10,6 +10,7 @@ import { Icon } from '@/components/ui/icon.tsx'
 import { call, useAction } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { formatClock, formatDateTime, formatDay } from '@/lib/format.ts'
+import { useSignedIn } from '@/lib/me.ts'
 import type { Opened } from '../editor/editor.ts'
 import { isEditable, writersOf } from '../session.ts'
 import { SidePanel } from '../side-panel.tsx'
@@ -27,6 +28,8 @@ interface HistoryPanelProps {
 export function HistoryPanel({ scriptId, opened, onClose }: HistoryPanelProps) {
   const query = useHistory(scriptId)
   const canEdit = useStore(opened.session.store, isEditable)
+  const isApproved = useStore(opened.session.store, ({ status }) => status === 'approved')
+  const { role } = useSignedIn().user
   const [comparing, setComparing] = useState<string | null>(null)
   const { run } = useAction()
 
@@ -68,6 +71,11 @@ export function HistoryPanel({ scriptId, opened, onClose }: HistoryPanelProps) {
           <Icon icon={Bookmark02Icon} />
           存一个版本
         </Button>
+      )}
+      {isApproved && role !== 'viewer' && (
+        <p className="mb-4 px-1 text-[13px] leading-relaxed text-muted-foreground">
+          剧本已批准。管理员退回草稿以后，才能存版本和恢复。
+        </p>
       )}
       <ListState
         query={query}

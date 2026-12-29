@@ -1,6 +1,6 @@
 import { HocuspocusProviderWebsocket } from '@hocuspocus/provider'
 import { BEAT_TIMEOUT_MS, documentName, paths, presenceSchema, serverMessageSchema } from '@juben/contract'
-import type { Person, Presence, ServerMessage } from '@juben/contract'
+import type { Person, Presence, ScriptStatus, ServerMessage } from '@juben/contract'
 import { contentOf, DEFAULT_TARGET_SECONDS, FORMAT_VERSION, ScriptUndoManager } from '@juben/script'
 import * as Y from 'yjs'
 import { createStore } from 'zustand/vanilla'
@@ -18,6 +18,8 @@ export interface SessionState {
   phase: 'opening' | 'ready' | 'gone' | 'broken'
   online: boolean
   canEdit: boolean
+  /** 刚打开、主机还没说时是 null。 */
+  status: ScriptStatus | null
   /** 主机升级后：reload 可以直接刷新；locked 表示剧本格式变了，要先抄走没送到的内容。 */
   upgrade: 'none' | 'reload' | 'locked'
   title: string
@@ -42,6 +44,8 @@ export interface SessionEvents {
   /** 评论、版本可能有变化。刚连上时也会叫，断线时漏掉的通知靠它补上。 */
   onComments(): void
   onHistory(): void
+  /** 开着的时候状态变了，断线时变的也算。 */
+  onStatus(status: ScriptStatus): void
   /** 整份内容被这个人换成了旧版本。 */
   onRestored(by: string): void
 }
@@ -56,6 +60,7 @@ export class ScriptSession {
     phase: 'opening',
     online: false,
     canEdit: false,
+    status: null,
     upgrade: 'none',
     title: '',
     defaultTarget: DEFAULT_TARGET_SECONDS,
@@ -176,11 +181,13 @@ export class ScriptSession {
         this.store.setState({ save: { state: 'failed', reason: message.reason } })
         return
       case 'state': {
-        const { canEdit, title, defaultTarget } = message
+        const { canEdit, status, title, defaultTarget } = message
+        const before = this.store.getState()
         this.hostVersion = message.version
         // 又能写了：把刚才没收下的重新送一遍。
-        if (canEdit && this.store.getState().save.state === 'refused') this.provider.forceSync()
-        this.store.setState({ canEdit, title, defaultTarget, upgrade: upgradeFor(message) })
+        if (canEdit && before.save.state === 'refused') this.provider.forceSync()
+        this.store.setState({ canEdit, status, title, defaultTarget, upgrade: upgradeFor(message) })
+        if (before.status !== null && before.status !== status && !this.left) this.events.onStatus(status)
         this.events.onComments()
         this.events.onHistory()
         break
@@ -194,7 +201,7 @@ export class ScriptSession {
       case 'restored':
         // 之前的步骤都是在换掉的内容上做的，再撤销会把旧字拼回来。
         this.undo.clear()
-        this.events.onRestored(message.by)
+        if (!this.left) this.events.onRestored(message.by)
         break
       case 'gone':
         this.store.setState({ phase: 'gone', canEdit: false })
