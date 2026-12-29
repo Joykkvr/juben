@@ -16,7 +16,7 @@ export function upgradeRoutes(app: App, { upgrades }: Services): void {
 
   mount(app, api.installUpgrade, () => {
     upgrades.install()
-    return Promise.resolve(ok)
+    return Promise.resolve(upgrades.state)
   })
 
   // 升级包有两百多 MB，边收边写进硬盘，不经过内存。

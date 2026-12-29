@@ -3,6 +3,7 @@ import type { KeyObject } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { rm, stat } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
+import { UPGRADE_MARK as MARK } from './index.ts'
 
 /**
  * 升级包是一个文件：
@@ -15,7 +16,6 @@ import { pipeline } from 'node:stream/promises'
  *
  * 内网是明文 HTTP。安装前不验签，就等于让同一个网络里的任何人往所有电脑上装程序。
  */
-const MARK = 'PLUMEUP1'
 const MAX_MANIFEST_BYTES = 64 * 1024
 const SIGNATURE_BYTES = 64
 
@@ -186,6 +186,3 @@ export async function buildPackage(
   }, createWriteStream(file))
   return manifest
 }
-
-/** a 比 b 新时大于 0。1.10.0 比 1.9.0 新。 */
-export const compareVersions = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true })

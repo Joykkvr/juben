@@ -25,7 +25,7 @@ if (location.protocol === 'file:') {
     openLog: () => call('local:openLog'),
   } satisfies LocalBridge)
 } else {
-  const about = ipcRenderer.sendSync('plume:about') as Pick<ShellBridge, 'target' | 'shell' | 'isHost'>
+  const about = ipcRenderer.sendSync('plume:about') as Pick<ShellBridge, 'target' | 'version' | 'shell' | 'isHost'>
   contextBridge.exposeInMainWorld('plume', {
     ...about,
     upgrade: async (onProgress) => {

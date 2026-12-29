@@ -2,14 +2,15 @@ import { createReadStream, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { LOGIN_COOKIE, targetOf, UPGRADE_PACKAGE_PATH } from '@juben/shell'
+import { findInvite, LOGIN_COOKIE, targetOf, UPGRADE_PACKAGE_PATH } from '@juben/shell'
+import type { ShellBridge } from '@juben/shell'
 import { app, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell } from 'electron'
 import type { IpcMainInvokeEvent, MessageBoxOptions, Tray } from 'electron'
 import { Host } from './host.ts'
 import { log, logFile, openLog } from './log.ts'
 import { applicationMenu, createTray } from './menu.ts'
 import { makeWritable, placeIn, problemWith } from './place.ts'
-import { askHostId, findAddress, findInvite } from './remote.ts'
+import { askHostId, findAddress } from './remote.ts'
 import { save, settings } from './settings.ts'
 import { isInPlace } from './upgrade/mac.ts'
 import { cleanUpgrade, prepareUpgrade } from './upgrade/prepare.ts'
@@ -344,7 +345,12 @@ function listenToPages(): void {
 
   const about = JSON.parse(readFileSync(join(import.meta.dirname, 'package.json'), 'utf8')) as { shell: string }
   ipcMain.on('plume:about', (event) => {
-    event.returnValue = { target: targetOf(process), shell: about.shell, isHost: settings().use?.as === 'host' }
+    event.returnValue = {
+      target: targetOf(process),
+      version: app.getVersion(),
+      shell: about.shell,
+      isHost: settings().use?.as === 'host',
+    } satisfies Partial<ShellBridge>
   })
   answer('plume:upgrade', isHostUrl, upgradeMember)
   answer('plume:join', isHostUrl, (_event, link: string) => joinHost(link))

@@ -78,16 +78,14 @@ it('点升级就交给外壳去装；没装成时说明原因，可以再试', a
   const { owner, installFailed, dataDir } = await startTeam({ install })
   await expect(owner.call(api.installUpgrade)).rejects.toThrow('主机已经是最新的了')
   await upload(owner, await makePackage('1.1.0'))
-  await owner.call(api.installUpgrade)
+  expect(await owner.call(api.installUpgrade)).toMatchObject({ status: 'installing' })
   await owner.call(api.installUpgrade)
   expect(install.mock.calls).toEqual([[join(dataDir, 'updates', stored(dataDir)[0]!)]])
-  expect((await owner.call(api.upgrade)).status).toBe('installing')
   expect((await upload(owner, await makePackage('1.2.0')))[0]).toBe(409)
 
   installFailed('没有权限替换旧的应用')
   expect(await owner.call(api.upgrade)).toMatchObject({ status: 'ready', reason: '没有权限替换旧的应用' })
-  await owner.call(api.installUpgrade)
-  expect(await owner.call(api.upgrade)).toMatchObject({ status: 'installing', reason: null })
+  expect(await owner.call(api.installUpgrade)).toMatchObject({ status: 'installing', reason: null })
 })
 
 it('自己装不了时说明原因：不是由应用启动的，或者没有适合这台电脑的安装包', async () => {

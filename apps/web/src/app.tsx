@@ -7,12 +7,14 @@ import { Button } from './components/ui/button.tsx'
 import { messageOf, queryClient, useMe } from './lib/api.ts'
 import { MeContext } from './lib/me.ts'
 import { usePreferences } from './lib/preferences.ts'
-import { JoinPage, OwnerPage } from './pages/enter.tsx'
+import { JoinPage, NotJoined, OwnerPage } from './pages/enter.tsx'
 import { MembersPage } from './pages/members.tsx'
 import { ProjectsPage } from './pages/projects.tsx'
 import { ScriptsPage } from './pages/scripts.tsx'
 import { TrashPage } from './pages/trash.tsx'
 import { ScriptPage } from './script/page.tsx'
+import { UpgradePage } from './upgrade/page.tsx'
+import { UpgradeProgress } from './upgrade/waiting.tsx'
 
 export function App() {
   const theme = usePreferences((state) => state.theme)
@@ -20,6 +22,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <Entry />
       <Asker />
+      <UpgradeProgress />
       <Toaster position="bottom-center" theme={theme} />
     </QueryClientProvider>
   )
@@ -44,6 +47,7 @@ function SignedIn() {
           <Route path="/projects/:id">{({ id }) => <ScriptsPage key={id} projectId={id} />}</Route>
           <Route path="/scripts/:id">{({ id }) => <ScriptPage key={id} scriptId={id} />}</Route>
           {role === 'admin' && <Route path="/members" component={MembersPage} />}
+          {role === 'admin' && <Route path="/upgrade" component={UpgradePage} />}
           {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
           <Route>
             <Redirect to="/" replace />
@@ -63,9 +67,5 @@ function SignedIn() {
       </Notice>
     )
   }
-  return (
-    <Notice title="这台电脑还没有加入">
-      <p className="text-muted-foreground">请管理员在「成员」页给你发一个邀请链接，用浏览器打开就能进来。</p>
-    </Notice>
-  )
+  return <NotJoined />
 }

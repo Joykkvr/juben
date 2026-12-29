@@ -437,7 +437,7 @@ export const api = {
   /** 只读的人也要看：他们的应用也要升级。 */
   upgrade: route({ method: 'GET', path: '/api/upgrade', access: 'viewer', response: upgradeSchema }),
   /** 主机装上放好的升级包，然后重新启动。 */
-  installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: ok }),
+  installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: upgradeSchema }),
 }
 
 /** 不走 JSON 的接口：上传、下载。 */

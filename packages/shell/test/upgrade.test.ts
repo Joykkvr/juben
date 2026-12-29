@@ -3,7 +3,7 @@ import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { buildPackage, checkPackage, compareVersions, extractInstaller, peekPackage } from '../src/upgrade.ts'
+import { buildPackage, checkPackage, extractInstaller, peekPackage } from '../src/upgrade.ts'
 
 const directory = mkdtempSync(join(tmpdir(), 'plume-package-'))
 afterAll(() => rmSync(directory, { recursive: true, force: true }))
@@ -81,10 +81,4 @@ it('不是升级包、签名不对、改过、不完整的都不收，也不留�
 it('排在前面的安装包坏了，也不会取后面的', async () => {
   const file = broken('first', (bytes) => void (bytes[good.length - windows.length - 1]! ^= 1))
   await expect(extract(file, 'win32-x64')).rejects.toThrow('对不上')
-})
-
-it('按数字比版本', () => {
-  expect(compareVersions('0.10.0', '0.9.9')).toBeGreaterThan(0)
-  expect(compareVersions('0.3.0', '0.3.1')).toBeLessThan(0)
-  expect(compareVersions('1.0.0', '1.0.0')).toBe(0)
 })

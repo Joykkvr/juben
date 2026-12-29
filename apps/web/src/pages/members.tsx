@@ -179,7 +179,7 @@ function InviteDialog({ invite, onClose }: { invite: Invite; onClose: () => void
     <Dialog
       onClose={onClose}
       title="把链接发给同事"
-      description={`在公司内网里用浏览器打开就能加入。只能用一次，${formatDateTime(invite.expiresAt)} 前有效。关掉这个窗口后看不到了，需要时可以再发一个。`}
+      description={`同事装好 Plume，选「加入已有的主机」，把它粘贴进去；用浏览器打开也可以。只能用一次，${formatDateTime(invite.expiresAt)} 前有效。关掉这个窗口后看不到了，需要时可以再发一个。`}
     >
       {invite.links.length > 1 && (
         <p className="text-[13px] text-muted-foreground">这台主机有几个内网地址，第一个打不开时换下一个。</p>

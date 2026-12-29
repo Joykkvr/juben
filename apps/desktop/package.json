@@ -5,6 +5,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@juben/contract": "workspace:*",
     "@juben/shell": "workspace:*",
     "@playwright/test": "1.66.1",
     "electron": "45.8.2",

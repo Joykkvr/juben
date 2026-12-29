@@ -29,9 +29,12 @@ export const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 5_000,
+      // 主机在内网，常常就是这台电脑。系统说没有网络时也照样能用，不能等它。
+      networkMode: 'always',
+      refetchOnReconnect: true,
       retry: (count, error) => error instanceof RequestError && error.code === 'offline' && count < 2,
     },
-    mutations: { onSuccess: () => refresh() },
+    mutations: { networkMode: 'always', onSuccess: () => refresh() },
   },
 })
 

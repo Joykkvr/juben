@@ -1,15 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, it } from 'vitest'
-import { askHostId, findAddress, findInvite } from '../src/remote.ts'
-
-it('从一段话里找出邀请链接', () => {
-  const link = 'http://192.168.1.10:5190/join#aB3_-x'
-  expect(findInvite(`小林，点这个加入：${link} 7 天内有效`)).toBe(link)
-  expect(findInvite(link)).toBe(link)
-  expect(findInvite('http://192.168.1.10:5190/')).toBeNull()
-  expect(findInvite('随便写的')).toBeNull()
-})
+import { askHostId, findAddress } from '../src/remote.ts'
 
 it('地址可以只写 IP，也可以贴整个链接', () => {
   expect(findAddress(' 192.168.1.10 ')).toBe('http://192.168.1.10:5190')

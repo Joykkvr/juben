@@ -104,7 +104,8 @@ test('主机启动不了时显示原因，解决以后点「再试一次」', as
 
 test('重新选择用途：先问，主机停下，数据还在，再选同一个位置接着用', async ({ computer }) => {
   const page = await computer.becomeHost()
-  await page.evaluate(() => (window as unknown as { plume: { chooseAgain(): Promise<void> } }).plume.chooseAgain())
+  await page.getByRole('button', { name: '老张，外观设置' }).click()
+  await page.getByRole('menuitem', { name: '重新选择这台电脑的用途…' }).click()
   await expect(page.getByText('这台电脑怎么用？')).toBeVisible()
   expect(await computer.read('asked')).toEqual(['重新选择这台电脑的用途？'])
   await expect(fetch(`http://127.0.0.1:${computer.port}/health`)).rejects.toThrow()

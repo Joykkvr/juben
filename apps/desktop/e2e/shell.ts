@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { api, createClient } from '@juben/contract'
 import { _electron, expect, test as base } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
 import electronPath from 'electron'
@@ -191,23 +192,23 @@ export class RemoteHost {
     await exited
   }
 
-  async post(path: string, body: unknown): Promise<Record<string, unknown>> {
-    const headers = { 'content-type': 'application/json', origin: this.url, cookie: this.cookie }
-    const response = await fetch(this.url + path, { method: 'POST', headers, body: JSON.stringify(body) })
-    if (!response.ok) throw new Error(`${path} ${response.status} ${await response.text()}`)
-    this.cookie ||= response.headers.get('set-cookie')!.split(';')[0]!
-    return response.json()
-  }
+  /** 用管理员的身份调主机的接口。 */
+  readonly call = createClient(async (path, init) => {
+    const headers = { ...(init.headers as Record<string, string>), origin: this.url, cookie: this.cookie }
+    const response = await fetch(this.url + path, { ...init, headers })
+    this.cookie ||= response.headers.get('set-cookie')?.split(';')[0] ?? ''
+    return response
+  })
 
   async setUp(): Promise<void> {
     const setup = { teamName: '青禾', name: '老张' }
-    await this.post('/api/owner', { key: OWNER_KEY, deviceName: '主机', setup })
+    await this.call(api.owner, { body: { key: OWNER_KEY, deviceName: '主机', setup } })
   }
 
   /** 一条能在这台电脑上用的邀请链接。 */
   async invite(name: string): Promise<string> {
-    const { links } = await this.post('/api/members', { name, role: 'editor' })
-    return `${this.url}/join#${(links as string[])[0]!.split('#')[1]}`
+    const { links } = await this.call(api.createMember, { body: { name, role: 'editor' } })
+    return `${this.url}/join#${links[0]!.split('#')[1]}`
   }
 }
 

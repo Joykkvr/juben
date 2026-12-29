@@ -22,6 +22,7 @@ import { Menu, MenuItem } from '@/components/ui/menu.tsx'
 import { call } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { formatClock } from '@/lib/format.ts'
+import { UpgradeButton } from '@/upgrade/button.tsx'
 import type { Opened } from './editor/editor.ts'
 import { copyWhole, downloadExcel, downloadWhole } from './export.ts'
 import { Review } from './review.tsx'
@@ -145,6 +146,7 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
             <MenuItem onSelect={retarget}>每格默认 {formatSeconds(defaultTarget)} 秒…</MenuItem>
           </Menu>
         )}
+        <UpgradeButton isCompact />
         <UserMenu />
       </div>
     </header>

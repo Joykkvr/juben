@@ -3,6 +3,12 @@
 export const DEFAULT_PORT = 5190
 /** 整个升级包：管理员往这里传，其他人的应用从这里取。 */
 export const UPGRADE_PACKAGE_PATH = '/api/upgrade/package'
+/** 升级包开头的 8 个字节。 */
+export const UPGRADE_MARK = 'PLUMEUP1'
+/** a 比 b 新时大于 0。1.10.0 比 1.9.0 新。 */
+export const compareVersions = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true })
+/** 从粘贴的文字里找出邀请链接。同事发来的消息里常常还有别的话。 */
+export const findInvite = (text: string): string | null => /http:\/\/[^\s/]+\/join#[\w-]+/i.exec(text)?.[0] ?? null
 
 /** 主机告诉外壳的。 */
 export type HostMessage =
@@ -24,6 +30,8 @@ export type ShellMessage =
 export interface ShellBridge {
   /** 这台电脑是哪一种，和升级包里的安装包对应。 */
   target: string
+  /** 装在这台电脑上的是哪一版。只有外壳变了才重新装，所以常常比主机的旧。 */
+  version: string
   /** 外壳的代码标识，变了才需要在这台电脑上装新版。 */
   shell: string
   /** 主机那台电脑的外壳跟着主机一起升级，不用单独升。 */

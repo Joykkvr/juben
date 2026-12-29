@@ -1,17 +1,24 @@
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useRoute } from 'wouter'
+import { useAction } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { useSignedIn } from '@/lib/me.ts'
+import { plume, viaShell } from '@/lib/plume.ts'
 import { usePreferences } from '@/lib/preferences.ts'
+import { isHalfDone, isOutdated, reloadFor } from '@/lib/version.ts'
+import { UpgradeButton } from '@/upgrade/button.tsx'
+import { useUpgrade } from '@/upgrade/upgrade.ts'
 import { Avatar } from './avatar.tsx'
 import { Wordmark } from './brand.tsx'
-import { Menu, MenuCheck, MenuLabel } from './ui/menu.tsx'
+import { Menu, MenuCheck, MenuItem, MenuLabel, MenuSeparator } from './ui/menu.tsx'
 
 const THEMES = { system: '跟随系统', light: '浅色', dark: '深色' } as const
 
 export function UserMenu() {
   const { user } = useSignedIn()
   const theme = usePreferences((state) => state.theme)
+  const { run } = useAction()
   return (
     <Menu
       trigger={
@@ -26,6 +33,9 @@ export function UserMenu() {
           {THEMES[name]}
         </MenuCheck>
       ))}
+      <MenuSeparator />
+      {plume && <MenuItem onSelect={() => run(() => viaShell(plume!.chooseAgain()))}>重新选择这台电脑的用途…</MenuItem>}
+      <MenuLabel>Plume {__APP_VERSION__}</MenuLabel>
     </Menu>
   )
 }
@@ -51,9 +61,19 @@ interface ShellProps {
   children: ReactNode
 }
 
+/** 主机升级以后，这里的页面也换成新的。剧本页要先看内容存好没有，由它自己决定。 */
+function useFreshPage(): void {
+  const { data, dataUpdatedAt } = useUpgrade()
+  const version = data?.version
+  useEffect(() => {
+    if (version !== undefined && isOutdated(version) && !isHalfDone()) reloadFor(version)
+  }, [version, dataUpdatedAt])
+}
+
 /** 首页、成员、回收站共用的外框。剧本页自己排版，不用它。 */
 export function Shell({ title, actions, children }: ShellProps) {
   const { user, teamName } = useSignedIn()
+  useFreshPage()
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-13 shrink-0 items-center gap-1 border-b bg-panel px-4">
@@ -68,11 +88,17 @@ export function Shell({ title, actions, children }: ShellProps) {
           </NavLink>
         )}
         {user.role === 'admin' && (
-          <NavLink href="/members" pattern="/members">
-            成员
-          </NavLink>
+          <>
+            <NavLink href="/members" pattern="/members">
+              成员
+            </NavLink>
+            <NavLink href="/upgrade" pattern="/upgrade">
+              升级
+            </NavLink>
+          </>
         )}
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-3">
+          <UpgradeButton />
           <UserMenu />
         </div>
       </header>

@@ -56,16 +56,31 @@ test('主机没开时说清楚，开了以后能重试', async ({ host }) => {
   expect(await host.owner().then(({ call }) => call(api.members))).toHaveLength(2)
 })
 
+test('主机就是这台电脑时，断了网也照样能用', async ({ host }) => {
+  const { page } = await host.owner()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+  await page.getByRole('button', { name: '新建项目' }).first().click()
+  await page.getByLabel('项目名').fill('断网时建的')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('link', { name: /断网时建的/ })).toBeVisible()
+})
+
 test('窗口窄、一起写的人多，顶栏也放得下', async ({ host }) => {
   const id = await host.script(small('甲'), '第一季第三集之小猫丁和朋友们坐火车去很远的海边看日出')
   const { page } = await host.owner()
   const others = await Promise.all(['小林', '阿青', '小陈', '老李', '阿紫'].map((name) => host.member(name)))
+  // 有新版时又多一个按钮。
+  const now = await (await host.owner()).call(api.upgrade)
+  const newer = { ...now, package: { version: '99.10.10', installers: [] }, status: 'ready' }
+  await page.route('**/api/upgrade', (route) => route.fulfill({ json: newer }))
   await Promise.all([page, ...others.map((other) => other.page)].map((one) => openScript(one, id)))
   await expect(page.getByLabel(/^在线/)).toContainText('+2')
   await page.setViewportSize({ width: 1100, height: 760 })
   const bar = page.getByRole('banner')
   expect(await bar.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0)
   expect((await bar.getByRole('heading').boundingBox())!.width).toBeGreaterThan(120)
-  for (const name of ['评论', '版本', '导出', '提交批准'])
+  for (const name of ['评论', '版本', '导出', '提交批准', '升级到 99.10.10'])
     await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
 })

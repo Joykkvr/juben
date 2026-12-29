@@ -1,3 +1,4 @@
+import { api } from '@juben/contract'
 import { expect, test } from './shell.ts'
 
 test('粘贴邀请链接加入；关掉窗口就退出；再打开自动登录', async ({ computer, remote }) => {
@@ -55,6 +56,20 @@ test('填的新地址是另一台主机时不能用；端口上不是 Plume 时�
   await page.waitForTimeout(6000)
   await expect(page.getByLabel('主机换了地址？')).toHaveValue(`127.0.0.1:${other.port}`)
   await expect(page.getByRole('alert').filter({ visible: true })).toContainText('这是另一台主机')
+})
+
+test('被移出以后，在应用里粘贴新的邀请链接就能再进来', async ({ computer, remote }) => {
+  const page = await computer.join(await remote.invite('小林'))
+  const member = (await remote.call(api.members)).find(({ name }) => name === '小林')!
+  await remote.call(api.updateMember, { params: { id: member.id }, body: { disabled: true } })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '这台电脑还没有加入' })).toBeVisible()
+  await page.getByLabel('邀请链接').fill(await remote.invite('小陈'))
+  await page.getByRole('button', { name: '加入' }).click()
+  await expect(page.getByRole('heading', { name: '加入「青禾」' })).toBeVisible()
+  await expect(page.getByLabel('给这台电脑起个名字')).toHaveValue(/上的 Plume$/)
+  await page.getByRole('button', { name: '加入' }).click()
+  await expect(page.getByRole('button', { name: /小陈/ })).toBeVisible()
 })
 
 test('页面上有没存好的内容时，关窗口前会问', async ({ computer, remote }) => {

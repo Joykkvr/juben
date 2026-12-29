@@ -8,9 +8,6 @@ export function findAddress(text: string): string | null {
   return match && `http://${match[1]}:${match[2] ?? DEFAULT_PORT}`
 }
 
-/** 从粘贴的文字里找出邀请链接。同事发来的消息里常常还有别的话。 */
-export const findInvite = (text: string): string | null => /http:\/\/[^\s/]+\/join#[\w-]+/i.exec(text)?.[0] ?? null
-
 /** 问这个地址上的主机是哪一台。连不上、不是 Plume 时抛出原因。 */
 export async function askHostId(url: string): Promise<string> {
   const response = await fetch(`${url}/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) }).catch(() => null)

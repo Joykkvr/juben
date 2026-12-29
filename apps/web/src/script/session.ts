@@ -12,6 +12,7 @@ import {
 import type { Node as PMNode } from '@tiptap/pm/model'
 import * as Y from 'yjs'
 import { createStore } from 'zustand/vanilla'
+import { isHalfDone, isOutdated, reloadFor } from '@/lib/version.ts'
 import { PausableProvider } from './provider.ts'
 
 export type SaveState =
@@ -58,11 +59,6 @@ export interface SessionEvents {
   /** 整份内容被这个人换成了旧版本。自己断线时写的还没送到的，换之前的样子在 unsent 里。 */
   onRestored(by: string, unsent: PMNode | null): void
 }
-
-/** 开着弹窗、评论写到一半、秒数还没填完，这时候不能自己刷新页面。 */
-const isHalfDone = (): boolean =>
-  document.querySelector('[role=dialog], textarea:focus, textarea:not(:placeholder-shown), .seconds-input:focus') !==
-  null
 
 /** 一份打开的剧本：和主机的连接、保存状态、在线的人、撤销。 */
 export class ScriptSession {
@@ -250,8 +246,7 @@ export class ScriptSession {
       this.store.setState({ save: { state: 'saving' } })
     }
     if (upgrade === 'reload' && online && settled && !this.left && !this.provider.isPaused && !isHalfDone()) {
-      sessionStorage.setItem(RELOADED, this.hostVersion)
-      location.reload()
+      reloadFor(this.hostVersion)
     }
   }
 
@@ -267,11 +262,8 @@ export class ScriptSession {
   }
 }
 
-const RELOADED = 'juben:reloaded-for'
-
-/** 同一个版本只自动刷新一次，免得主机给的页面不对时无限刷新。 */
 function upgradeFor({ version, format }: { version: string; format: number }): SessionState['upgrade'] {
   if (version === __APP_VERSION__) return 'none'
   if (format !== FORMAT_VERSION) return 'locked'
-  return sessionStorage.getItem(RELOADED) === version ? 'none' : 'reload'
+  return isOutdated(version) ? 'reload' : 'none'
 }

@@ -54,6 +54,9 @@ importers:
 
   apps/desktop:
     devDependencies:
+      '@juben/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
       '@juben/shell':
         specifier: workspace:*
         version: link:../../packages/shell
