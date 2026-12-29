@@ -52,22 +52,27 @@ export const visuals = async (page: Page): Promise<string[]> =>
 
 /** 把光标放到一段文字的开头或末尾。 */
 export async function caret(target: Locator, edge: 'start' | 'end' = 'end'): Promise<void> {
-  await target.evaluate(async (element, toStart) => {
-    // 编辑器刚拿到焦点时，会把自己记着的光标位置放回来。等它放完再改，不然刚放好的光标又跳走。
-    const editor = element.closest<HTMLElement>('.script-editor')!
-    if (document.activeElement !== editor) {
-      editor.focus()
-      await new Promise((done) => setTimeout(done, 50))
-    }
-    const range = document.createRange()
-    range.selectNodeContents(element)
-    range.collapse(toStart)
-    const selection = getSelection()!
-    selection.removeAllRanges()
-    selection.addRange(range)
-  }, edge === 'start')
-  // 编辑器要等浏览器通知选区变了。
-  await target.page().waitForTimeout(50)
+  const place = () =>
+    target.evaluate(async (element, toStart) => {
+      const settle = () => new Promise((done) => setTimeout(done, 50))
+      // 编辑器刚拿到焦点时，会把自己记着的光标位置放回来。等它放完再改，不然刚放好的光标又跳走。
+      const editor = element.closest<HTMLElement>('.script-editor')!
+      if (document.activeElement !== editor) {
+        editor.focus()
+        await settle()
+      }
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      range.collapse(toStart)
+      const selection = getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      // 编辑器要等浏览器通知选区变了。
+      await settle()
+      return element.contains(selection.anchorNode)
+    }, edge === 'start')
+  // 还没等到通知，别人的改动先到了，编辑器会把光标放回旧位置，那就再放一次。
+  while (!(await place())) continue
 }
 
 /** 模拟中文输入法：先出现拼音，选字后变成汉字。 */

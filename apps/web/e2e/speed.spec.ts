@@ -6,6 +6,10 @@ import type { Person } from './host.ts'
 import { expect, test } from './host.ts'
 import { fixture } from './samples.ts'
 
+/** 办公电脑上的标准。GitHub 的机器只有两个核，还同时跑着主机、两个页面和测试程序，所以放宽。 */
+const MAX_KEY_MS = process.env.CI ? 100 : 50
+const MAX_OPEN_MS = process.env.CI ? 6_000 : 3_000
+
 /** 每一镜都写一条评论。 */
 async function commentAll({ call }: Person, id: string): Promise<void> {
   const [first] = await call(api.history, { params: { id } })
@@ -55,12 +59,12 @@ test('300 镜，每镜都有评论：3 秒内打开，每次按键处理时间�
   await expect(a.locator('.shot')).toHaveCount(306)
   await expect(a.locator('.shot .comment-mark')).toHaveCount(306)
   // 两个人同时打开，一共不超过一个人的上限。
-  expect(Date.now() - started).toBeLessThan(3_000)
+  expect(Date.now() - started).toBeLessThan(MAX_OPEN_MS)
 
   const check = async () => {
     const costs = await typeTogether(a, b)
     expect(costs.length).toBeGreaterThan(15)
-    expect(costs[Math.floor(costs.length / 2)]).toBeLessThan(50)
+    expect(costs[Math.floor(costs.length / 2)]).toBeLessThan(MAX_KEY_MS)
   }
   await check()
   // 右边列着 306 条评论时也一样。
