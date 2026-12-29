@@ -31,6 +31,8 @@ export class Peer {
     class SocketWithCookie extends WebSocket {
       constructor(url: string) {
         super(url, { headers: { cookie: computer.cookie, origin: computer.origin } })
+        // 收尾时可能还在重连，没连上就关会报错。协作库这时已经不听了，得有人接着，不然整轮测试算失败。
+        this.on('error', () => {})
       }
     }
     this.socket = new HocuspocusProviderWebsocket({
