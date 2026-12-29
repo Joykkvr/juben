@@ -175,10 +175,10 @@ model ScriptEvent {
 
 ### Task 3: 对比和写回
 
-- [ ] **Step 1: 测试**
+- [x] **Step 1: 测试**
   - `test/compare.test.ts`：新增、删除、改动、移动各一条；整格移动只算格移动，里面的镜不算；取消一格、插入一格时里面的镜不算移动；时长、景别、参考图、各类文字；只改了格式；空行不算；列表和表格里的文字；同一份内容比出来没有变化；随机改 300 次，新增、删除、移动、没变的加起来正好是全部内容块。
   - `test/rewrite.test.ts`：随机两份内容互相换 300 次，换完和目标完全一样；没变的块还是原来那一块，别人同时在里面打的字还在；编号不重复。
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 ```ts
 // compare.ts
@@ -186,7 +186,8 @@ export interface TextPart { type: 'same' | 'added' | 'removed'; text: string }
 export function compareText(before: string, after: string): TextPart[]
 
 export interface Change {
-  id: string
+  /** 只用来区分各条。 */
+  key: string
   /** 「第 3 镜」「格」「说明文字」 */
   title: string
   kind: 'added' | 'removed' | 'changed' | 'same'
@@ -195,6 +196,8 @@ export interface Change {
   details: { label: string; parts: TextPart[] }[]
   /** 字没变，只改了粗体、标题级别这些。 */
   formatOnly: boolean
+  /** details 里没有文字时，写出开头几个字，好认出是哪一块。 */
+  hint: string
 }
 export interface ChangeGroup { title: string; changes: Change[] }
 export interface Comparison { groups: ChangeGroup[]; added: number; removed: number; moved: number; changed: number }
@@ -208,7 +211,7 @@ export function rewriteContent(ydoc: Y.Doc, target: PMNode): void
   - 字的对比按字来，两处改动中间不到三个字的相同部分并进改动里，不然大改的一段会碎得没法读。
   - 写回：最外层按编号对应，顺序没变的块留着，里面不一样的原地改，其余删掉重放。
 
-- [ ] **Step 3: 检查并提交**
+- [x] **Step 3: 检查并提交**
 
 ### Task 4: 版本（主机）
 

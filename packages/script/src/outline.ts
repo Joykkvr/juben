@@ -1,7 +1,7 @@
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { FIELD_KINDS, toKind, toSize } from './kinds.ts'
 import type { FieldKind, ShotSize } from './kinds.ts'
-import { toTenths } from './seconds.ts'
+import { formatTotal, toTenths } from './seconds.ts'
 
 export interface ShotContent {
   id: string
@@ -127,4 +127,40 @@ export function buildOutline(doc: PMNode, defaultTarget: number): Outline {
     shotCount: segments.reduce((sum, segment) => sum + segment.shots.length, 0),
     totalTenths: segments.reduce((sum, segment) => sum + segment.totalTenths, 0),
   }
+}
+
+/** 每一格、每一镜怎么称呼：「A · 室内」「A · 室内 · 第 3 镜」。按位置查。 */
+export function namesOf({ segments }: Outline): Map<number, string> {
+  const names = new Map<number, string>()
+  for (const { id, title, pos, shots } of segments) {
+    const name = title || '没有标题的格'
+    if (id !== null) names.set(pos, name)
+    for (const shot of shots) names.set(shot.pos, `${name} · 第 ${shot.no} 镜`)
+  }
+  return names
+}
+
+export interface Concern {
+  /** 哪一格或哪一镜，点了跳过去。 */
+  id: string
+  name: string
+  problem: string
+}
+
+/** 提交和批准之前提醒的地方：合计不对的格、没填时长的镜、画面为空的镜。 */
+export function concernsOf(outline: Outline): Concern[] {
+  const names = namesOf(outline)
+  const concerns: Concern[] = []
+  for (const { id, pos, status, totalTenths, targetTenths, shots } of outline.segments) {
+    if (id !== null && status === 'mismatch') {
+      const problem = `合计 ${formatTotal(totalTenths)} 秒，目标 ${formatTotal(targetTenths)} 秒`
+      concerns.push({ id, name: names.get(pos)!, problem })
+    }
+    for (const shot of shots) {
+      const problems = [shot.seconds === null && '没填时长', shot.texts.visual.length === 0 && '画面是空的']
+      const problem = problems.filter(Boolean).join('，')
+      if (problem) concerns.push({ id: shot.id, name: names.get(shot.pos)!, problem })
+    }
+  }
+  return concerns
 }

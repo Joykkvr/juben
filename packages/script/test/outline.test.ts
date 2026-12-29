@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildOutline, detectSize, formatSeconds, formatTotal, newId, parseSeconds } from '../src/index.ts'
+import { buildOutline, concernsOf, detectSize, formatSeconds, formatTotal, newId, parseSeconds } from '../src/index.ts'
 import { doc, field, image, p, segment, shot } from './build.ts'
 
 describe('时长', () => {
@@ -93,4 +93,24 @@ it('编号不重复，只含小写字母和数字', () => {
   const ids = new Set(Array.from({ length: 2000 }, newId))
   expect(ids.size).toBe(2000)
   expect([...ids].every((id) => /^[0-9a-z]{16}$/.test(id))).toBe(true)
+})
+
+it('提交前要提醒的：合计不对的格、没填时长的镜、画面为空的镜，按先后排', () => {
+  const script = doc(
+    shot({ id: '散', seconds: null }, field('visual', '还没分格')),
+    segment('A · 白天', 'A', 5),
+    shot({ id: '甲', seconds: 3 }, field('visual', '它站着')),
+    shot({ id: '乙', seconds: 3 }, field('visual', '  '), field('sound', '风声')),
+    segment('', 'B', 5),
+    shot({ id: '丙', seconds: null }, field('visual', '')),
+    segment('C', 'C', 3),
+    shot({ id: '丁', seconds: 3 }, field('visual', '没问题')),
+    segment('空的格', 'D'),
+  )
+  expect(concernsOf(buildOutline(script, 15)).map(({ id, name, problem }) => `${id} ${name}：${problem}`)).toEqual([
+    '散 未分格 · 第 1 镜：没填时长',
+    'A A · 白天：合计 6.0 秒，目标 5.0 秒',
+    '乙 A · 白天 · 第 2 镜：画面是空的',
+    '丙 没有标题的格 · 第 1 镜：没填时长，画面是空的',
+  ])
 })

@@ -1,0 +1,46 @@
+import type { Node as PMNode } from '@tiptap/pm/model'
+import { updateYFragment } from '@tiptap/y-tiptap'
+import * as Y from 'yjs'
+import { longestRun } from './order.ts'
+import { contentOf } from './ydoc.ts'
+
+/** 列表、表格自己没有编号，用里面第一段的。 */
+function idOf(node: PMNode): string {
+  let id = String(node.attrs.id ?? '')
+  node.descendants((child) => {
+    id ||= String(child.attrs.id ?? '')
+    return !id
+  })
+  return id
+}
+
+function idIn(element: Y.XmlElement): string {
+  const own = element.getAttribute('id')
+  if (own) return own
+  for (const child of element.toArray()) {
+    const id = child instanceof Y.XmlElement ? idIn(child) : ''
+    if (id) return id
+  }
+  return ''
+}
+
+/**
+ * 把正文换成另一份内容，恢复旧版本时用。
+ * 没变的、没挪的内容块原样留着，别人正在里面打的字不会丢；其余的删掉重放。
+ */
+export function rewriteContent(ydoc: Y.Doc, target: PMNode): void {
+  const content = contentOf(ydoc)
+  ydoc.transact(() => {
+    const blocks = content.toArray() as Y.XmlElement[]
+    const places = new Map(blocks.map((block, i) => [`${block.nodeName} ${idIn(block)}`, i]))
+    const wanted = target.children.map((node) => places.get(`${node.type.name} ${idOf(node)}`) ?? -1)
+    const found = wanted.flatMap((place, i) => (place >= 0 ? [i] : []))
+    const staying = new Set([...longestRun(found.map((i) => wanted[i]!))].map((n) => found[n]!))
+    const kept = new Set([...staying].map((i) => wanted[i]!))
+    for (let i = blocks.length - 1; i >= 0; i -= 1) if (!kept.has(i)) content.delete(i, 1)
+    target.children.forEach((node, i) => {
+      if (!staying.has(i)) content.insert(i, [new Y.XmlElement(node.type.name)])
+      updateYFragment(ydoc, content.get(i) as Y.XmlElement, node, { mapping: new Map(), isOMark: new Map() })
+    })
+  })
+}
