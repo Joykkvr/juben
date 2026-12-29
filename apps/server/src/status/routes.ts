@@ -5,7 +5,9 @@ import type { App } from '../http.ts'
 import { lanUrls } from '../members/addresses.ts'
 import type { Services } from '../services.ts'
 
-export function statusRoutes(app: App, { db, collab, visitors, dataDir, port }: Services): void {
+const ok = { ok: true } as const
+
+export function statusRoutes(app: App, { db, collab, visitors, backups, dataDir, port }: Services): void {
   mount(app, api.hostStatus, async () => {
     const { opened } = collab
     const writers = [...opened.values()].flatMap(({ userIds }) => userIds)
@@ -33,6 +35,12 @@ export function statusRoutes(app: App, { db, collab, visitors, dataDir, port }: 
       lastSave: last && { at: last.updatedAt.toISOString(), title: last.title },
       unsaved: live.flatMap(({ id, title, failure }) => (failure ? [{ id, title, reason: failure }] : [])),
       disk: { directory: dataDir, freeBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize },
+      backup: backups.state,
     }
+  })
+
+  mount(app, api.backUp, () => {
+    backups.now()
+    return Promise.resolve(ok)
   })
 }

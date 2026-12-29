@@ -1,10 +1,12 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
 import { expect, it } from 'vitest'
 import { migrate } from '../src/db/migrate.ts'
 import { openDatabase } from '../src/db/open.ts'
+import { startHost, startTeam } from './harness.ts'
+import { open } from './peer.ts'
 import { temporaryDirectory } from './temporary.ts'
 
 const MIGRATIONS = fileURLToPath(new URL('../prisma/migrations', import.meta.url))
@@ -33,9 +35,20 @@ const tables = (file: string) => {
   return names
 }
 
+/** 把一张表或者一个索引在文件里的第一页清掉，像硬盘坏了一处。返回坏了以后的文件内容。 */
+function damage(file: string, name: string): Buffer {
+  const db = new Database(file, { readonly: true })
+  const page = db.prepare<[string], number>('SELECT rootpage FROM sqlite_master WHERE name = ?').pluck().get(name)!
+  const size = db.pragma('page_size', { simple: true }) as number
+  db.close()
+  const bytes = readFileSync(file).fill(0, (page - 1) * size, page * size)
+  writeFileSync(file, bytes)
+  return bytes
+}
+
 it('第一次打开建好全部表，再打开不重复执行', () => {
   const { file, upgrade } = database()
-  expect(upgrade(MIGRATIONS)).toEqual(['0001_init', '0002_comments', '0003_versions'])
+  expect(upgrade(MIGRATIONS)).toEqual(['0001_init', '0002_comments', '0003_versions', '0004_content_sha256'])
   expect(tables(file)).toEqual(
     expect.arrayContaining(['users', 'devices', 'invites', 'projects', 'scripts', 'script_docs', 'assets', 'settings']),
   )
@@ -91,10 +104,45 @@ it('升级前的副本只留最近 3 份', () => {
   )
 })
 
+it('已经坏了的不升级，免得坏得更多', async () => {
+  const { dataDir, write, close } = await startTeam()
+  await write('第一集')
+  await close()
+  const file = join(dataDir, 'plume.db')
+  const damaged = damage(file, 'versions_script_id_created_at_idx')
+  await expect(openDatabase(dataDir, withExtraMigration('DROP TABLE comments;'))).rejects.toThrow('请从备份恢复')
+  expect(readFileSync(file).equals(damaged)).toBe(true)
+})
+
 it('数据比应用新时拒绝打开', () => {
   const { upgrade } = database()
   upgrade(withExtraMigration('CREATE TABLE extra (id TEXT);'))
   expect(() => upgrade(MIGRATIONS)).toThrow('请安装新版应用')
+})
+
+it.each(['settings', 'users', 'devices_key_hash_key', 'projects', 'scripts_project_id_idx'])(
+  '%s 坏了就没有人进得来，或者找不到剧本，启动时说明要从备份恢复',
+  async (name) => {
+    const { dataDir, write, close } = await startTeam()
+    await write('第一集')
+    await close()
+    const file = join(dataDir, 'plume.db')
+    const damaged = damage(file, name)
+    await expect(startHost(dataDir)).rejects.toThrow('剧本数据损坏了，打不开')
+    expect(readFileSync(file).equals(damaged)).toBe(true)
+  },
+)
+
+it('只坏了以前的版本时照常启动，剧本还能写', async () => {
+  const { dataDir, write, close } = await startTeam()
+  const { id } = await write('第一集')
+  await close()
+  damage(join(dataDir, 'plume.db'), 'versions')
+  const { owner, enter } = await startHost(dataDir)
+  await enter()
+  const peer = await open(owner, id).ready()
+  peer.type(0, '门开了。')
+  await peer.saved()
 })
 
 it('同一份数据不能被两个主机同时使用，关掉之后可以再打开', async () => {

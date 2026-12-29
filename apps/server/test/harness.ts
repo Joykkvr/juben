@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { join } from 'node:path'
-import { api, createClient } from '@juben/contract'
+import { api, createClient, paths } from '@juben/contract'
 import type { Role } from '@juben/contract'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import Database from 'better-sqlite3'
@@ -95,7 +95,24 @@ export class Computer {
   }
 }
 
-type HostOptions = Partial<Pick<ServerOptions, 'versionEveryMs' | 'version' | 'install'>>
+/** 最小的一张图片。后面多几个字节还是图片，用来造出不一样的。 */
+export const PNG = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
+  (char) => char.charCodeAt(0),
+)
+
+export function upload(computer: Computer, image: BlobPart, thumbnail: BlobPart = PNG) {
+  const form = new FormData()
+  form.set('image', new File([image], '../../坏名字.png', { type: 'image/png' }))
+  form.set('thumbnail', new File([thumbnail], 't.png'))
+  form.set('width', '1')
+  form.set('height', '1')
+  return computer.fetch(paths.assets, { method: 'POST', body: form })
+}
+
+type HostOptions = Partial<
+  Pick<ServerOptions, 'versionEveryMs' | 'version' | 'install' | 'backupDir' | 'backupCheckMs'>
+>
 
 export async function startHost(dataDir = temporaryDirectory(), options: HostOptions = {}) {
   const server = await startServer({

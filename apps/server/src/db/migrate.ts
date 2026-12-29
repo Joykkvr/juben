@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
+import { DamagedDataError, isIntact } from './damaged.ts'
 
 /** 数据库是用更新的版本写的，旧版应用打开会弄坏它。 */
 export class DatabaseTooNewError extends Error {
@@ -40,7 +41,12 @@ export function migrate(file: string, directory: string, backups: string): strin
     if (unknown.length > 0) throw new DatabaseTooNewError(unknown)
 
     const pending = available.filter((name) => !applied.includes(name))
-    if (applied.length > 0 && pending[0]) backUp(db, backups, pending[0])
+    if (!pending[0]) return []
+    if (applied.length > 0) {
+      // 已经坏了的不改，免得坏得更多。
+      if (!isIntact(db)) throw new DamagedDataError(dirname(file))
+      backUp(db, backups, pending[0])
+    }
     // SQLite 改表结构要重建整张表，期间外键会暂时对不上，所以先关掉，提交前再统一检查。
     db.pragma('foreign_keys = OFF')
     db.transaction(() => {

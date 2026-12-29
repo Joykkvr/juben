@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { assetIdSchema, assetSchema, IMAGE_TYPES, MAX_IMAGE_BYTES, paths } from '@juben/contract'
+import { imageFile } from '@juben/shell/backup'
 import { ApiError, notFound } from './errors.ts'
 import { requireRole } from './http.ts'
 import type { App } from './http.ts'
@@ -21,14 +22,14 @@ export function sniffImage(bytes: Uint8Array): (typeof IMAGE_TYPES)[number] | nu
 
 /** 图片按内容的 SHA-256 命名存放，同一张只存一份，存好后不再改动。 */
 export class AssetStore {
-  private readonly directory: string
+  private readonly dataDir: string
 
-  constructor(directory: string) {
-    this.directory = directory
+  constructor(dataDir: string) {
+    this.dataDir = dataDir
   }
 
   path(id: string, thumbnail = false): string {
-    return join(this.directory, id.slice(0, 2), thumbnail ? `${id}.thumb` : id)
+    return join(this.dataDir, imageFile(id, thumbnail))
   }
 
   /** 先写临时文件再改名，中途断电也不会留下写了一半的图片。 */

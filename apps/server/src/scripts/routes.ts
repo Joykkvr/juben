@@ -11,6 +11,7 @@ import {
 } from '@juben/script'
 import type { JSONContent } from '@juben/script'
 import * as Y from 'yjs'
+import { withSha256 } from '../db/content.ts'
 import type { Script, User } from '../db/generated/client.ts'
 import type { Db } from '../db/open.ts'
 import { ApiError, notFound } from '../errors.ts'
@@ -80,7 +81,7 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
         shotCount,
         totalTenths,
         content: {
-          create: { state: new Uint8Array(Y.encodeStateAsUpdate(ydoc)), format: FORMAT_VERSION, savedAt: now },
+          create: { ...withSha256(Y.encodeStateAsUpdate(ydoc)), format: FORMAT_VERSION, savedAt: now },
         },
       },
       include: withEditor,
@@ -138,13 +139,19 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
     })
   })
 
-  mount(app, api.trashScript, async ({ params }) => {
-    await requireScript(db, params.id)
-    const { count } = await db.script.updateMany({
-      where: { id: params.id, status: { not: 'approved' } },
-      data: { deletedAt: new Date() },
-    })
-    if (count === 0) throw lockedError('删除')
+  mount(app, api.trashScript, async ({ params: { id } }) => {
+    await requireScript(db, id)
+    const data = { deletedAt: new Date() }
+    const { count } = await db.script.updateMany({ where: { id, status: { not: 'approved' } }, data })
+    if (count === 0) {
+      const canOpen = await collab.read(id).then(
+        () => true,
+        () => false,
+      )
+      if (canOpen) throw lockedError('删除')
+      // 内容坏了的打不开，没法先退回草稿。
+      await db.script.updateMany({ where: { id }, data })
+    }
     await collab.refresh()
     return ok
   })

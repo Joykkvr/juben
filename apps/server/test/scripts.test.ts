@@ -89,6 +89,17 @@ it('删除项目时里面的剧本一起进回收站，恢复时一起回来', a
   expect(await owner.call(api.script, { params: { id: script.id } })).toMatchObject({ title: '一起走' })
 })
 
+it('内容坏了的打不开，也就没法先退回草稿，已批准的也能直接删', async () => {
+  const { owner, write, dataDir } = await startTeam()
+  const { id } = await write('定稿')
+  const trash = () => owner.call(api.trashScript, { params: { id } })
+  tamper(dataDir, "UPDATE scripts SET status = 'approved'")
+  await expect(trash()).rejects.toThrow('已批准的剧本要先退回草稿才能删除')
+  tamper(dataDir, "UPDATE script_docs SET state = x'0000'")
+  await trash()
+  expect(await owner.call(api.trash)).toMatchObject([{ id }])
+})
+
 it('已批准的剧本不能改名、不能删，所在的项目也不能删', async () => {
   const { owner, write, project, dataDir } = await startTeam()
   const script = await write('定稿')

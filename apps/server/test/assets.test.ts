@@ -2,22 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { api, assetSchema, MAX_IMAGE_BYTES, paths } from '@juben/contract'
 import { expect, it } from 'vitest'
-import type { Computer } from './harness.ts'
-import { startTeam } from './harness.ts'
-
-const PNG = Uint8Array.from(
-  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
-  (char) => char.charCodeAt(0),
-)
-
-function upload(computer: Computer, image: BlobPart, thumbnail: BlobPart = PNG) {
-  const form = new FormData()
-  form.set('image', new File([image], '../../坏名字.png', { type: 'image/png' }))
-  form.set('thumbnail', new File([thumbnail], 't.png'))
-  form.set('width', '1')
-  form.set('height', '1')
-  return computer.fetch(paths.assets, { method: 'POST', body: form })
-}
+import { PNG, startTeam, upload } from './harness.ts'
 
 it('上传后能取回原图和缩略图，同一张只存一份', async () => {
   const { owner, dataDir } = await startTeam()

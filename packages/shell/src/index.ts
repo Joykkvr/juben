@@ -14,8 +14,8 @@ export const findInvite = (text: string): string | null => /http:\/\/[^\s/]+\/jo
 export type HostMessage =
   /** 能用了。钥匙用消息告诉外壳，不写在启动参数里，免得这台电脑上的其他账号看到。 */
   | { t: 'ready'; port: number; ownerKey: string }
-  /** 启动不了，随后就退出。 */
-  | { t: 'failed'; message: string }
+  /** 启动不了，随后就退出。isDamaged 是数据库文件坏了，要从备份恢复。 */
+  | { t: 'failed'; message: string; isDamaged: boolean }
   /** 管理员点了升级，升级包放在 file。 */
   | { t: 'install'; file: string }
 
@@ -25,6 +25,8 @@ export type ShellMessage =
   | { t: 'stop' }
   /** 没有换成新版，原因给大家看。 */
   | { t: 'install-failed'; message: string }
+  /** 以后备份到这个文件夹，马上先做一次。 */
+  | { t: 'back-up-to'; directory: string }
 
 /** 在应用里打开主机的页面时，页面能用的几个功能，挂在 window.plume 上。用浏览器打开时没有。 */
 export interface ShellBridge {
@@ -42,6 +44,8 @@ export interface ShellBridge {
   join(link: string): Promise<void>
   /** 重新选这台电脑当主机还是加入别人。问过用户才会换。 */
   chooseAgain(): Promise<void>
+  /** 选以后备份到哪里，选好马上备份一次。只有主机那台电脑上能用。 */
+  chooseBackupPlace(): Promise<void>
 }
 
 /** 数据文件夹里的数据库文件。外壳看有没有它，就知道这里是不是已经有剧本了。 */

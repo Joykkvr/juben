@@ -174,6 +174,26 @@ export const hostStatusSchema = z.object({
     freeBytes: z.number(),
     totalBytes: z.number(),
   }),
+  backup: z.object({
+    /** 备份到主机的哪个文件夹。 */
+    directory: z.string(),
+    /** 和剧本在同一块硬盘上，硬盘坏了会一起丢。 */
+    isSameDisk: z.boolean(),
+    isRunning: z.boolean(),
+    /** 最近一次做成的。换过位置的话，可能在别的文件夹里。 */
+    last: z
+      .object({
+        at: timeSchema,
+        directory: z.string(),
+        /** 主机上找不到或者坏了、所以没有备份的图片有几张。 */
+        missingImages: z.number(),
+        /** 正文坏了、打不开的剧本叫什么。有的话，以前的备份先不清理。 */
+        damagedScripts: z.array(z.string()),
+      })
+      .nullable(),
+    /** 最近一次没有做成。后来又做成了就是 null。 */
+    failure: z.object({ at: timeSchema, reason: z.string() }).nullable(),
+  }),
 })
 export type HostStatus = z.infer<typeof hostStatusSchema>
 
@@ -462,6 +482,8 @@ export const api = {
   installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: upgradeSchema }),
 
   hostStatus: route({ method: 'GET', path: '/api/host', access: 'admin', response: hostStatusSchema }),
+  /** 马上备份一次。不等它做完，做得怎么样看 hostStatus。 */
+  backUp: route({ method: 'POST', path: '/api/host/backup', access: 'admin', response: ok }),
 }
 
 /** 不走 JSON 的接口：上传、下载。 */

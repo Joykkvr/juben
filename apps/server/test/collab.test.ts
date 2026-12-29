@@ -218,16 +218,23 @@ it('有人改了页面，往正文最外层塞纯文字：主机不会停，塞�
   expect(readScriptDoc(onDisk(dataDir, script.id).doc).childCount).toBe(3)
 })
 
-it('一份剧本坏了只影响它自己', async () => {
+it('一份剧本坏了只影响它自己；打得开但少了内容的，也不能让人接着写', async () => {
   const { owner, write, dataDir } = await startTeam()
-  const [bad, good] = [await write('坏的', SHOTS), await write('好的', SHOTS)]
-  tamper(dataDir, 'UPDATE script_docs SET state = ? WHERE script_id = ?', Buffer.from([1, 2, 3, 255]), bad.id)
-  const broken = open(owner, bad.id)
-  await until(() => broken.failure !== null, '提示读取失败')
-  expect(broken.failure).toBe('broken')
+  const [bad, less, good] = [await write('坏的', SHOTS), await write('少了的', SHOTS), await write('好的', SHOTS)]
+  for (const [{ id }, state] of [
+    [bad, Buffer.from([1, 2, 3, 255])],
+    [less, Buffer.from(Y.encodeStateAsUpdate(new Y.Doc()))],
+  ] as const) {
+    tamper(dataDir, 'UPDATE script_docs SET state = ? WHERE script_id = ?', state, id)
+    const broken = open(owner, id)
+    await until(() => broken.failure !== null, '提示读取失败')
+    expect(broken.failure).toBe('broken')
+  }
   const missing = open(owner, '0123456789abcdef')
   await until(() => missing.failure !== null, '提示已删除')
   expect(missing.failure).toBe('gone')
+  // 以前的版本存的没有摘要，照常打开。
+  tamper(dataDir, 'UPDATE script_docs SET sha256 = NULL WHERE script_id = ?', good.id)
   expect(readScriptDoc((await open(owner, good.id).ready()).doc).childCount).toBe(3)
 })
 

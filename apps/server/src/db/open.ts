@@ -1,8 +1,10 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DATABASE_FILE } from '@juben/shell'
+import { NEARBY_BACKUPS } from '@juben/shell/backup'
 import Database from 'better-sqlite3'
 import { MIGRATIONS_DIR } from '../files.ts'
+import { DamagedDataError, isDamaged, isUsable } from './damaged.ts'
 import { PrismaClient } from './generated/client.ts'
 import { migrate } from './migrate.ts'
 import { QueuedSqlite } from './queue.ts'
@@ -35,7 +37,8 @@ export async function openDatabase(directory: string, migrations = MIGRATIONS_DI
   const held = lock(directory)
   try {
     const file = join(directory, DATABASE_FILE)
-    migrate(file, migrations, join(directory, 'backups'))
+    migrate(file, migrations, join(directory, NEARBY_BACKUPS))
+    if (!isUsable(file)) throw new DamagedDataError(directory)
     const db: Db = new PrismaClient({ adapter: new QueuedSqlite({ url: `file:${file}` }) })
     await db.$connect()
     // WAL 模式下这个组件默认不等硬盘确认，断电可能丢掉刚保存的内容。「已保存」必须是真的写进硬盘。
@@ -51,6 +54,6 @@ export async function openDatabase(directory: string, migrations = MIGRATIONS_DI
     }
   } catch (error) {
     held.close()
-    throw error
+    throw isDamaged(error) ? new DamagedDataError(directory) : error
   }
 }

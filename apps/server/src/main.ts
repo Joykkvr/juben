@@ -1,11 +1,12 @@
 import { createPublicKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DEFAULT_PORT } from '@juben/shell'
 import type { HostMessage, ShellMessage } from '@juben/shell'
 import { newSecret } from './auth/secrets.ts'
+import { DamagedDataError } from './db/damaged.ts'
 import { UPGRADE_KEY_FILE, VERSION, WEB_DIR } from './files.ts'
 import { startServer } from './server.ts'
 
@@ -14,6 +15,7 @@ const { values } = parseArgs({
     data: { type: 'string', default: join(homedir(), 'plume') },
     port: { type: 'string', default: String(DEFAULT_PORT) },
     'owner-key': { type: 'string', default: newSecret() },
+    backup: { type: 'string' },
   },
 })
 const ownerKey = values['owner-key']
@@ -37,6 +39,7 @@ try {
     webDir: WEB_DIR,
     upgradeKey: createPublicKey(readFileSync(UPGRADE_KEY_FILE)),
     install: shell && ((file) => shell.postMessage({ t: 'install', file })),
+    backupDir: values.backup && resolve(values.backup),
   })
   console.log(`主机已启动，数据在 ${values.data}`)
 
@@ -51,7 +54,11 @@ try {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, stop)
 
   if (shell) {
-    shell.on('message', ({ data }) => (data.t === 'stop' ? stop() : server.installFailed(data.message)))
+    shell.on('message', ({ data }) => {
+      if (data.t === 'stop') stop()
+      else if (data.t === 'install-failed') server.installFailed(data.message)
+      else server.backUpTo(data.directory)
+    })
     shell.postMessage({ t: 'ready', port: server.port, ownerKey })
   } else {
     console.log(`在这台电脑上打开：http://127.0.0.1:${server.port}/owner#${ownerKey}`)
@@ -61,6 +68,6 @@ try {
   const failure = error as NodeJS.ErrnoException
   const message = failure.code === 'EADDRINUSE' ? `端口 ${values.port} 被别的程序占用了，请先关掉它。` : failure.message
   console.error(`主机启动失败：${message}`)
-  shell?.postMessage({ t: 'failed', message })
+  shell?.postMessage({ t: 'failed', message, isDamaged: error instanceof DamagedDataError })
   process.exit(1)
 }

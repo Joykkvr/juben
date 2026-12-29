@@ -19,6 +19,7 @@ import type { WebSocket } from 'ws'
 import * as Y from 'yjs'
 import { isSameOrigin, sessionFrom } from '../auth/session.ts'
 import type { Session } from '../auth/session.ts'
+import { isAsSaved, withSha256 } from '../db/content.ts'
 import type { Db } from '../db/open.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { addAutoVersion, addVersion } from '../versions/versions.ts'
@@ -183,6 +184,7 @@ export class Collab {
   private async stored(scriptId: string) {
     const row = await this.db.scriptDoc.findUnique({ where: { scriptId }, include: { script: true } })
     if (!row) throw notFound('剧本')
+    if (!isAsSaved(row)) throw new ApiError('internal', '这份剧本的内容坏了，打不开')
     return row
   }
 
@@ -237,12 +239,12 @@ export class Collab {
     tracking.announced = false
     try {
       // 到 await 之前都是同步的：快照正好包含第 rev 次为止的改动。
-      const state = new Uint8Array(Y.encodeStateAsUpdate(document))
+      const content = withSha256(Y.encodeStateAsUpdate(document))
       const { segmentCount, shotCount, totalTenths } = buildOutline(readScriptDoc(document), 0)
       const savedAt = new Date()
       // 用 updateMany：剧本恰好被彻底删除时，不会报错反复重试。
       await this.db.$transaction([
-        this.db.scriptDoc.updateMany({ where: { scriptId }, data: { state, format: FORMAT_VERSION, savedAt } }),
+        this.db.scriptDoc.updateMany({ where: { scriptId }, data: { ...content, format: FORMAT_VERSION, savedAt } }),
         this.db.script.updateMany({
           where: { id: scriptId },
           data: {

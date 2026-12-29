@@ -140,6 +140,8 @@ model Script {
 model ScriptDoc {
   scriptId String   @id @map("script_id")
   state    Bytes
+  /// state 的摘要，打开和备份时核对有没有坏。
+  sha256   String?
   format   Int
   savedAt  DateTime @map("saved_at")
 

@@ -11,6 +11,7 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { AssetStore, assetRoutes } from './assets.ts'
 import { authRoutes } from './auth/routes.ts'
+import { Backups } from './backup/backups.ts'
 import { Collab } from './collab/collab.ts'
 import { commentRoutes } from './comments/routes.ts'
 import { openDatabase } from './db/open.ts'
@@ -43,6 +44,10 @@ export interface ServerOptions {
   upgradeKey: KeyObject
   /** 请外壳装上这个升级包。主机不是由应用启动的就没有。 */
   install?: ((file: string) => void) | undefined
+  /** 备份到哪个文件夹，没说就放在数据文件夹里。 */
+  backupDir?: string | undefined
+  /** 隔多久看一次到没到备份的时候，测试时调短。 */
+  backupCheckMs?: number | undefined
 }
 
 /** 升级包有两百多 MB，无线网慢的时候要传很久。Node 默认一个请求最多收 5 分钟。 */
@@ -59,6 +64,13 @@ export async function startServer(options: ServerOptions) {
   const database = await openDatabase(options.dataDir)
   const { db } = database
   const collab = new Collab(db, options.version, options.versionEveryMs)
+  const backups = new Backups({
+    db,
+    dataDir: options.dataDir,
+    version: options.version,
+    directory: options.backupDir,
+    checkMs: options.backupCheckMs,
+  })
   try {
     const hostId = (await readSetting(db, SETTINGS.hostId)) ?? newId()
     await writeSetting(db, SETTINGS.hostId, hostId)
@@ -70,14 +82,16 @@ export async function startServer(options: ServerOptions) {
       install: options.install,
     })
     await upgrades.open()
+    await backups.open()
 
     let port = options.port
     const services: Services = {
       db,
       collab,
-      assets: new AssetStore(join(options.dataDir, 'images')),
+      assets: new AssetStore(options.dataDir),
       upgrades,
       visitors: new Visitors(),
+      backups,
       dataDir: options.dataDir,
       ownerKey: options.ownerKey,
       hostId,
@@ -140,8 +154,10 @@ export async function startServer(options: ServerOptions) {
       port,
       hostId,
       installFailed: (reason: string) => upgrades.failed(reason),
+      backUpTo: (directory: string) => backups.moveTo(directory),
       async close() {
         await collab.close()
+        await backups.close()
         await new Promise((done) => {
           server.close(done)
           server.closeAllConnections()
@@ -151,6 +167,7 @@ export async function startServer(options: ServerOptions) {
     }
   } catch (error) {
     await collab.close()
+    await backups.close()
     await database.close()
     throw error
   }
