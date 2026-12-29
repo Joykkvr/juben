@@ -1,49 +1,65 @@
+import { createPublicKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import type { HostMessage, ShellMessage } from '@juben/shell'
 import { newSecret } from './auth/secrets.ts'
+import { UPGRADE_KEY_FILE, VERSION, WEB_DIR } from './files.ts'
 import { startServer } from './server.ts'
 
 const { values } = parseArgs({
   options: {
-    data: { type: 'string', default: join(homedir(), 'juben') },
+    data: { type: 'string', default: join(homedir(), 'plume') },
     port: { type: 'string', default: '5190' },
     'owner-key': { type: 'string', default: newSecret() },
   },
 })
-const root = (path: string) => fileURLToPath(new URL(path, import.meta.url))
-const { version } = JSON.parse(readFileSync(root('../../../package.json'), 'utf8')) as { version: string }
+const ownerKey = values['owner-key']
+
+/** 由桌面应用启动时，用它和外壳说话。直接用 Node 启动时没有。 */
+const shell = (
+  process as {
+    parentPort?: {
+      on(event: 'message', listener: (event: { data: ShellMessage }) => void): void
+      postMessage(message: HostMessage): void
+    }
+  }
+).parentPort
 
 try {
   const server = await startServer({
     dataDir: values.data,
     port: Number(values.port),
-    ownerKey: values['owner-key'],
-    version,
-    webDir: root('../../web/dist'),
+    ownerKey,
+    version: VERSION,
+    webDir: WEB_DIR,
+    upgradeKey: createPublicKey(readFileSync(UPGRADE_KEY_FILE)),
+    install: shell && ((file) => shell.postMessage({ t: 'install', file })),
   })
   console.log(`主机已启动，数据在 ${values.data}`)
-  console.log(`在这台电脑上打开：http://127.0.0.1:${server.port}/owner#${values['owner-key']}`)
-  console.log('同事加入：打开上面的链接后，在「成员」页生成邀请链接')
 
   let closing = false
+  const stop = () => {
+    if (closing) return
+    closing = true
+    console.log('正在保存并退出……')
+    void server.close().then(() => process.exit(0))
+  }
   // 关掉终端窗口（Windows 上是命令行窗口）时收到的是 SIGHUP。
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-    process.on(signal, () => {
-      if (closing) return
-      closing = true
-      console.log('正在保存并退出……')
-      void server.close().then(() => process.exit(0))
-    })
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, stop)
+
+  if (shell) {
+    shell.on('message', ({ data }) => (data.t === 'stop' ? stop() : server.installFailed(data.message)))
+    shell.postMessage({ t: 'ready', port: server.port, ownerKey })
+  } else {
+    console.log(`在这台电脑上打开：http://127.0.0.1:${server.port}/owner#${ownerKey}`)
+    console.log('同事加入：打开上面的链接后，在「成员」页生成邀请链接')
   }
 } catch (error) {
   const failure = error as NodeJS.ErrnoException
-  console.error(
-    failure.code === 'EADDRINUSE'
-      ? `端口 ${values.port} 被别的程序占用了，请关掉它，或用 --port 换一个`
-      : `主机启动失败：${failure.message}`,
-  )
+  const message = failure.code === 'EADDRINUSE' ? `端口 ${values.port} 被别的程序占用了，请先关掉它。` : failure.message
+  console.error(`主机启动失败：${message}`)
+  shell?.postMessage({ t: 'failed', message })
   process.exit(1)
 }

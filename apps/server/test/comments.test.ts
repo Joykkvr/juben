@@ -129,7 +129,7 @@ it('已批准的剧本能评论；回收站里的不能；彻底删除时一起�
     await expect(attempt).rejects.toMatchObject({ code: 'not_found' })
   }
   await admin.call(api.purge, { body: { type: 'script', id: script.id } })
-  const db = new Database(join(dataDir, 'juben.db'), { readonly: true })
+  const db = new Database(join(dataDir, 'plume.db'), { readonly: true })
   expect(db.prepare('SELECT count(*) AS left FROM comments').get()).toEqual({ left: 0 })
   db.close()
 })

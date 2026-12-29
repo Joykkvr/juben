@@ -12,7 +12,7 @@ afterEach(async () => {
 export const later = (cleanup: () => Promise<unknown> | void) => void cleanups.push(cleanup)
 
 export function temporaryDirectory(): string {
-  const directory = mkdtempSync(join(tmpdir(), 'juben-'))
+  const directory = mkdtempSync(join(tmpdir(), 'plume-'))
   // Windows 上程序刚退出时文件可能还占着，多试几次。
   later(() => rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
   return directory

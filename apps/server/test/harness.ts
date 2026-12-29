@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { join } from 'node:path'
 import { api, createClient } from '@juben/contract'
 import type { Role } from '@juben/contract'
@@ -6,13 +7,16 @@ import Database from 'better-sqlite3'
 import { vi } from 'vitest'
 import * as Y from 'yjs'
 import { startServer } from '../src/server.ts'
+import type { ServerOptions } from '../src/server.ts'
 import { later, temporaryDirectory } from './temporary.ts'
 
 export const OWNER_KEY = 'test-owner-key'
+/** 测试用的升级包签名钥匙。 */
+export const upgradeKeys = generateKeyPairSync('ed25519')
 
 /** 直接改数据库文件，用来造出正常操作做不出来的情况：过期、已批准、硬盘故障、数据损坏。 */
 export function tamper(dataDir: string, sql: string, ...values: unknown[]): void {
-  const db = new Database(join(dataDir, 'juben.db'))
+  const db = new Database(join(dataDir, 'plume.db'))
   db.prepare(sql).run(...values)
   db.close()
 }
@@ -49,7 +53,7 @@ export function slowDatabase(): void {
 
 /** 硬盘上实际存着的内容。 */
 export function onDisk(dataDir: string, scriptId: string) {
-  const db = new Database(join(dataDir, 'juben.db'), { readonly: true })
+  const db = new Database(join(dataDir, 'plume.db'), { readonly: true })
   const row = db
     .prepare('SELECT state, shot_count FROM script_docs JOIN scripts ON scripts.id = script_id WHERE script_id = ?')
     .get(scriptId) as { state: Buffer; shot_count: number }
@@ -63,7 +67,7 @@ export function onDisk(dataDir: string, scriptId: string) {
 
 /** 跟着剧本走的几张表里各剩几行。 */
 export function rowsLeft(dataDir: string) {
-  const db = new Database(join(dataDir, 'juben.db'), { readonly: true })
+  const db = new Database(join(dataDir, 'plume.db'), { readonly: true })
   const count = (table: string) => [table, (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n]
   const left = Object.fromEntries(['versions', 'script_events', 'comments'].map(count)) as Record<string, number>
   db.close()
@@ -91,14 +95,17 @@ export class Computer {
   }
 }
 
-export async function startHost(dataDir = temporaryDirectory(), options: { versionEveryMs?: number | undefined } = {}) {
+type HostOptions = Partial<Pick<ServerOptions, 'versionEveryMs' | 'version' | 'install'>>
+
+export async function startHost(dataDir = temporaryDirectory(), options: HostOptions = {}) {
   const server = await startServer({
+    version: '1.0.0',
     ...options,
     dataDir,
     port: 0,
     hostname: '127.0.0.1',
     ownerKey: OWNER_KEY,
-    version: '1.0.0',
+    upgradeKey: upgradeKeys.publicKey,
   })
   let closing: Promise<void> | undefined
   const close = () => (closing ??= server.close())
@@ -117,11 +124,11 @@ export async function startHost(dataDir = temporaryDirectory(), options: { versi
     await member.call(api.join, { body: { code: links[0]!.split('#')[1]!, deviceName: `${name}的电脑` } })
     return member
   }
-  return { port: server.port, dataDir, computer, owner, enter, invite, close }
+  return { ...server, dataDir, computer, owner, enter, invite, close }
 }
 
 /** 已经设置好团队、建好一个项目的主机。 */
-export async function startTeam(options: Parameters<typeof startHost>[1] = {}) {
+export async function startTeam(options: HostOptions = {}) {
   const host = await startHost(undefined, options)
   await host.enter()
   const project = await host.owner.call(api.createProject, { body: { name: '线上出游' } })

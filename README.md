@@ -1,6 +1,6 @@
-# 剧本
+# Plume
 
-公司内部的多人剧本应用。剧本和分镜表是同一份内容，几个人可以同时写。
+公司内部的多人剧本应用，和 Atelier 一脉相承。Plume 是法语「羽毛笔」；代码里的包名还叫 `juben`。剧本和分镜表是同一份内容，几个人可以同时写。
 
 - 设计：[docs/superpowers/specs](docs/superpowers/specs)
 - 实施计划：[docs/superpowers/plans](docs/superpowers/plans)
@@ -40,7 +40,7 @@ pnpm start
 
 | 参数          | 默认           | 说明                                             |
 | ------------- | -------------- | ------------------------------------------------ |
-| `--data`      | `~/juben`      | 数据放在哪。不要放在 iCloud、OneDrive 或网络盘里 |
+| `--data`      | `~/plume`      | 数据放在哪。不要放在 iCloud、OneDrive 或网络盘里 |
 | `--port`      | `5190`         | 端口                                             |
 | `--owner-key` | 每次启动都换新 | 本机进入链接里的钥匙                             |
 

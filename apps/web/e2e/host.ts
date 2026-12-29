@@ -133,7 +133,7 @@ export interface Person {
 
 export const test = base.extend<{ host: Host }>({
   host: async ({ browser }, use) => {
-    const dir = await mkdtemp(join(tmpdir(), 'juben-e2e-'))
+    const dir = await mkdtemp(join(tmpdir(), 'plume-e2e-'))
     const host = new Host(browser, dir)
     try {
       await host.start()

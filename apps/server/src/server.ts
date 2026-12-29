@@ -1,3 +1,4 @@
+import type { KeyObject } from 'node:crypto'
 import type { Server } from 'node:http'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -21,6 +22,8 @@ import { reviewRoutes } from './scripts/review.ts'
 import { scriptRoutes } from './scripts/routes.ts'
 import { readSetting, SETTINGS, writeSetting } from './services.ts'
 import type { Services } from './services.ts'
+import { upgradeRoutes } from './upgrade/routes.ts'
+import { Upgrades } from './upgrade/upgrades.ts'
 import { versionRoutes } from './versions/routes.ts'
 
 export interface ServerOptions {
@@ -34,7 +37,14 @@ export interface ServerOptions {
   versionEveryMs?: number | undefined
   /** 页面文件所在的文件夹，开发时可以不填。 */
   webDir?: string
+  /** 核对升级包签名用的公钥。 */
+  upgradeKey: KeyObject
+  /** 请外壳装上这个升级包。主机不是由应用启动的就没有。 */
+  install?: ((file: string) => void) | undefined
 }
+
+/** 升级包有两百多 MB，无线网慢的时候要传很久。Node 默认一个请求最多收 5 分钟。 */
+const REQUEST_TIMEOUT_MS = 60 * 60_000
 
 const CONTENT_POLICY = [
   "default-src 'self'",
@@ -51,11 +61,20 @@ export async function startServer(options: ServerOptions) {
     const hostId = (await readSetting(db, SETTINGS.hostId)) ?? newId()
     await writeSetting(db, SETTINGS.hostId, hostId)
 
+    const upgrades = new Upgrades({
+      directory: join(options.dataDir, 'updates'),
+      version: options.version,
+      publicKey: options.upgradeKey,
+      install: options.install,
+    })
+    await upgrades.open()
+
     let port = options.port
     const services: Services = {
       db,
       collab,
       assets: new AssetStore(join(options.dataDir, 'images')),
+      upgrades,
       ownerKey: options.ownerKey,
       hostId,
       version: options.version,
@@ -84,6 +103,7 @@ export async function startServer(options: ServerOptions) {
     commentRoutes(app, services)
     versionRoutes(app, services)
     assetRoutes(app, services)
+    upgradeRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 
     if (options.webDir && existsSync(join(options.webDir, 'index.html'))) {
@@ -101,7 +121,9 @@ export async function startServer(options: ServerOptions) {
     }
 
     const server = await new Promise<Server>((done, fail) => {
-      const listening = serve({ fetch: app.fetch, port, hostname: options.hostname ?? '0.0.0.0' }, (info) => {
+      const address = { port, hostname: options.hostname ?? '0.0.0.0' }
+      const serverOptions = { requestTimeout: REQUEST_TIMEOUT_MS }
+      const listening = serve({ fetch: app.fetch, ...address, serverOptions }, (info) => {
         port = info.port
         done(listening)
       }) as Server
@@ -112,6 +134,7 @@ export async function startServer(options: ServerOptions) {
     return {
       port,
       hostId,
+      installFailed: (reason: string) => upgrades.failed(reason),
       async close() {
         await collab.close()
         await new Promise((done) => {

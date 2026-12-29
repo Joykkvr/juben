@@ -1,14 +1,12 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
+import { MIGRATIONS_DIR } from '../files.ts'
 import { PrismaClient } from './generated/client.ts'
 import { migrate } from './migrate.ts'
 import { QueuedSqlite } from './queue.ts'
 
 export type Db = PrismaClient
-
-const MIGRATIONS = fileURLToPath(new URL('../../prisma/migrations', import.meta.url))
 
 export class DataInUseError extends Error {
   constructor(directory: string) {
@@ -21,7 +19,7 @@ export class DataInUseError extends Error {
  * 用 SQLite 的文件锁：程序异常退出时由系统自动释放，不会留下失效的锁文件。
  */
 function lock(directory: string): Database.Database {
-  const db = new Database(join(directory, 'juben.lock'), { timeout: 0 })
+  const db = new Database(join(directory, 'plume.lock'), { timeout: 0 })
   try {
     db.exec('BEGIN EXCLUSIVE')
     return db
@@ -31,12 +29,12 @@ function lock(directory: string): Database.Database {
   }
 }
 
-export async function openDatabase(directory: string, migrations = MIGRATIONS) {
+export async function openDatabase(directory: string, migrations = MIGRATIONS_DIR) {
   mkdirSync(directory, { recursive: true })
   const held = lock(directory)
   try {
-    const file = join(directory, 'juben.db')
-    migrate(file, migrations)
+    const file = join(directory, 'plume.db')
+    migrate(file, migrations, join(directory, 'backups'))
     const db: Db = new PrismaClient({ adapter: new QueuedSqlite({ url: `file:${file}` }) })
     await db.$connect()
     // WAL 模式下这个组件默认不等硬盘确认，断电可能丢掉刚保存的内容。「已保存」必须是真的写进硬盘。

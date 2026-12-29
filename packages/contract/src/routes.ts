@@ -137,6 +137,24 @@ export const trashItemSchema = z.object({
 export type TrashItem = z.infer<typeof trashItemSchema>
 const trashRef = z.object({ type: trashItemSchema.shape.type, id: idSchema })
 
+/** 主机的版本，和管理员放在主机上的升级包。 */
+export const upgradeSchema = z.object({
+  /** 主机现在的版本。 */
+  version: z.string(),
+  package: z
+    .object({
+      version: z.string(),
+      /** 里面有给哪几种电脑用的安装包，各自的外壳是哪一版。 */
+      installers: z.array(z.object({ target: z.string(), shell: z.string() })),
+    })
+    .nullable(),
+  /** 主机自己：不用升、可以升、有新版但自己装不了、正在装。 */
+  status: z.enum(['current', 'ready', 'blocked', 'installing']),
+  /** 装不了，或者上次没有装成的原因。 */
+  reason: z.string().nullable(),
+})
+export type Upgrade = z.infer<typeof upgradeSchema>
+
 export const MAX_MARKDOWN_LENGTH = 2_000_000
 
 export const api = {
@@ -415,6 +433,11 @@ export const api = {
     body: trashRef,
     response: ok,
   }),
+
+  /** 只读的人也要看：他们的应用也要升级。 */
+  upgrade: route({ method: 'GET', path: '/api/upgrade', access: 'viewer', response: upgradeSchema }),
+  /** 主机装上放好的升级包，然后重新启动。 */
+  installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: ok }),
 }
 
 /** 不走 JSON 的接口：上传、下载。 */
@@ -425,6 +448,8 @@ export const paths = {
   asset: (id: string) => `/api/assets/${id}`,
   thumbnail: (id: string) => `/api/assets/${id}/thumbnail`,
   excel: (scriptId: string) => `/api/scripts/${scriptId}/export.xlsx`,
+  /** 管理员上传，其他人的应用下载。内容是整个升级包。 */
+  upgradePackage: '/api/upgrade/package',
 }
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024

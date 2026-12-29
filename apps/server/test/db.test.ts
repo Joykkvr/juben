@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
@@ -18,6 +18,14 @@ function withExtraMigration(sql: string): string {
   return directory
 }
 
+/** 一个空的数据文件夹。 */
+function database() {
+  const directory = temporaryDirectory()
+  const file = join(directory, 'plume.db')
+  const backups = join(directory, 'backups')
+  return { file, backups, upgrade: (migrations: string) => migrate(file, migrations, backups) }
+}
+
 const tables = (file: string) => {
   const db = new Database(file, { readonly: true })
   const names = db.prepare<[], string>("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all()
@@ -26,34 +34,67 @@ const tables = (file: string) => {
 }
 
 it('第一次打开建好全部表，再打开不重复执行', () => {
-  const file = join(temporaryDirectory(), 'juben.db')
-  expect(migrate(file, MIGRATIONS)).toEqual(['0001_init', '0002_comments', '0003_versions'])
+  const { file, upgrade } = database()
+  expect(upgrade(MIGRATIONS)).toEqual(['0001_init', '0002_comments', '0003_versions'])
   expect(tables(file)).toEqual(
     expect.arrayContaining(['users', 'devices', 'invites', 'projects', 'scripts', 'script_docs', 'assets', 'settings']),
   )
-  expect(migrate(file, MIGRATIONS)).toEqual([])
+  expect(upgrade(MIGRATIONS)).toEqual([])
 })
 
 it('升级只执行新增的迁移', () => {
-  const file = join(temporaryDirectory(), 'juben.db')
-  migrate(file, MIGRATIONS)
-  expect(migrate(file, withExtraMigration('CREATE TABLE extra (id TEXT);'))).toEqual(['9999_extra'])
+  const { file, upgrade } = database()
+  upgrade(MIGRATIONS)
+  expect(upgrade(withExtraMigration('CREATE TABLE extra (id TEXT);'))).toEqual(['9999_extra'])
   expect(tables(file)).toContain('extra')
 })
 
 it('升级中途失败就整体撤回', () => {
-  const file = join(temporaryDirectory(), 'juben.db')
-  migrate(file, MIGRATIONS)
+  const { file, upgrade } = database()
+  upgrade(MIGRATIONS)
   const broken = withExtraMigration('CREATE TABLE extra (id TEXT); 这不是 SQL;')
-  expect(() => migrate(file, broken)).toThrow()
+  expect(() => upgrade(broken)).toThrow()
   expect(tables(file)).not.toContain('extra')
-  expect(migrate(file, MIGRATIONS)).toEqual([])
+  expect(upgrade(MIGRATIONS)).toEqual([])
+})
+
+it('升级之前存一份副本，能打开；第一次建库不用存', () => {
+  const { file, backups, upgrade } = database()
+  upgrade(MIGRATIONS)
+  upgrade(MIGRATIONS)
+  expect(existsSync(backups)).toBe(false)
+
+  const db = new Database(file)
+  db.exec("INSERT INTO settings (key, value) VALUES ('team_name', '青禾')")
+  db.close()
+  // 没升成又再试，不多占一份。
+  const broken = withExtraMigration('这不是 SQL;')
+  expect(() => upgrade(broken)).toThrow()
+  expect(() => upgrade(broken)).toThrow()
+  expect(readdirSync(backups)).toEqual(['升级前 9999_extra.db'])
+  upgrade(withExtraMigration('DROP TABLE settings;'))
+
+  const copy = new Database(join(backups, '升级前 9999_extra.db'), { readonly: true })
+  expect(copy.prepare('SELECT value FROM settings').pluck().get()).toBe('青禾')
+  copy.close()
+})
+
+it('升级前的副本只留最近 3 份', () => {
+  const { backups, upgrade } = database()
+  upgrade(MIGRATIONS)
+  mkdirSync(backups)
+  for (const name of ['升级前 0001_a.db', '升级前 0002_b.db', '升级前 0003_c.db', '别的文件.db'])
+    writeFileSync(join(backups, name), '')
+  upgrade(withExtraMigration('CREATE TABLE extra (id TEXT);'))
+  expect(readdirSync(backups).sort()).toEqual(
+    ['别的文件.db', '升级前 0002_b.db', '升级前 0003_c.db', '升级前 9999_extra.db'].sort(),
+  )
 })
 
 it('数据比应用新时拒绝打开', () => {
-  const file = join(temporaryDirectory(), 'juben.db')
-  migrate(file, withExtraMigration('CREATE TABLE extra (id TEXT);'))
-  expect(() => migrate(file, MIGRATIONS)).toThrow('请安装新版应用')
+  const { upgrade } = database()
+  upgrade(withExtraMigration('CREATE TABLE extra (id TEXT);'))
+  expect(() => upgrade(MIGRATIONS)).toThrow('请安装新版应用')
 })
 
 it('同一份数据不能被两个主机同时使用，关掉之后可以再打开', async () => {

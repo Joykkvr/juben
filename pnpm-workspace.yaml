@@ -11,6 +11,8 @@ allowBuilds:
   '@prisma/engines': true
   prisma: false
   better-sqlite3: false
+  # electron-builder 带来的另一种 Windows 安装方式，剧本不用。
+  electron-winstaller: false
 
 patchedDependencies:
   '@tiptap/y-tiptap@3.3.3': patches/@tiptap__y-tiptap@3.3.3.patch

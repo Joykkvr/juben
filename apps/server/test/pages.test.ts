@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { startServer } from '../src/server.ts'
-import { OWNER_KEY } from './harness.ts'
+import { OWNER_KEY, upgradeKeys } from './harness.ts'
 import { later, temporaryDirectory } from './temporary.ts'
 
 it('页面每次都问主机有没有新版；带摘要的文件一直缓存，升级后没有了就是 404，不拿页面顶替', async () => {
@@ -18,6 +18,7 @@ it('页面每次都问主机有没有新版；带摘要的文件一直缓存，�
     ownerKey: OWNER_KEY,
     version: '1.0.0',
     webDir,
+    upgradeKey: upgradeKeys.publicKey,
   })
   later(() => server.close())
   const get = async (path: string) => {

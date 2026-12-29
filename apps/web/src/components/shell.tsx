@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { usePreferences } from '@/lib/preferences.ts'
 import { Avatar } from './avatar.tsx'
+import { Wordmark } from './brand.tsx'
 import { Menu, MenuCheck, MenuLabel } from './ui/menu.tsx'
 
 const THEMES = { system: '跟随系统', light: '浅色', dark: '深色' } as const
@@ -56,7 +57,8 @@ export function Shell({ title, actions, children }: ShellProps) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-13 shrink-0 items-center gap-1 border-b bg-panel px-4">
-        <span className="mr-4 font-semibold">{teamName}</span>
+        <Wordmark />
+        <span className="mr-3 max-w-60 truncate border-l pl-3 text-[13px] text-muted-foreground">{teamName}</span>
         <NavLink href="/" pattern="/">
           项目
         </NavLink>

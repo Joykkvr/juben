@@ -1,0 +1,34 @@
+/** 桌面外壳、主机、页面三方之间的约定。它们互不引用对方的代码，只认这里写的。 */
+
+/** 主机告诉外壳的。 */
+export type HostMessage =
+  /** 能用了。钥匙用消息告诉外壳，不写在启动参数里，免得这台电脑上的其他账号看到。 */
+  | { t: 'ready'; port: number; ownerKey: string }
+  /** 启动不了，随后就退出。 */
+  | { t: 'failed'; message: string }
+  /** 管理员点了升级，升级包放在 file。 */
+  | { t: 'install'; file: string }
+
+/** 外壳告诉主机的。 */
+export type ShellMessage =
+  /** 存好再退出。 */
+  | { t: 'stop' }
+  /** 没有换成新版，原因给大家看。 */
+  | { t: 'install-failed'; message: string }
+
+/** 在应用里打开主机的页面时，页面能用的几个功能，挂在 window.plume 上。用浏览器打开时没有。 */
+export interface ShellBridge {
+  /** 这台电脑是哪一种，和升级包里的安装包对应。 */
+  target: string
+  /** 外壳的代码标识，变了才需要在这台电脑上装新版。 */
+  shell: string
+  /** 主机那台电脑的外壳跟着主机一起升级，不用单独升。 */
+  isHost: boolean
+  /** 从主机取安装包，装好后重新打开。没装成时抛出原因。 */
+  upgrade(onProgress: (done: number) => void): Promise<void>
+  /** 换成用这个邀请链接加入。 */
+  join(link: string): Promise<void>
+}
+
+/** 安装包按这个区分：darwin-arm64、win32-x64。 */
+export const targetOf = ({ platform, arch }: { platform: string; arch: string }): string => `${platform}-${arch}`

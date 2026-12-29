@@ -70,5 +70,5 @@ it('没登录看不到图片，只读身份不能上传，编号不能写成路�
   const viewer = await invite('阿青', 'viewer')
   expect((await upload(viewer, PNG)).status).toBe(403)
   expect((await viewer.fetch(paths.asset(id))).status).toBe(200)
-  expect((await owner.fetch('/api/assets/..%2F..%2Fjuben.db')).status).toBe(404)
+  expect((await owner.fetch('/api/assets/..%2F..%2Fplume.db')).status).toBe(404)
 })
