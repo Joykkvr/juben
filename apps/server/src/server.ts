@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { healthSchema, paths } from '@juben/contract'
 import { newId } from '@juben/script'
+import { DATABASE_FILE } from '@juben/shell'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { AssetStore, assetRoutes } from './assets.ts'
@@ -77,6 +78,7 @@ export async function startServer(options: ServerOptions) {
 
     const upgrades = new Upgrades({
       directory: join(options.dataDir, 'updates'),
+      database: join(options.dataDir, DATABASE_FILE),
       version: options.version,
       publicKey: options.upgradeKey,
       install: options.install,
@@ -155,6 +157,8 @@ export async function startServer(options: ServerOptions) {
       hostId,
       installFailed: (reason: string) => upgrades.failed(reason),
       backUpTo: (directory: string) => backups.moveTo(directory),
+      /** 有线程卡在没有反应的备份位置上，叫不停。 */
+      isStuck: () => backups.isStuck,
       async close() {
         await collab.close()
         await backups.close()

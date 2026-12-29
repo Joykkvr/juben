@@ -10,6 +10,7 @@ import { newId } from '@juben/script'
 import { compareVersions, targetOf } from '@juben/shell'
 import { BadPackageError, checkPackage, peekPackage } from '@juben/shell/upgrade'
 import type { Manifest } from '@juben/shell/upgrade'
+import { isWhole } from '../db/damaged.ts'
 import { ApiError } from '../errors.ts'
 
 const MAX_PACKAGE_BYTES = 1024 ** 3
@@ -18,6 +19,8 @@ const tooLarge = () => new ApiError('too_large', '这个文件太大了，不是
 export interface UpgradeOptions {
   /** 升级包存在哪个文件夹。 */
   directory: string
+  /** 剧本数据的文件，升级之前检查一遍。 */
+  database: string
   /** 主机现在的版本。 */
   version: string
   /** 核对升级包签名用的公钥。 */
@@ -98,6 +101,11 @@ export class Upgrades {
     const { status, reason } = this.state
     if (status === 'installing') return
     if (status !== 'ready') throw new ApiError('conflict', reason ?? '主机已经是最新的了')
+    // 坏的只是旧版本、评论时，现在的主机还能用。新版要改数据，碰到坏的会拒绝启动，那就连现在的内容也打不开了。
+    if (!isWhole(this.options.database)) {
+      const hint = '请先导出重要的剧本，再从以前的备份恢复。'
+      throw new ApiError('conflict', `剧本数据有损坏的地方，换成新版会启动不了，所以没有升级。${hint}`)
+    }
     this.isInstalling = true
     this.failure = null
     this.options.install!(this.current!.file)

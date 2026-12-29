@@ -45,6 +45,8 @@ export class Backups {
   private running: Promise<void> | null = null
   /** 叫停正在做的。没有在做就是空的。 */
   private halt: (() => void) | null = null
+  /** 还没有退出的线程。叫停以后还在，就是卡在读写里了。 */
+  private readonly workers = new Set<Worker>()
   /** 做备份的线程最近一次说话的时间。 */
   private movedAt = 0
   private timer: NodeJS.Timeout | undefined
@@ -76,6 +78,11 @@ export class Backups {
       },
       failure,
     }
+  }
+
+  /** 有线程卡在没有反应的备份位置上，叫不停。 */
+  get isStuck(): boolean {
+    return this.workers.size > 0
   }
 
   /** 马上做一次。正在做就不用再做。 */
@@ -155,6 +162,7 @@ export class Backups {
   private async work(job: BackupJob): Promise<BackupResult> {
     if (this.isClosing) throw new Error('主机正在退出')
     const worker = new Worker(BACKUP_WORKER, { workerData: job })
+    this.workers.add(worker)
     this.movedAt = Date.now()
     try {
       return await new Promise((done, fail) => {
@@ -170,7 +178,10 @@ export class Backups {
           if (message.t === 'failed') end = () => fail(new BackupError(message.reason))
         })
         worker.on('error', (cause) => (end = () => fail(new Error('做备份的线程出错了', { cause }))))
-        worker.on('exit', () => end())
+        worker.on('exit', () => {
+          this.workers.delete(worker)
+          end()
+        })
       })
     } finally {
       this.halt = null

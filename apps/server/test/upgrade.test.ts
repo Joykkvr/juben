@@ -5,7 +5,7 @@ import { api } from '@juben/contract'
 import { targetOf, UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import { buildPackage } from '@juben/shell/upgrade'
 import { expect, it, vi } from 'vitest'
-import { startHost, startTeam, upgradeKeys } from './harness.ts'
+import { damage, startHost, startTeam, upgradeKeys } from './harness.ts'
 import type { Computer } from './harness.ts'
 import { temporaryDirectory } from './temporary.ts'
 
@@ -71,6 +71,20 @@ it('有问题的升级包不收，原来放好的还在', async () => {
   await upload(owner, await makePackage('1.3.0'))
   expect((await owner.call(api.upgrade)).package?.version).toBe('1.3.0')
   expect(stored(dataDir)).toHaveLength(1)
+})
+
+it('剧本数据有损坏的地方时先不升级：现在还能用，换成新版会启动不了', async () => {
+  const { dataDir, write, close } = await startTeam()
+  await write('第一集')
+  await close()
+  damage(join(dataDir, 'plume.db'), 'versions')
+  const install = vi.fn()
+  const { owner, enter } = await startHost(dataDir, { install })
+  await enter()
+  await upload(owner, await makePackage('1.1.0'))
+  await expect(owner.call(api.installUpgrade)).rejects.toThrow('剧本数据有损坏的地方')
+  expect(install).not.toHaveBeenCalled()
+  expect((await owner.call(api.upgrade)).status).toBe('ready')
 })
 
 it('点升级就交给外壳去装；没装成时说明原因，可以再试', async () => {

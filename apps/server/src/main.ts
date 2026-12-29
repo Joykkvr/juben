@@ -48,7 +48,11 @@ try {
     if (closing) return
     closing = true
     console.log('正在保存并退出……')
-    void server.close().then(() => process.exit(0))
+    void server.close().then(() => {
+      // 有线程卡在没有反应的 NAS 上时，process.exit 会一直等它。该存的都存好了，不用等。
+      if (server.isStuck()) process.kill(process.pid, 'SIGKILL')
+      process.exit(0)
+    })
   }
   // 关掉终端窗口（Windows 上是命令行窗口）时收到的是 SIGHUP。
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, stop)

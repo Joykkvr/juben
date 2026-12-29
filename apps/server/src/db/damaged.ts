@@ -21,12 +21,22 @@ export const isIntact = (db: Database.Database, table?: string): boolean =>
  */
 const ESSENTIAL_TABLES = ['settings', 'users', 'devices', 'projects', 'scripts']
 
-/** 主机打开它以后能不能用。 */
-export function isUsable(file: string): boolean {
+/** 打开文件检查。坏得厉害时，检查到一半就会出错。 */
+function inspect(file: string, isFine: (db: Database.Database) => boolean): boolean {
   const db = new Database(file, { readonly: true })
   try {
-    return ESSENTIAL_TABLES.every((table) => isIntact(db, table))
+    return isFine(db)
+  } catch (error) {
+    if (isDamaged(error)) return false
+    throw error
   } finally {
     db.close()
   }
 }
+
+/** 主机打开它以后能不能用。 */
+export const isUsable = (file: string): boolean =>
+  inspect(file, (db) => ESSENTIAL_TABLES.every((table) => isIntact(db, table)))
+
+/** 从头到尾都没有坏。 */
+export const isWhole = (file: string): boolean => inspect(file, isIntact)

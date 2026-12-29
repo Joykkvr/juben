@@ -1,9 +1,13 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { api } from '@juben/contract'
+import { api, assetSchema } from '@juben/contract'
+import { imageFile } from '@juben/shell/backup'
 import { expect, it } from 'vitest'
-import { Computer, onDisk, OWNER_KEY } from './harness.ts'
+import { Computer, onDisk, OWNER_KEY, PNG, upload } from './harness.ts'
 import { open, textOf, until } from './peer.ts'
 import { later, temporaryDirectory } from './temporary.ts'
 
@@ -63,6 +67,28 @@ it.skipIf(process.platform === 'win32').each(['SIGTERM', 'SIGHUP'] as const)(
     const [code] = await host.exited
     expect(code).toBe(0)
     // 直接看硬盘。窗口还开着，重新启动主机的话它会把内容补送一遍，就看不出有没有存了。
+    expect(textOf(onDisk(dataDir, script.id).doc)).toContain('最后一句。')
+  },
+  30_000,
+)
+
+// 读一个没有人写的管道会一直等着，和 NAS 突然没有反应一样。
+it.skipIf(process.platform === 'win32')(
+  '备份卡住时也能存好再退出，不用等 NAS 有反应',
+  async () => {
+    const { dataDir, host, owner, peer, script } = await prepare()
+    const { id } = assetSchema.parse(await (await upload(owner, PNG)).json())
+    const file = join(dataDir, imageFile(id))
+    rmSync(file)
+    execFileSync('mkfifo', [file])
+    await owner.call(api.backUp)
+    // 等它真的读到那张图片。
+    await wait(1_000)
+    peer.type(0, '最后一句。')
+    await until(() => !peer.provider.hasUnsyncedChanges, '送到主机')
+    expect((await owner.call(api.hostStatus)).backup.isRunning).toBe(true)
+    host.child.kill('SIGTERM')
+    await until(() => host.child.exitCode !== null || host.child.signalCode !== null, '主机退出', 8_000)
     expect(textOf(onDisk(dataDir, script.id).doc)).toContain('最后一句。')
   },
   30_000,

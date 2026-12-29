@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
+import { addSha256 } from './content.ts'
 import { DamagedDataError, isIntact } from './damaged.ts'
 
 /** 数据库是用更新的版本写的，旧版应用打开会弄坏它。 */
@@ -9,6 +10,9 @@ export class DatabaseTooNewError extends Error {
     super(`这份数据是用更新的版本创建的，请安装新版应用（多出的迁移：${unknownMigrations.join('、')}）`)
   }
 }
+
+/** 有的迁移光靠 SQL 做不完，执行完那个文件接着做这一步。 */
+const FINISH: Record<string, (db: Database.Database) => void> = { '0004_content_sha256': addSha256 }
 
 const BACKUP_PREFIX = '升级前 '
 const KEPT_BACKUPS = 3
@@ -52,6 +56,7 @@ export function migrate(file: string, directory: string, backups: string): strin
     db.transaction(() => {
       for (const name of pending) {
         db.exec(readFileSync(join(directory, name, 'migration.sql'), 'utf8'))
+        FINISH[name]?.(db)
         db.prepare('INSERT INTO _migrations VALUES (?, ?)').run(name, new Date().toISOString())
       }
       const broken = db.pragma('foreign_key_check') as unknown[]

@@ -1,11 +1,12 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sha256Of } from '@juben/shell/backup'
 import Database from 'better-sqlite3'
 import { expect, it } from 'vitest'
 import { migrate } from '../src/db/migrate.ts'
 import { openDatabase } from '../src/db/open.ts'
-import { startHost, startTeam } from './harness.ts'
+import { damage, startHost, startTeam, tamper } from './harness.ts'
 import { open } from './peer.ts'
 import { temporaryDirectory } from './temporary.ts'
 
@@ -33,17 +34,6 @@ const tables = (file: string) => {
   const names = db.prepare<[], string>("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all()
   db.close()
   return names
-}
-
-/** 把一张表或者一个索引在文件里的第一页清掉，像硬盘坏了一处。返回坏了以后的文件内容。 */
-function damage(file: string, name: string): Buffer {
-  const db = new Database(file, { readonly: true })
-  const page = db.prepare<[string], number>('SELECT rootpage FROM sqlite_master WHERE name = ?').pluck().get(name)!
-  const size = db.pragma('page_size', { simple: true }) as number
-  db.close()
-  const bytes = readFileSync(file).fill(0, (page - 1) * size, page * size)
-  writeFileSync(file, bytes)
-  return bytes
 }
 
 it('第一次打开建好全部表，再打开不重复执行', () => {
@@ -112,6 +102,21 @@ it('已经坏了的不升级，免得坏得更多', async () => {
   const damaged = damage(file, 'versions_script_id_created_at_idx')
   await expect(openDatabase(dataDir, withExtraMigration('DROP TABLE comments;'))).rejects.toThrow('请从备份恢复')
   expect(readFileSync(file).equals(damaged)).toBe(true)
+})
+
+it('从没有记摘要的旧版升级上来，以前写的也全部补上', async () => {
+  const { dataDir, write, close } = await startTeam()
+  for (const title of ['第一集', '第二集']) await write(title)
+  await close()
+  tamper(dataDir, 'ALTER TABLE script_docs DROP COLUMN sha256')
+  tamper(dataDir, "DELETE FROM _migrations WHERE name = '0004_content_sha256'")
+  await (await openDatabase(dataDir)).close()
+
+  const db = new Database(join(dataDir, 'plume.db'), { readonly: true })
+  const rows = db.prepare<[], { state: Buffer; sha256: string }>('SELECT state, sha256 FROM script_docs').all()
+  db.close()
+  expect(rows).toHaveLength(2)
+  for (const { state, sha256 } of rows) expect(sha256).toBe(sha256Of(state))
 })
 
 it('数据比应用新时拒绝打开', () => {

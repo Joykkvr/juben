@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { api, createClient, paths } from '@juben/contract'
 import type { Role } from '@juben/contract'
@@ -19,6 +20,17 @@ export function tamper(dataDir: string, sql: string, ...values: unknown[]): void
   const db = new Database(join(dataDir, 'plume.db'))
   db.prepare(sql).run(...values)
   db.close()
+}
+
+/** 把一张表或者一个索引在文件里的第一页清掉，像硬盘坏了一处。返回坏了以后的文件内容。 */
+export function damage(file: string, name: string): Buffer {
+  const db = new Database(file, { readonly: true })
+  const page = db.prepare<[string], number>('SELECT rootpage FROM sqlite_master WHERE name = ?').pluck().get(name)!
+  const size = db.pragma('page_size', { simple: true }) as number
+  db.close()
+  const bytes = readFileSync(file).fill(0, (page - 1) * size, page * size)
+  writeFileSync(file, bytes)
+  return bytes
 }
 
 /**
