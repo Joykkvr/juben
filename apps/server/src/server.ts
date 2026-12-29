@@ -22,6 +22,8 @@ import { reviewRoutes } from './scripts/review.ts'
 import { scriptRoutes } from './scripts/routes.ts'
 import { readSetting, SETTINGS, writeSetting } from './services.ts'
 import type { Services } from './services.ts'
+import { statusRoutes } from './status/routes.ts'
+import { Visitors } from './status/visitors.ts'
 import { upgradeRoutes } from './upgrade/routes.ts'
 import { Upgrades } from './upgrade/upgrades.ts'
 import { versionRoutes } from './versions/routes.ts'
@@ -75,6 +77,8 @@ export async function startServer(options: ServerOptions) {
       collab,
       assets: new AssetStore(join(options.dataDir, 'images')),
       upgrades,
+      visitors: new Visitors(),
+      dataDir: options.dataDir,
       ownerKey: options.ownerKey,
       hostId,
       version: options.version,
@@ -94,7 +98,7 @@ export async function startServer(options: ServerOptions) {
         healthSchema.parse({ hostId, teamName: await readSetting(db, SETTINGS.teamName), version: options.version }),
       ),
     )
-    guard(app, db)
+    guard(app, services)
     authRoutes(app, services)
     memberRoutes(app, services)
     projectRoutes(app, services)
@@ -104,6 +108,7 @@ export async function startServer(options: ServerOptions) {
     versionRoutes(app, services)
     assetRoutes(app, services)
     upgradeRoutes(app, services)
+    statusRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 
     if (options.webDir && existsSync(join(options.webDir, 'index.html'))) {

@@ -316,6 +316,19 @@ export class Collab {
     document.broadcastStateless(JSON.stringify(message))
   }
 
+  /** 主机内存里的每份剧本：哪些人开着；正写不进硬盘时，是什么原因。 */
+  get opened(): Map<string, { userIds: string[]; failure: string | null }> {
+    return new Map(
+      [...this.hocuspocus.documents.values()].map((document) => [
+        scriptIdOf(document.name)!,
+        {
+          userIds: document.getConnections().map(({ context }) => (context as ConnectionContext).userId),
+          failure: this.tracking.get(document)!.failure,
+        },
+      ]),
+    )
+  }
+
   /** 告诉正开着这份剧本的每个窗口。 */
   announce(scriptId: string, message: ServerMessage): void {
     const document = this.hocuspocus.documents.get(documentName(scriptId))

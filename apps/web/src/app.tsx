@@ -8,6 +8,7 @@ import { messageOf, queryClient, useMe } from './lib/api.ts'
 import { MeContext } from './lib/me.ts'
 import { usePreferences } from './lib/preferences.ts'
 import { JoinPage, NotJoined, OwnerPage } from './pages/enter.tsx'
+import { HostPage } from './pages/host.tsx'
 import { MembersPage } from './pages/members.tsx'
 import { ProjectsPage } from './pages/projects.tsx'
 import { ScriptsPage } from './pages/scripts.tsx'
@@ -47,6 +48,7 @@ function SignedIn() {
           <Route path="/projects/:id">{({ id }) => <ScriptsPage key={id} projectId={id} />}</Route>
           <Route path="/scripts/:id">{({ id }) => <ScriptPage key={id} scriptId={id} />}</Route>
           {role === 'admin' && <Route path="/members" component={MembersPage} />}
+          {role === 'admin' && <Route path="/host" component={HostPage} />}
           {role === 'admin' && <Route path="/upgrade" component={UpgradePage} />}
           {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
           <Route>

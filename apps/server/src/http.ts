@@ -7,8 +7,8 @@ import { except } from 'hono/combine'
 import type { z } from 'zod'
 import type { Session } from './auth/session.ts'
 import { isSameOrigin, sessionFrom } from './auth/session.ts'
-import type { Db } from './db/open.ts'
 import { ApiError } from './errors.ts'
+import type { Services } from './services.ts'
 
 export type Env = { Variables: { session: Session | null } }
 export type App = Hono<Env>
@@ -77,7 +77,7 @@ export function mountPublic<P extends z.ZodType, B extends z.ZodType, R extends 
 const MAX_BODY_BYTES = MAX_IMAGE_BYTES + 1024 * 1024
 
 /** 所有 /api 请求先过这里：限制大小、核对来源、认出是谁。 */
-export function guard(app: App, db: Db): void {
+export function guard(app: App, { db, visitors }: Pick<Services, 'db' | 'visitors'>): void {
   const tooLarge = () => {
     throw new ApiError('too_large', '内容太大了，图片不能超过 20 MB')
   }
@@ -87,7 +87,9 @@ export function guard(app: App, db: Db): void {
     if (c.req.method !== 'GET' && !isSameOrigin(c.req.header('origin'), c.req.header('host'))) {
       throw new ApiError('forbidden', '请求不是从 Plume 的页面发出的')
     }
-    c.set('session', await sessionFrom(db, c.req.header('cookie')))
+    const session = await sessionFrom(db, c.req.header('cookie'))
+    if (session) visitors.note(session.deviceId)
+    c.set('session', session)
     await next()
     c.header('Cache-Control', c.res.headers.get('Cache-Control') ?? 'no-store')
   })

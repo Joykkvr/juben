@@ -1,4 +1,4 @@
-import { api, RequestError, sendChecked } from '@juben/contract'
+import { api, RequestError, sendChecked, UPGRADE_CHECK_MS } from '@juben/contract'
 import type { Upgrade } from '@juben/contract'
 import { compareVersions, UPGRADE_MARK, UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import { useQuery } from '@tanstack/react-query'
@@ -9,7 +9,7 @@ import { plume, viaShell } from '@/lib/plume.ts'
 const KEY = ['upgrade']
 
 /** 主机的版本和放在主机上的升级包。隔一会儿问一次，别人放了升级包、主机升级了，这里都能知道。 */
-export const useUpgrade = ({ every = 60_000 } = {}) =>
+export const useUpgrade = ({ every = UPGRADE_CHECK_MS } = {}) =>
   useQuery({
     queryKey: KEY,
     queryFn: () => call(api.upgrade),

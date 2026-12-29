@@ -5,9 +5,9 @@ import type { Invite, Member, Role } from '@juben/contract'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { toast } from 'sonner'
 import { ask } from '@/components/ask.tsx'
 import { Avatar } from '@/components/avatar.tsx'
+import { CopyButton } from '@/components/copy-button.tsx'
 import { ListState, Shell } from '@/components/shell.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog, DialogActions } from '@/components/ui/dialog.tsx'
@@ -16,7 +16,6 @@ import { Field, Input, Select } from '@/components/ui/input.tsx'
 import { Menu, MenuItem } from '@/components/ui/menu.tsx'
 import { call, useAction } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
-import { copyText } from '@/lib/files.ts'
 import { formatDate, formatDateTime } from '@/lib/format.ts'
 
 const roleOptions = roleSchema.options.map((role) => (
@@ -188,11 +187,7 @@ function InviteDialog({ invite, onClose }: { invite: Invite; onClose: () => void
         {invite.links.map((link) => (
           <li key={link} className="flex gap-2">
             <Input readOnly aria-label="邀请链接" value={link} onFocus={(event) => event.target.select()} />
-            <Button
-              onClick={() => (copyText(link) ? toast.success('已复制') : toast.error('复制失败，请手动选中复制'))}
-            >
-              复制
-            </Button>
+            <CopyButton text={link} />
           </li>
         ))}
       </ul>

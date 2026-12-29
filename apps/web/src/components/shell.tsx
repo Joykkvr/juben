@@ -70,7 +70,7 @@ function useFreshPage(): void {
   }, [version, dataUpdatedAt])
 }
 
-/** 首页、成员、回收站共用的外框。剧本页自己排版，不用它。 */
+/** 除剧本页以外共用的外框。剧本页自己排版，不用它。 */
 export function Shell({ title, actions, children }: ShellProps) {
   const { user, teamName } = useSignedIn()
   useFreshPage()
@@ -91,6 +91,9 @@ export function Shell({ title, actions, children }: ShellProps) {
           <>
             <NavLink href="/members" pattern="/members">
               成员
+            </NavLink>
+            <NavLink href="/host" pattern="/host">
+              主机
             </NavLink>
             <NavLink href="/upgrade" pattern="/upgrade">
               升级

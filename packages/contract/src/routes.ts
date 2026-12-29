@@ -155,6 +155,28 @@ export const upgradeSchema = z.object({
 })
 export type Upgrade = z.infer<typeof upgradeSchema>
 
+/** 每个开着的窗口隔这么久问一次主机有没有新版。主机也靠它知道谁开着 Plume。 */
+export const UPGRADE_CHECK_MS = 60_000
+
+/** 主机那台电脑现在怎么样。 */
+export const hostStatusSchema = z.object({
+  /** 同事能访问到的地址，例如 http://192.168.1.10:5190。没有连上网络时是空的。 */
+  addresses: z.array(z.string()),
+  /** 开着 Plume 的人，和各自开着的剧本名。 */
+  online: z.array(personSchema.extend({ scripts: z.array(z.string()) })),
+  /** 最近一次写进硬盘的剧本。还没有剧本时为 null。 */
+  lastSave: z.object({ at: timeSchema, title: z.string() }).nullable(),
+  /** 正写不进硬盘的剧本，主机会一直重试。 */
+  unsaved: z.array(z.object({ id: idSchema, title: z.string(), reason: z.string() })),
+  disk: z.object({
+    /** 数据放在主机的哪个文件夹。 */
+    directory: z.string(),
+    freeBytes: z.number(),
+    totalBytes: z.number(),
+  }),
+})
+export type HostStatus = z.infer<typeof hostStatusSchema>
+
 export const MAX_MARKDOWN_LENGTH = 2_000_000
 
 export const api = {
@@ -438,6 +460,8 @@ export const api = {
   upgrade: route({ method: 'GET', path: '/api/upgrade', access: 'viewer', response: upgradeSchema }),
   /** 主机装上放好的升级包，然后重新启动。 */
   installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: upgradeSchema }),
+
+  hostStatus: route({ method: 'GET', path: '/api/host', access: 'admin', response: hostStatusSchema }),
 }
 
 /** 不走 JSON 的接口：上传、下载。 */

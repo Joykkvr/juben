@@ -10,3 +10,5 @@ export function lanAddresses(): string[] {
     (a, b) => Number(PRIVATE.test(b)) - Number(PRIVATE.test(a)),
   )
 }
+
+export const lanUrls = (port: number): string[] => lanAddresses().map((address) => `http://${address}:${port}`)

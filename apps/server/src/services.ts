@@ -1,6 +1,7 @@
 import type { AssetStore } from './assets.ts'
 import type { Collab } from './collab/collab.ts'
 import type { Db } from './db/open.ts'
+import type { Visitors } from './status/visitors.ts'
 import type { Upgrades } from './upgrade/upgrades.ts'
 
 /** 各个接口共用的东西，启动时组装一次。 */
@@ -9,6 +10,8 @@ export interface Services {
   collab: Collab
   assets: AssetStore
   upgrades: Upgrades
+  visitors: Visitors
+  dataDir: string
   /** 只有本机知道的钥匙，用来首次设置和以第一位管理员的身份进入。 */
   ownerKey: string
   hostId: string

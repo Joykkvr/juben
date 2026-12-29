@@ -10,6 +10,12 @@ export const formatDateTime = (iso: string): string => dateTime.format(new Date(
 export const formatDate = (iso: string): string => date.format(new Date(iso))
 export const formatClock = (at: Date): string => clock.format(at)
 
+/** 「860 MB」「3.4 GB」「431 GB」「1.2 TB」。 */
+export function formatBytes(bytes: number): string {
+  const [value, unit] = bytes >= 1e12 ? [bytes / 1e12, 'TB'] : bytes >= 1e9 ? [bytes / 1e9, 'GB'] : [bytes / 1e6, 'MB']
+  return `${Number(value.toFixed(value < 100 ? 1 : 0))} ${unit}`
+}
+
 /** 「今天」「昨天」「12月28日」，不是今年的带上年份。 */
 export function formatDay(iso: string, now = new Date()): string {
   const at = new Date(iso)

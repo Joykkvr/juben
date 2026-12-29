@@ -7,7 +7,7 @@ import { mount } from '../http.ts'
 import type { App } from '../http.ts'
 import { readSetting, SETTINGS } from '../services.ts'
 import type { Services } from '../services.ts'
-import { lanAddresses } from './addresses.ts'
+import { lanUrls } from './addresses.ts'
 import { nextColor } from './colors.ts'
 
 const INVITE_DAYS = 7
@@ -23,9 +23,9 @@ export function memberRoutes(app: App, { db, collab, port }: Services): void {
       db.invite.deleteMany({ where: { userId, usedAt: null } }),
       db.invite.create({ data: { id: newId(), codeHash: digest(code), userId, createdAt: now, expiresAt } }),
     ])
-    const hosts = lanAddresses()
+    const urls = lanUrls(port())
     // 邀请码放在 # 后面，浏览器不会把它发到服务器，也就不会进日志。
-    const links = (hosts.length > 0 ? hosts : ['127.0.0.1']).map((host) => `http://${host}:${port()}/join#${code}`)
+    const links = (urls.length > 0 ? urls : [`http://127.0.0.1:${port()}`]).map((url) => `${url}/join#${code}`)
     return { links, expiresAt: expiresAt.toISOString() }
   }
 
