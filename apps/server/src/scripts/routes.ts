@@ -35,11 +35,12 @@ const toView = (script: Script & { updatedBy: User }): ScriptView => ({
   updatedBy: script.updatedBy.name,
 })
 
-const live = { deletedAt: null, project: { deletedAt: null } }
+/** 剧本和它所在的项目都不在回收站里。 */
+export const liveScript = { deletedAt: null, project: { deletedAt: null } }
 const withEditor = { updatedBy: true }
 
-async function requireScript(db: Db, id: string) {
-  const script = await db.script.findFirst({ where: { id, ...live }, include: withEditor })
+export async function requireScript(db: Db, id: string) {
+  const script = await db.script.findFirst({ where: { id, ...liveScript }, include: withEditor })
   if (!script) throw notFound('剧本')
   return script
 }

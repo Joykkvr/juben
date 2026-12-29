@@ -33,6 +33,8 @@ export const serverMessageSchema = z.discriminatedUnion('t', [
   }),
   /** 剧本被删到回收站了。 */
   z.object({ t: z.literal('gone') }),
+  /** 评论有变化，重新取一遍。 */
+  z.object({ t: z.literal('comments') }),
 ])
 export type ServerMessage = z.infer<typeof serverMessageSchema>
 

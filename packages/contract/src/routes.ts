@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import {
+  commentBody,
   deviceName,
   idSchema,
+  MAX_QUOTE_LENGTH,
   personName,
   projectName,
   roleSchema,
@@ -86,6 +88,26 @@ export const scriptSchema = z.object({
   updatedBy: z.string(),
 })
 export type Script = z.infer<typeof scriptSchema>
+
+const commentSchema = z.object({
+  id: idSchema,
+  author: personSchema,
+  /** 已经删掉，但下面还有别人的回复时为 null。 */
+  body: z.string().nullable(),
+  createdAt: timeSchema,
+})
+export type Comment = z.infer<typeof commentSchema>
+
+/** 一条评论和它下面的回复。 */
+export const threadSchema = commentSchema.extend({
+  /** 挂在哪个内容块上。那一块可能已经被删了。 */
+  blockId: idSchema,
+  /** 评论时的原文：选中的文字，没有选中就是这一块开头的文字。 */
+  quote: z.string(),
+  resolved: z.object({ by: z.string(), at: timeSchema }).nullable(),
+  replies: z.array(commentSchema),
+})
+export type Thread = z.infer<typeof threadSchema>
 
 export const trashItemSchema = z.object({
   type: z.enum(['project', 'script']),
@@ -232,6 +254,56 @@ export const api = {
     method: 'DELETE',
     path: '/api/scripts/:id',
     access: 'editor',
+    params: byId,
+    response: ok,
+  }),
+
+  comments: route({
+    method: 'GET',
+    path: '/api/scripts/:id/comments',
+    access: 'viewer',
+    params: byId,
+    response: z.array(threadSchema),
+  }),
+  createComment: route({
+    method: 'POST',
+    path: '/api/scripts/:id/comments',
+    access: 'viewer',
+    params: byId,
+    body: z.object({ blockId: idSchema, quote: z.string().max(MAX_QUOTE_LENGTH), body: commentBody }),
+    response: ok,
+  }),
+  replyComment: route({
+    method: 'POST',
+    path: '/api/comments/:id/replies',
+    access: 'viewer',
+    params: byId,
+    body: z.object({ body: commentBody }),
+    response: ok,
+  }),
+  /** 只能改自己的。 */
+  editComment: route({
+    method: 'PATCH',
+    path: '/api/comments/:id',
+    access: 'viewer',
+    params: byId,
+    body: z.object({ body: commentBody }),
+    response: ok,
+  }),
+  /** 管理员、编辑和写这条评论的人可以。 */
+  resolveComment: route({
+    method: 'POST',
+    path: '/api/comments/:id/resolve',
+    access: 'viewer',
+    params: byId,
+    body: z.object({ resolved: z.boolean() }),
+    response: ok,
+  }),
+  /** 只能删自己的，管理员可以删任何人的。 */
+  deleteComment: route({
+    method: 'DELETE',
+    path: '/api/comments/:id',
+    access: 'viewer',
     params: byId,
     response: ok,
   }),

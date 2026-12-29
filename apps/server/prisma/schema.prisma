@@ -16,7 +16,6 @@ enum Role {
   viewer
 }
 
-/// 待批准、已批准在第二份计划里启用，这里先把取值定下来。
 enum ScriptStatus {
   draft
   review
@@ -44,6 +43,8 @@ model User {
   createdScripts  Script[]  @relation("creator")
   editedScripts   Script[]  @relation("editor")
   assets          Asset[]
+  comments        Comment[] @relation("author")
+  resolved        Comment[] @relation("resolver")
 
   @@map("users")
 }
@@ -111,6 +112,7 @@ model Script {
   createdBy User       @relation("creator", fields: [createdById], references: [id])
   updatedBy User       @relation("editor", fields: [updatedById], references: [id])
   content   ScriptDoc?
+  comments  Comment[]
 
   @@index([projectId])
   @@map("scripts")
@@ -125,6 +127,33 @@ model ScriptDoc {
   script Script @relation(fields: [scriptId], references: [id], onDelete: Cascade)
 
   @@map("script_docs")
+}
+
+/// 一条评论，或者对它的一条回复。
+model Comment {
+  id           String    @id
+  scriptId     String    @map("script_id")
+  /// 回复的是哪条评论。空表示这条就是开头的那条。
+  parentId     String?   @map("parent_id")
+  /// 挂在哪个内容块上，以及当时的原文。只有开头的那条有。
+  blockId      String?   @map("block_id")
+  quote        String?
+  body         String
+  authorId     String    @map("author_id")
+  createdAt    DateTime  @map("created_at")
+  resolvedAt   DateTime? @map("resolved_at")
+  resolvedById String?   @map("resolved_by_id")
+  deletedAt    DateTime? @map("deleted_at")
+
+  script     Script    @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  parent     Comment?  @relation("replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies    Comment[] @relation("replies")
+  author     User      @relation("author", fields: [authorId], references: [id])
+  resolvedBy User?     @relation("resolver", fields: [resolvedById], references: [id])
+
+  @@index([scriptId])
+  @@index([parentId])
+  @@map("comments")
 }
 
 /// 编号就是图片内容的 SHA-256，同一张图只存一份。

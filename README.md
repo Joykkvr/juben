@@ -77,10 +77,9 @@ JUBEN_SCRIPTS=<放着「…-纯剧本.md」的文件夹> pnpm vitest run package
 
 用户电脑上没有 Prisma 命令行，数据库由主机启动时按顺序执行 `apps/server/prisma/migrations` 里的文件来升级。已经发出去的迁移文件不能再改，只能加新的。
 
-先改 `apps/server/prisma/schema.prisma`，再生成迁移文件，看一遍内容，和代码一起提交：
+先改 `apps/server/prisma/schema.prisma`，再生成迁移文件，看一遍内容，和代码一起提交。文件夹由 Prisma 自己建，先建好反而会报错：
 
 ```bash
-mkdir -p apps/server/prisma/migrations/0002_versions
-pnpm --filter @juben/server exec prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script -o prisma/migrations/0002_versions/migration.sql
+pnpm --filter @juben/server exec prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script -o prisma/migrations/0004_例子/migration.sql
 pnpm db:generate
 ```

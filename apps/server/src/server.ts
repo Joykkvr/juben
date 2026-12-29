@@ -11,6 +11,7 @@ import type { Context } from 'hono'
 import { AssetStore, assetRoutes } from './assets.ts'
 import { authRoutes } from './auth/routes.ts'
 import { Collab } from './collab/collab.ts'
+import { commentRoutes } from './comments/routes.ts'
 import { openDatabase } from './db/open.ts'
 import { guard, handleErrors } from './http.ts'
 import type { Env } from './http.ts'
@@ -75,6 +76,7 @@ export async function startServer(options: ServerOptions) {
     memberRoutes(app, services)
     projectRoutes(app, services)
     scriptRoutes(app, services)
+    commentRoutes(app, services)
     assetRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 

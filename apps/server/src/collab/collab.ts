@@ -231,6 +231,12 @@ export class Collab {
     document.broadcastStateless(JSON.stringify(message))
   }
 
+  /** 告诉正开着这份剧本的每个窗口。 */
+  announce(scriptId: string, message: ServerMessage): void {
+    const document = this.hocuspocus.documents.get(documentName(scriptId))
+    if (document) this.send(document, message)
+  }
+
   /** 剧本现在的内容：有人开着就用内存里的，否则读数据库。 */
   async read(scriptId: string): Promise<Y.Doc> {
     const live = this.hocuspocus.documents.get(documentName(scriptId))

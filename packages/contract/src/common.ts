@@ -7,7 +7,6 @@ export const roleSchema = z.enum(['admin', 'editor', 'viewer'])
 export type Role = z.infer<typeof roleSchema>
 export const ROLE_LABELS: Record<Role, string> = { admin: '管理员', editor: '编辑', viewer: '只读' }
 
-/** 第一份计划只用到草稿，批准流程在第二份计划里加。 */
 export const statusSchema = z.enum(['draft', 'review', 'approved'])
 export type ScriptStatus = z.infer<typeof statusSchema>
 export const STATUS_LABELS: Record<ScriptStatus, string> = {
@@ -18,6 +17,14 @@ export const STATUS_LABELS: Record<ScriptStatus, string> = {
 
 export const canEditScript = (role: Role, status: ScriptStatus): boolean => role !== 'viewer' && status !== 'approved'
 
+interface Someone {
+  id: string
+  role: Role
+}
+/** 标记已解决，或者重新打开。 */
+export const canResolveComment = (me: Someone, authorId: string): boolean => me.role !== 'viewer' || me.id === authorId
+export const canDeleteComment = (me: Someone, authorId: string): boolean => me.role === 'admin' || me.id === authorId
+
 const label = (what: string, max = 80) =>
   z.string().trim().min(1, `${what}不能为空`).max(max, `${what}最多 ${max} 个字`)
 
@@ -26,6 +33,9 @@ export const teamName = label('团队名', 40)
 export const deviceName = label('电脑名', 60)
 export const projectName = label('项目名')
 export const scriptTitle = label('剧本名', 120)
+export const commentBody = label('评论', 2000)
+/** 评论时的原文，太长的只留开头。 */
+export const MAX_QUOTE_LENGTH = 200
 export const targetSeconds = z.number().min(0.1, '目标时长至少 0.1 秒').max(600, '目标时长最多 600 秒')
 
 export const idSchema = z.string().regex(/^[0-9a-z]{16}$/, '编号不对')
