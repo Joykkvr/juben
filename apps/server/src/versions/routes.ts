@@ -53,11 +53,15 @@ export function versionRoutes(app: App, { db, collab }: Services): void {
     const { id: versionId, scriptId, script, doc } = await requireVersion(params.id)
     if (script.status === 'approved') throw lockedError('恢复旧版本')
     const { user } = session
-    await collab.restore(scriptId, user.id, scriptSchema.nodeFromJSON(doc))
-    await db.scriptEvent.create({
-      data: { id: newId(), scriptId, action: 'restore', userId: user.id, versionId, createdAt: new Date() },
-    })
-    collab.announce(scriptId, { t: 'restored', by: user.name })
+    await collab.restore(scriptId, user, { id: versionId, doc: scriptSchema.nodeFromJSON(doc) })
+    try {
+      await db.scriptEvent.create({
+        data: { id: newId(), scriptId, action: 'restore', userId: user.id, versionId, createdAt: new Date() },
+      })
+    } catch (error) {
+      // 内容已经换好，每个人都看到了，不能再说没有恢复成。
+      console.error(`[恢复 ${scriptId}]`, error)
+    }
     collab.announce(scriptId, { t: 'history' })
     return ok
   })

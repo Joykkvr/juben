@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import * as Y from 'yjs'
-import { createScriptDoc, importMarkdown, readScriptDoc, rewriteContent } from '../src/index.ts'
+import {
+  createScriptDoc,
+  importMarkdown,
+  noteRestored,
+  onRestored,
+  readScriptDoc,
+  rewriteContent,
+} from '../src/index.ts'
 import { doc, docJSON, field, p, segment, shot, text } from './build.ts'
 import { blocks, byId, ids, peers, sample, textAt, type } from './peers.ts'
 import { random, randomScript } from './random.ts'
@@ -34,6 +41,29 @@ it('没变的和没挪的还是原来那几块，别人同时在里面打的字�
   expect(readScriptDoc(a).toJSON()).toEqual(readScriptDoc(b).toJSON())
   expect(textAt(b, 's2').toJSON()).toBe('二，同时在写')
   expect(textAt(b, 's1').toJSON()).toContain('，这里也在写')
+})
+
+it('谁恢复的跟着内容一起同步：断线的窗口连上时才知道，看到的已经是新内容；存下来再打开也不会再说一遍', () => {
+  const { a, b, offline } = peers(sample())
+  const old = readScriptDoc(a)
+  type(a, () => textAt(a, 's1'), '改过')
+  const told: string[] = []
+  onRestored(b, (by) => told.push(`${by}：${textAt(b, 's1').toJSON()}`))
+  const restore = (by: string) =>
+    a.transact(() => {
+      rewriteContent(a, old)
+      noteRestored(a, by)
+    })
+  offline(() => {
+    restore('小林')
+    restore('老张')
+    expect(told).toEqual([])
+  })
+  expect(told).toEqual(['老张：一'])
+  restore('老张')
+  expect(told).toHaveLength(2)
+  type(a, () => textAt(a, 's1'), '接着写')
+  expect(told).toHaveLength(2)
 })
 
 it('只挪了一镜时，只动那一镜', () => {

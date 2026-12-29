@@ -46,6 +46,7 @@ export function CompareDialog({ opened, versions, start, onRestore, onClose }: C
 
   const chosen = versions.find(({ id }) => id === from)
   const query = {
+    data: comparison,
     isPending: !comparison,
     isError: old.isError || next.isError,
     refetch: () => void [old, next].forEach((one) => one.isError && one.refetch()),
@@ -56,7 +57,7 @@ export function CompareDialog({ opened, versions, start, onRestore, onClose }: C
     </option>
   ))
   return (
-    <Dialog open onClose={onClose} title="对比版本" className="h-[85vh] max-w-3xl content-start">
+    <Dialog onClose={onClose} title="对比版本" className="h-[85vh] max-w-3xl content-start">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3">
         <Field label="从">
           {(props) => (

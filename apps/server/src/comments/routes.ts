@@ -1,6 +1,5 @@
 import { api, canDeleteComment, canResolveComment } from '@juben/contract'
 import type { Comment as CommentView } from '@juben/contract'
-import { newId } from '@juben/script'
 import type { Comment, User } from '../db/generated/client.ts'
 import { ApiError, notFound } from '../errors.ts'
 import { mount } from '../http.ts'
@@ -21,6 +20,18 @@ const notDeleted = { deletedAt: null }
 /** 开头那条删掉后，下面还有回复就留着位置，没有了就整条不显示。 */
 const shownThread = { parentId: null, OR: [notDeleted, { replies: { some: notDeleted } }] }
 
+interface NewComment {
+  id: string
+  scriptId: string
+  authorId: string
+  body: string
+  /** 回复的是哪条。 */
+  parentId?: string
+  /** 开头的那条才有。 */
+  blockId?: string
+  quote?: string
+}
+
 export function commentRoutes(app: App, { db, collab }: Services): void {
   const inOrder = { orderBy: { createdAt: 'asc' } } as const
   const changed = (scriptId: string) => {
@@ -37,6 +48,17 @@ export function commentRoutes(app: App, { db, collab }: Services): void {
     const comment = await db.comment.findFirst({ where: { id, ...notDeleted, script: liveScript } })
     if (!comment) throw notFound('评论')
     return comment
+  }
+
+  /** 页面没等到回应时，会拿同一个编号再发一次：已经有了就不再加一条，只换成后来的内容。 */
+  async function add(comment: NewComment) {
+    const { id, scriptId, authorId, body } = comment
+    await db.comment.upsert({
+      where: { id, scriptId, authorId },
+      create: { ...comment, createdAt: new Date() },
+      update: { body },
+    })
+    return changed(scriptId)
   }
 
   mount(app, api.comments, async ({ params }) => {
@@ -61,19 +83,13 @@ export function commentRoutes(app: App, { db, collab }: Services): void {
 
   mount(app, api.createComment, async ({ params, body, session }) => {
     const script = await requireScript(db, params.id)
-    await db.comment.create({
-      data: { id: newId(), scriptId: script.id, ...body, authorId: session.user.id, createdAt: new Date() },
-    })
-    return changed(script.id)
+    return add({ ...body, scriptId: script.id, authorId: session.user.id })
   })
 
   mount(app, api.replyComment, async ({ params, body, session }) => {
     const { id: parentId, scriptId, resolvedAt } = await requireThread(params.id)
     if (resolvedAt) throw new ApiError('conflict', '这条评论已经标记为已解决，先重新打开才能回复')
-    await db.comment.create({
-      data: { id: newId(), scriptId, parentId, body: body.body, authorId: session.user.id, createdAt: new Date() },
-    })
-    return changed(scriptId)
+    return add({ ...body, scriptId, parentId, authorId: session.user.id })
   })
 
   mount(app, api.editComment, async ({ params, body, session }) => {

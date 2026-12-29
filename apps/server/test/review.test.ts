@@ -1,5 +1,5 @@
 import { api } from '@juben/contract'
-import { contentOf, readScriptDoc } from '@juben/script'
+import { contentOf, newId, readScriptDoc } from '@juben/script'
 import { expect, it } from 'vitest'
 import * as Y from 'yjs'
 import { onDisk, slowDatabase, startTeam, tamper } from './harness.ts'
@@ -207,7 +207,10 @@ it('批准以后改不了名和目标时长，删不掉，也恢复不了旧版�
   await expect(owner.call(api.trashProject, { params: { id: project.id } })).rejects.toThrow('里面有 1 份已批准的剧本')
   const first = (await history()).at(-1)!
   await expect(owner.call(api.restoreVersion, { params: { id: first.id } })).rejects.toThrow(`${why}恢复`)
-  await editor.call(api.createComment, { ...on, body: { blockId: '0123456789abcdef', quote: '', body: '很好' } })
+  await editor.call(api.createComment, {
+    ...on,
+    body: { id: newId(), blockId: '0123456789abcdef', quote: '', body: '很好' },
+  })
   expect(await owner.call(api.comments, on)).toHaveLength(1)
   expect(await status()).toBe('approved')
 

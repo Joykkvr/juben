@@ -43,7 +43,6 @@ export function ImportDialog({ projectId, onClose, onDone }: ImportDialogProps) 
 
   return (
     <Dialog
-      open
       onClose={onClose}
       title="导入剧本"
       description="粘贴文字，或选 .md、.txt 文件。导入后是一份新剧本，不会覆盖已有内容。"

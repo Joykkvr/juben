@@ -35,7 +35,16 @@ export function Menu({ trigger, anchor, onClose, children }: MenuProps) {
         )}
       </Primitive.Trigger>
       <Primitive.Portal>
-        <Primitive.Content align="end" sideOffset={4} collisionPadding={8} className={surface}>
+        <Primitive.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          className={surface}
+          onCloseAutoFocus={(event) => {
+            // 选的那一项已经把焦点放到别处了，比如评论框，就不还给按钮。
+            if (document.activeElement !== document.body) event.preventDefault()
+          }}
+        >
           {children}
         </Primitive.Content>
       </Primitive.Portal>

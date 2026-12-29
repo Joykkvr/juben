@@ -26,7 +26,6 @@ export function ImagesDialog({ opened, shot, onAdd, onClose }: ImagesDialogProps
   const [dragged, setDragged] = useState<string | null>(null)
   return (
     <Dialog
-      open
       onClose={onClose}
       title={`第 ${shot.no} 镜的参考图`}
       description={

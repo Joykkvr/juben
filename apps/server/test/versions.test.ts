@@ -1,5 +1,5 @@
 import { api } from '@juben/contract'
-import { readScriptDoc } from '@juben/script'
+import { newId, onRestored, readScriptDoc } from '@juben/script'
 import { expect, it } from 'vitest'
 import type * as Y from 'yjs'
 import { onDisk, rowsLeft, startHost, startTeam, tamper } from './harness.ts'
@@ -39,13 +39,14 @@ it('导入和复制时存下第一个版本，空白的不存；打开看看不�
   expect(await owner.call(api.history, on(copy.id))).toMatchObject([{ kind: 'auto', name: '复制时的内容' }])
 
   const blank = await write('空白')
+  const blankCopy = await owner.call(api.copyScript, on(blank.id))
   for (const { id } of [script, blank]) {
     const peer = await open(owner, id).ready()
     leave(peer)
   }
   await pause(300)
   expect(await versions()).toHaveLength(1)
-  expect(await owner.call(api.history, on(blank.id))).toEqual([])
+  for (const { id } of [blank, blankCopy]) expect(await owner.call(api.history, on(id))).toEqual([])
   expect((await owner.call(api.script, on(script.id))).updatedAt).toBe(script.updatedAt)
 })
 
@@ -114,6 +115,18 @@ it('断电前没来得及存的，下次打开先补上，时间和人都是当�
   expect(onDisk(dataDir, script.id).versions).toBe(1)
 })
 
+it('手动存完、正文还没写进硬盘就断电：以后每次打开，不会一个接一个地补', async () => {
+  const { owner, script, versions, dataDir } = await prepare()
+  await owner.call(api.saveVersion, { ...on(script.id), body: { name: '断电前存的' } })
+  // 版本里是内存中的新内容，硬盘上的正文还是旧的。
+  tamper(dataDir, "UPDATE versions SET content = replace(content, '走出来', '跑出来') WHERE name = '断电前存的'")
+  for (let i = 0; i < 3; i += 1) {
+    leave(await open(owner, script.id).ready())
+    await pause(200)
+  }
+  expect((await versions()).map(({ name }) => name)).toEqual(['断电前存的', '导入时的内容'])
+})
+
 it('随时能手动存一个并起名，内容是这一刻的；只读的人能看，不能存也不能恢复', async () => {
   const { owner, invite, script, versions, contentOf } = await prepare()
   const viewer = await invite('阿青', 'viewer')
@@ -155,6 +168,24 @@ it('自动存的留 90 天，手动存的一直留；90 天前那一刻的样子
   expect((await versions()).map(({ name }) => name)).toEqual(['现在', '八十九天前', '九十一天前', '手动'])
 })
 
+it('面板里还列着的过期版本也能恢复，恢复时不会把它自己清掉', async () => {
+  const { owner, script, history, versions, contentOf, dataDir } = await prepare()
+  const peer = await open(owner, script.id).ready()
+  for (const [i, name] of ['第二天', '第三天'].entries()) {
+    peer.type(1, name)
+    await owner.call(api.saveVersion, { ...on(script.id), body: { name } })
+    const day = new Date(Date.now() - (101 - i) * 86_400_000).toISOString().replace('Z', '+00:00')
+    tamper(dataDir, "UPDATE versions SET created_at = ?, kind = 'auto' WHERE name = ?", day, name)
+  }
+  tamper(dataDir, "UPDATE versions SET created_at = '2020-01-01T00:00:00.000+00:00' WHERE name = '导入时的内容'")
+  const oldest = (await versions()).at(-1)!
+  const old = await contentOf(oldest.id)
+  await owner.call(api.restoreVersion, on(oldest.id))
+  await until(() => !peer.text.includes('第三天'), '换回最早的内容')
+  expect(json(peer.doc)).toEqual(old)
+  expect((await history())[0]).toMatchObject({ type: 'event', action: 'restore', version: oldest.id })
+})
+
 it('恢复旧版本：内容一模一样，恢复前的先存好，每个窗口都知道是谁恢复的', async () => {
   const { owner, invite, script, history, versions, contentOf, has, dataDir } = await prepare()
   const [first] = await versions()
@@ -165,13 +196,15 @@ it('恢复旧版本：内容一模一样，恢复前的先存好，每个窗口�
   a.type(2, '改过')
   await until(() => a.text === b.text, '两边一致')
   const before = json(a.doc)
+  const told: string[] = []
+  onRestored(a.doc, (by) => told.push(by))
 
   await lin.call(api.restoreVersion, on(first!.id))
   const old = await contentOf(first!.id)
-  await until(() => a.last('restored') !== undefined && a.text === b.text, '两边都恢复')
+  await until(() => told.length > 0 && a.text === b.text, '两边都恢复')
   expect(json(a.doc)).toEqual(old)
   expect(json(onDisk(dataDir, script.id).doc)).toEqual(old)
-  expect(a.last('restored')).toEqual({ t: 'restored', by: '小林' })
+  expect(told).toEqual(['小林'])
   const [event, backup] = await history()
   expect(event).toMatchObject({ type: 'event', action: 'restore', by: '小林', version: first!.id })
   expect(backup).toMatchObject({ type: 'version', kind: 'before_restore', by: '小林' })
@@ -250,7 +283,7 @@ it('彻底删除剧本时，版本和记录一起删掉', async () => {
   await owner.call(api.restoreVersion, on((await versions())[0]!.id))
   await owner.call(api.createComment, {
     ...on(script.id),
-    body: { blockId: '0123456789abcdef', quote: '', body: '看过了' },
+    body: { id: newId(), blockId: '0123456789abcdef', quote: '', body: '看过了' },
   })
   await owner.call(api.trashScript, on(script.id))
   await owner.call(api.purge, { body: { type: 'script', id: script.id } })

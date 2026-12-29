@@ -20,6 +20,10 @@ function peek(event: MessageEvent) {
 export class PausableProvider extends HocuspocusProvider {
   private held: MessageEvent[] | null = null
 
+  get isPaused(): boolean {
+    return this.held !== null
+  }
+
   pause(): void {
     this.held ??= []
   }

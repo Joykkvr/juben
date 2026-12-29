@@ -18,7 +18,7 @@ export function createScriptDoc(json: JSONContent): Y.Doc {
   const ydoc = new Y.Doc()
   ydoc.transact(() => {
     prosemirrorJSONToYXmlFragment(scriptSchema, json, contentOf(ydoc))
-    repairIds(ydoc)
+    repairScriptDoc(ydoc)
   })
   return ydoc
 }
@@ -46,8 +46,16 @@ export function renewIds(elements: Y.XmlElement[]): void {
   }
 }
 
+/** 最外层只能是内容块。页面不会往那里写纯文字，真有人塞进去了就删掉，不然整份都读不出来，也存不了。 */
+function removeLooseText(ydoc: Y.Doc): void {
+  const content = contentOf(ydoc)
+  const loose = content.toArray().flatMap((child, i) => (child instanceof Y.XmlElement ? [] : [i]))
+  if (loose.length > 0) ydoc.transact(() => loose.reverse().forEach((i) => content.delete(i, 1)))
+}
+
 /** 补上缺少的编号，重复的给后出现的那个换新编号，返回改了几处。主机每次保存前调用。 */
-export function repairIds(ydoc: Y.Doc): number {
+export function repairScriptDoc(ydoc: Y.Doc): number {
+  removeLooseText(ydoc)
   const seen = new Set<string>()
   const broken: Y.XmlElement[] = []
   for (const element of elementsIn(contentOf(ydoc))) {

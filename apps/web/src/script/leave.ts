@@ -1,8 +1,7 @@
-import { exportMarkdown, readScriptDoc } from '@juben/script'
-import type { JSONContent } from '@juben/script'
+import { readScriptDoc } from '@juben/script'
 import { toast } from 'sonner'
 import { queryClient } from '@/lib/api.ts'
-import { copy } from './export.ts'
+import { copyAction } from './export.ts'
 import type { ScriptSession, SessionState } from './session.ts'
 
 /** 再也存不进去的原因。 */
@@ -21,15 +20,7 @@ export function leave(session: ScriptSession): void {
   session.hide()
   const { doc, provider, store } = session
   let notice: string | number | undefined
-  const action = {
-    label: '复制全文',
-    onClick: (event: { preventDefault(): void }) => {
-      // 点了以后提示不收起，没复制成还能再点。
-      event.preventDefault()
-      const { title, defaultTarget } = store.getState()
-      copy(exportMarkdown({ title, defaultTarget, doc: readScriptDoc(doc).toJSON() as JSONContent }))
-    },
-  }
+  const action = copyAction(session, () => readScriptDoc(doc))
   const check = () => {
     const state = store.getState()
     const { title, online, save, unsaved } = state

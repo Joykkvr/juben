@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { askConfirm, askText } from '@/components/ask.tsx'
+import { ask } from '@/components/ask.tsx'
 import { Avatar } from '@/components/avatar.tsx'
 import { ListState, Shell } from '@/components/shell.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -61,26 +61,23 @@ function statusOf({ disabled, inviteExpiresAt, devices }: Member): string {
 function MemberRow({ member, onInvite }: { member: Member; onInvite: (invite: Invite) => void }) {
   const { run } = useAction()
   const ref = { params: { id: member.id } }
-  const update = (body: { name?: string; role?: Role; disabled?: boolean }) =>
-    run(() => call(api.updateMember, { ...ref, body }))
+  const update = (body: { name?: string; role?: Role; disabled?: boolean }) => call(api.updateMember, { ...ref, body })
 
-  const rename = async () => {
-    const name = await askText({
+  const rename = () =>
+    ask({
       title: '改名字',
       text: { label: '名字', initial: member.name, schema: personName },
       action: '保存',
+      onSubmit: (name) => update({ name }),
     })
-    if (name) update({ name })
-  }
-  const disable = async () => {
-    const confirmed = await askConfirm({
+  const disable = () =>
+    ask({
       title: `停用「${member.name}」？`,
       description: '这个人的所有电脑立刻退出，写过的内容都保留。以后可以恢复。',
       action: '停用',
       danger: true,
+      onSubmit: () => update({ disabled: true }),
     })
-    if (confirmed) update({ disabled: true })
-  }
 
   return (
     <li className="grid gap-2 px-4 py-3">
@@ -93,7 +90,11 @@ function MemberRow({ member, onInvite }: { member: Member; onInvite: (invite: In
           className="w-24"
           value={member.role}
           disabled={member.isOwner || member.disabled}
-          onChange={(event) => update({ role: roleSchema.parse(event.target.value) })}
+          onChange={(event) => {
+            // 先读出来。等到发请求时，选框已经变回原来的身份了。
+            const role = roleSchema.parse(event.target.value)
+            run(() => update({ role }))
+          }}
         >
           {roleOptions}
         </Select>
@@ -106,7 +107,7 @@ function MemberRow({ member, onInvite }: { member: Member; onInvite: (invite: In
         >
           <MenuItem onSelect={rename}>改名</MenuItem>
           {member.disabled ? (
-            <MenuItem onSelect={() => update({ disabled: false })}>恢复</MenuItem>
+            <MenuItem onSelect={() => run(() => update({ disabled: false }))}>恢复</MenuItem>
           ) : (
             <MenuItem onSelect={() => run(async () => onInvite(await call(api.inviteMember, ref)))}>
               再发一个邀请
@@ -150,7 +151,7 @@ function AddMember({ onClose, onInvite }: { onClose: () => void; onInvite: (invi
     }),
   )
   return (
-    <Dialog open onClose={onClose} title="邀请成员">
+    <Dialog onClose={onClose} title="邀请成员">
       <form className="grid gap-4" onSubmit={submit}>
         <Field label="名字" error={form.formState.errors.name?.message}>
           {(props) => <Input {...props} {...form.register('name')} autoFocus />}
@@ -176,7 +177,6 @@ function AddMember({ onClose, onInvite }: { onClose: () => void; onInvite: (invi
 function InviteDialog({ invite, onClose }: { invite: Invite; onClose: () => void }) {
   return (
     <Dialog
-      open
       onClose={onClose}
       title="把链接发给同事"
       description={`在公司内网里用浏览器打开就能加入。只能用一次，${formatDateTime(invite.expiresAt)} 前有效。关掉这个窗口后看不到了，需要时可以再发一个。`}

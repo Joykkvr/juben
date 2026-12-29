@@ -88,24 +88,28 @@ export function Shell({ title, actions, children }: ShellProps) {
 }
 
 interface ListStateProps {
-  query: { isPending: boolean; isError: boolean; refetch: () => unknown }
+  query: { data?: unknown; isPending: boolean; isError: boolean; refetch: () => unknown }
   isEmpty: boolean
   empty: ReactNode
   children: ReactNode
 }
 
-/** 列表的三种情况：正在打开、读取失败、没有内容。 */
+/** 列表的几种情况：读取失败、正在打开、没有内容。以前读到过的，读取失败时也接着显示。 */
 export function ListState({ query, isEmpty, empty, children }: ListStateProps) {
+  const failure = query.isError && (
+    <p className={cn('text-muted-foreground', query.data ? 'pb-4' : 'py-10')}>
+      读取失败。
+      <button type="button" className="underline" onClick={() => query.refetch()}>
+        再试一次
+      </button>
+    </p>
+  )
+  if (failure && !query.data) return failure
   if (query.isPending) return <p className="py-10 text-muted-foreground">正在打开…</p>
-  if (query.isError) {
-    return (
-      <p className="py-10 text-muted-foreground">
-        读取失败。
-        <button type="button" className="underline" onClick={() => query.refetch()}>
-          再试一次
-        </button>
-      </p>
-    )
-  }
-  return isEmpty ? <div className="py-10 text-muted-foreground">{empty}</div> : children
+  return (
+    <>
+      {failure}
+      {isEmpty ? <div className="py-10 text-muted-foreground">{empty}</div> : children}
+    </>
+  )
 }

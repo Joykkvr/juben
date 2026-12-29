@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Link } from 'wouter'
-import { askText } from '@/components/ask.tsx'
+import { ask } from '@/components/ask.tsx'
 import { ListState, Shell } from '@/components/shell.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
@@ -20,12 +20,14 @@ export function ProjectsPage() {
   const [search, setSearch] = useState('')
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => call(api.projects) })
   const shown = (projects.data ?? []).filter(({ name }) => name.includes(search.trim()))
-  const { run } = useAction()
 
-  const create = async () => {
-    const name = await askText({ title: '新建项目', text: { label: '项目名', schema: projectName }, action: '新建' })
-    if (name) run(() => call(api.createProject, { body: { name } }))
-  }
+  const create = () =>
+    ask({
+      title: '新建项目',
+      text: { label: '项目名', schema: projectName },
+      action: '新建',
+      onSubmit: (name) => call(api.createProject, { body: { name } }),
+    })
 
   return (
     <Shell
@@ -67,14 +69,13 @@ function ProjectCard({ project, canEdit }: { project: Project; canEdit: boolean 
   const { run } = useAction()
   const ref = { params: { id: project.id } }
 
-  const rename = async () => {
-    const name = await askText({
+  const rename = () =>
+    ask({
       title: '改项目名',
       text: { label: '项目名', initial: project.name, schema: projectName },
       action: '保存',
+      onSubmit: (name) => call(api.renameProject, { ...ref, body: { name } }),
     })
-    if (name) run(() => call(api.renameProject, { ...ref, body: { name } }))
-  }
   const trash = () =>
     run(async () => {
       await call(api.trashProject, ref)

@@ -18,7 +18,7 @@ import { mount, requireRole } from '../http.ts'
 import type { App } from '../http.ts'
 import { requireProject } from '../projects/routes.ts'
 import type { Services } from '../services.ts'
-import { versionRow } from '../versions/versions.ts'
+import { isBlank, versionRow } from '../versions/versions.ts'
 import { buildWorkbook } from './excel.ts'
 
 const ok = { ok: true } as const
@@ -85,7 +85,7 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
       },
       include: withEditor,
     })
-    if (!input.versionName) return toView(await creating)
+    if (!input.versionName || isBlank(doc)) return toView(await creating)
     const first = versionRow({ scriptId: id, kind: 'auto', name: input.versionName, doc, userId: user.id, at: now })
     const [script] = await db.$transaction([creating, db.version.create({ data: first })])
     return toView(script)

@@ -7,6 +7,7 @@ import { onDisk, startTeam, tamper } from './harness.ts'
 import type { Computer } from './harness.ts'
 import type { Peer } from './peer.ts'
 import { dial, open, textOf, until } from './peer.ts'
+import { later } from './temporary.ts'
 
 const SHOTS = '## A · 室内\n\n**1（2.0s）** 门开了。\n\n**2（3.0s）** 他走出来。'
 
@@ -202,6 +203,19 @@ it('没登录、来源不对、地址不对，都连不上', async () => {
   expect(await status(paths.collab, { origin: 'http://evil.example', cookie })).toBe(403)
   expect(await status(paths.collab, { cookie })).toBe(403)
   expect(await status('/other', { origin, cookie })).toBe(404)
+})
+
+it('有人改了页面，往正文最外层塞纯文字：主机不会停，塞的东西清掉，照样存得下来', async () => {
+  const { owner, write, dataDir } = await startTeam({ versionEveryMs: 1 })
+  const script = await write('乱塞', SHOTS)
+  const peer = await open(owner, script.id).ready()
+  const stuffing = setInterval(() => contentOf(peer.doc).insert(0, [new Y.XmlText('野字')]), 200)
+  later(() => clearInterval(stuffing))
+  await until(() => peer.messages.filter(({ t }) => t === 'beat').length === 2, '存版本的时候正好还没清掉', 8_000)
+  clearInterval(stuffing)
+  await peer.saved()
+  await until(() => !peer.text.includes('野字'), '清掉')
+  expect(readScriptDoc(onDisk(dataDir, script.id).doc).childCount).toBe(3)
 })
 
 it('一份剧本坏了只影响它自己', async () => {

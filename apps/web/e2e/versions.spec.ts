@@ -1,5 +1,6 @@
+import { api } from '@juben/contract'
 import type { Locator, Page } from '@playwright/test'
-import { caret, cell, dragShot, editorOf, openTogether, shotAt, textOf, visuals } from './editor.ts'
+import { caret, cell, dragShot, editorOf, openScript, openTogether, shotAt, textOf, visuals } from './editor.ts'
 import { expect, test } from './host.ts'
 import { small } from './samples.ts'
 
@@ -124,4 +125,69 @@ test('只读的人能看、能对比，不能存也不能恢复', async ({ host 
   await comparison(page).getByRole('button', { name: '关闭' }).click()
   await expect(panelOf(page).getByRole('button', { name: /存一个版本|恢复/ })).toHaveCount(0)
   expect(await textOf(cell(page, 1))).toBe('甲')
+})
+
+test('一直在打字时别人恢复了旧版本，后面打的字不会跑进别的镜头', async ({ host }) => {
+  const [a, b] = await openTogether(host, small('甲乙丙'))
+  await openHistory(a)
+  await save(a, '第一稿')
+  await caret(cell(b, 3))
+  await b.keyboard.press('ControlOrMeta+Enter')
+  await b.keyboard.type('新的一镜')
+  await expect.poll(() => visuals(a)).toEqual(['甲', '乙', '丙', '新的一镜'])
+  const question = await restore(a, '第一稿')
+  const typing = b.keyboard.type('写'.repeat(40), { delay: 30 })
+  await question.getByRole('button', { name: '恢复' }).click()
+  await typing
+  await expect(b.getByText('老张把剧本恢复到了旧版本')).toBeVisible()
+  for (const page of [a, b]) {
+    await expect.poll(() => visuals(page)).toEqual(['甲', '乙', '丙'])
+    await expect(editorOf(page)).not.toContainText('写')
+  }
+})
+
+test('断线时别人恢复了旧版本：连上以后说清楚，断线时写的能复制走，撤销也不会把旧的拼回来', async ({ host }) => {
+  const id = await host.script(small('甲乙'))
+  const wire = await host.wire()
+  const [{ page: a }, { page: b, call }] = [await host.owner(), await host.member('小林')]
+  await Promise.all([openScript(a, id, 'script', wire.url), openScript(b, id)])
+  await caret(cell(a, 2))
+  await a.keyboard.press('ControlOrMeta+Enter')
+  await a.keyboard.type('新的一镜')
+  await expect.poll(() => visuals(b)).toEqual(['甲', '乙', '新的一镜'])
+  wire.cut()
+  await a.keyboard.type('，断线后又写了一段')
+  const [imported] = await call(api.history, { params: { id } })
+  await call(api.restoreVersion, { params: { id: imported!.id } })
+  await expect(a.getByRole('alert')).toContainText('和主机断开了', { timeout: 12_000 })
+  wire.restore()
+  const notice = a.locator('[data-sonner-toast]', { hasText: '断线的时候，小林把《出游》恢复到了旧版本' })
+  await expect(notice).toBeVisible({ timeout: 10_000 })
+  await expect.poll(() => visuals(a)).toEqual(['甲', '乙'])
+
+  await a.context().grantPermissions(['clipboard-read'])
+  await notice.getByRole('button', { name: '复制全文' }).click()
+  expect(await a.evaluate(() => navigator.clipboard.readText())).toContain('新的一镜，断线后又写了一段')
+  await expect(notice).toBeVisible()
+  await expect(editorOf(a)).toHaveAttribute('contenteditable', 'true')
+  await caret(cell(a, 1))
+  for (let i = 0; i < 3; i += 1) await a.keyboard.press('ControlOrMeta+z')
+  await a.keyboard.type('接着写')
+  await expect.poll(() => visuals(b)).toEqual(['甲接着写', '乙'])
+})
+
+test('存版本时连不上主机，版本名还在，再点一次就好', async ({ host }) => {
+  const { page } = await host.owner()
+  await openScript(page, await host.script(small('甲')))
+  await openHistory(page)
+  await panelOf(page).getByRole('button', { name: '存一个版本' }).click()
+  await page.getByLabel('版本名').fill('改完开头的一稿')
+  await page.route(/\/versions$/, (route) => route.abort())
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('连不上主机')).toBeVisible()
+  await expect(page.getByLabel('版本名')).toHaveValue('改完开头的一稿')
+  await page.unrouteAll()
+  await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(row(page, '改完开头的一稿')).toBeVisible()
 })

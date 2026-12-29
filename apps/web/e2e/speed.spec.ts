@@ -1,4 +1,5 @@
 import { api } from '@juben/contract'
+import { newId } from '@juben/script'
 import type { Page } from '@playwright/test'
 import { caret, cell, openScript } from './editor.ts'
 import type { Person } from './host.ts'
@@ -11,7 +12,8 @@ async function commentAll({ call }: Person, id: string): Promise<void> {
   const { doc } = await call(api.version, { params: { id: first!.id } })
   for (const { type, attrs } of doc.content as { type: string; attrs: { id: string } }[]) {
     if (type !== 'shot') continue
-    await call(api.createComment, { params: { id }, body: { blockId: attrs.id, quote: '', body: '这里再想想' } })
+    const body = { id: newId(), blockId: attrs.id, quote: '', body: '这里再想想' }
+    await call(api.createComment, { params: { id }, body })
   }
 }
 

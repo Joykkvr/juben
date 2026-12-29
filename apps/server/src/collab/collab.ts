@@ -3,8 +3,16 @@ import type { Duplex } from 'node:stream'
 import { Hocuspocus } from '@hocuspocus/server'
 import type { Connection, Document } from '@hocuspocus/server'
 import { BEAT_INTERVAL_MS, canEditScript, documentName, paths, scriptIdOf } from '@juben/contract'
-import type { ServerMessage } from '@juben/contract'
-import { buildOutline, FORMAT_VERSION, newId, readScriptDoc, repairIds, rewriteContent } from '@juben/script'
+import type { Person, ServerMessage } from '@juben/contract'
+import {
+  buildOutline,
+  FORMAT_VERSION,
+  newId,
+  noteRestored,
+  readScriptDoc,
+  repairScriptDoc,
+  rewriteContent,
+} from '@juben/script'
 import type { PMNode } from '@juben/script'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
@@ -37,6 +45,8 @@ interface Tracking {
   rev: number
   /** 第几次为止的改动已经写进硬盘。 */
   savedRev: number
+  /** 正写不进硬盘时，是什么原因。 */
+  failure: string | null
   /** 上一个版本以后，第一处改动是什么时候。没再改过为 null。 */
   changedAt: number | null
   /** 这一轮改动有没有通知过「未保存」。 */
@@ -97,6 +107,12 @@ export class Collab {
         if (isLast && this.tracking.get(document)!.changedAt !== null) await this.keepVersion(document)
       },
       onStoreDocument: async ({ document, documentName: name }) => this.save(scriptIdOf(name)!, document),
+      // 人都走了，但还有没写进硬盘的，就留在内存里等重试，存好以后协作库会再来问。主机退出时没法再等。
+      beforeUnloadDocument: ({ document }) => {
+        const { rev, savedRev } = this.tracking.get(document) ?? { rev: 0, savedRev: 0 }
+        const canUnload = rev === savedRev || this.hocuspocus.isShuttingDown
+        return canUnload ? Promise.resolve() : Promise.reject(new Error())
+      },
     })
   }
 
@@ -185,14 +201,16 @@ export class Collab {
 
   private async welcome(connection: Connection): Promise<void> {
     await this.refreshConnection(connection)
-    const { rev, announced, savedAt } = this.tracking.get(connection.document)!
+    const { rev, announced, savedAt, failure } = this.tracking.get(connection.document)!
     tell(connection, announced ? { t: 'dirty', rev } : { t: 'saved', rev, at: savedAt.toISOString() })
+    if (failure) tell(connection, { t: 'save-failed', reason: failure })
   }
 
   private track(document: Document, savedAt: Date, locked: boolean): void {
     const tracking: Tracking = {
       rev: 0,
       savedRev: 0,
+      failure: null,
       changedAt: null,
       announced: false,
       savedAt,
@@ -211,17 +229,17 @@ export class Collab {
   }
 
   private async save(scriptId: string, document: Document): Promise<void> {
-    repairIds(document)
+    repairScriptDoc(document)
     const tracking = this.tracking.get(document)!
     const { rev, savedRev, editorId } = tracking
     // 主机自己打开又关上时也会叫到这里。没改过就不写，不然「最后修改时间」会变。
     if (rev === savedRev) return
-    // 下面到 await 之前都是同步的：快照正好包含第 rev 次为止的改动。
-    const state = new Uint8Array(Y.encodeStateAsUpdate(document))
-    const { segmentCount, shotCount, totalTenths } = buildOutline(readScriptDoc(document), 0)
-    const savedAt = new Date()
     tracking.announced = false
     try {
+      // 到 await 之前都是同步的：快照正好包含第 rev 次为止的改动。
+      const state = new Uint8Array(Y.encodeStateAsUpdate(document))
+      const { segmentCount, shotCount, totalTenths } = buildOutline(readScriptDoc(document), 0)
+      const savedAt = new Date()
       // 用 updateMany：剧本恰好被彻底删除时，不会报错反复重试。
       await this.db.$transaction([
         this.db.scriptDoc.updateMany({ where: { scriptId }, data: { state, format: FORMAT_VERSION, savedAt } }),
@@ -238,10 +256,12 @@ export class Collab {
       ])
       tracking.savedAt = savedAt
       tracking.savedRev = rev
+      tracking.failure = null
       this.send(document, { t: 'saved', rev, at: savedAt.toISOString() })
     } catch (error) {
       tracking.announced = true
       const reason = String((error as Error).message).includes('SQLITE_FULL') ? '主机硬盘写满了' : '写入主机硬盘失败'
+      tracking.failure = reason
       this.send(document, { t: 'save-failed', reason })
       // 已经在等重试就不重新计时，不然一份剧本不停地改、不停地失败，别的剧本就一直等不到重试。
       this.retryTimer ??= setTimeout(() => this.retryFailedSaves(), RETRY_DELAY_MS)
@@ -273,23 +293,23 @@ export class Collab {
   }
 
   /** 自动存一个版本。存不下不影响写字和保存，过一阵再存。 */
-  private keepVersion(document: Document, at?: Date): Promise<void> {
+  private async keepVersion(document: Document, at?: Date): Promise<void> {
     const tracking = this.tracking.get(document)!
     tracking.changedAt = null
-    const version = {
-      scriptId: scriptIdOf(document.name)!,
-      doc: readScriptDoc(document),
-      userId: tracking.editorId,
-      at,
+    try {
+      const { editorId: userId } = tracking
+      // 马上读出来：排队的时候，内容可能又变了。
+      const version = { scriptId: scriptIdOf(document.name)!, doc: readScriptDoc(document), userId, at }
+      const adding = this.keeping.then(() => addAutoVersion(this.db, version))
+      this.keeping = adding.then(
+        () => {},
+        () => {},
+      )
+      if (await adding) this.send(document, { t: 'history' })
+    } catch (error) {
+      console.error(`[存版本 ${document.name}]`, error)
+      tracking.changedAt ??= Date.now()
     }
-    this.keeping = this.keeping
-      .then(() => addAutoVersion(this.db, version))
-      .then((isNew) => void (isNew && this.send(document, { t: 'history' })))
-      .catch((error: unknown) => {
-        console.error(`[存版本 ${document.name}]`, error)
-        tracking.changedAt ??= Date.now()
-      })
-    return this.keeping
   }
 
   private send(document: Document, message: ServerMessage): void {
@@ -313,7 +333,7 @@ export class Collab {
   /** 剧本现在的内容，存版本用。 */
   async snapshot(scriptId: string): Promise<PMNode> {
     const live = this.hocuspocus.documents.get(documentName(scriptId))
-    if (live) repairIds(live)
+    if (live) repairScriptDoc(live)
     return readScriptDoc(await this.read(scriptId))
   }
 
@@ -366,19 +386,23 @@ export class Collab {
   }
 
   /** 把正文换成旧版本的样子，算这个人的一次编辑。换掉的内容先存成「恢复前」的版本。 */
-  restore(scriptId: string, userId: string, target: PMNode): Promise<void> {
+  restore(scriptId: string, { id: userId, name }: Person, target: { id: string; doc: PMNode }): Promise<void> {
     return this.hold(scriptId, userId, async (document, tracking, edit) => {
       const id = newId()
       let backedUp = -1
       for (let tries = 0; backedUp !== tracking.rev; tries += 1) {
         if (tries === MAX_BACKUPS) throw new ApiError('conflict', '大家正写个不停，没有恢复成。请等大家停一下再试')
-        repairIds(document)
+        repairScriptDoc(document)
         backedUp = tracking.rev
-        await addVersion(this.db, { id, scriptId, kind: 'before_restore', doc: readScriptDoc(document), userId })
+        const doc = readScriptDoc(document)
+        await addVersion(this.db, { id, scriptId, kind: 'before_restore', doc, userId }, target.id)
       }
       if (tracking.locked) throw new ApiError('conflict', '剧本刚刚批准了，没有恢复成。要先退回草稿')
       // 从上面核对完到这里换完，中间没有等待，不会有人插进来写。
-      const done = edit(() => rewriteContent(document, target))
+      const done = edit(() => {
+        rewriteContent(document, target.doc)
+        noteRestored(document, name)
+      })
       tracking.changedAt = null
       await done
     })

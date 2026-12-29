@@ -15,6 +15,53 @@ function reopened(doc: Y.Doc): string {
   return contentOf(copy).toString()
 }
 
+describe('拼音', () => {
+  /** 像输入法那样，把末尾刚拼的几个字母换成 next。 */
+  const spell = (doc: Y.Doc, before: number, next: string) =>
+    edit(doc, () => {
+      const text = textAt(doc, 's1')
+      text.delete(text.length - before, before)
+      text.insert(text.length, next)
+    })
+  /** 装作离上次改动已经过了这么久。 */
+  const wait = (manager: ScriptUndoManager, ms: number) => (manager.lastChange -= ms)
+
+  it('停多久才选字都算一步，撤销不会露出拼了一半的字母', () => {
+    const ydoc = sample()
+    const manager = managerOf(ydoc)
+    type(ydoc, () => textAt(ydoc, 's1'), '写')
+    wait(manager, 600)
+    manager.compose(true)
+    spell(ydoc, 0, 'h')
+    wait(manager, 5_000)
+    spell(ydoc, 1, 'hong')
+    wait(manager, 5_000)
+    spell(ydoc, 4, '红')
+    manager.compose(false)
+    wait(manager, 600)
+    type(ydoc, () => textAt(ydoc, 's1'), '了')
+    const steps = []
+    for (const step of ['undo', 'undo', 'undo', 'redo', 'redo', 'redo'] as const) {
+      manager[step]()
+      steps.push(words(ydoc, 's1'))
+    }
+    expect(steps).toEqual(['一写红', '一写', '一', '一写', '一写红', '一写红了'])
+  })
+
+  it('不停手接着拼的，和前面打的字算同一步', () => {
+    const ydoc = sample()
+    const manager = managerOf(ydoc)
+    type(ydoc, () => textAt(ydoc, 's1'), '写')
+    manager.compose(true)
+    spell(ydoc, 0, 'hong')
+    wait(manager, 5_000)
+    spell(ydoc, 4, '红')
+    manager.compose(false)
+    manager.undo()
+    expect(words(ydoc, 's1')).toBe('一')
+  })
+})
+
 describe('移动', () => {
   it('移到别的格，编号、属性、文字都不变', () => {
     const ydoc = sample()

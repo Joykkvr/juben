@@ -39,8 +39,6 @@ export const serverMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('comments') }),
   /** 存了新的版本，或者状态变了，重新取一遍。 */
   z.object({ t: z.literal('history') }),
-  /** 整份内容被这个人换成了旧版本。 */
-  z.object({ t: z.literal('restored'), by: z.string() }),
 ])
 export type ServerMessage = z.infer<typeof serverMessageSchema>
 

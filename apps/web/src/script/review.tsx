@@ -4,7 +4,6 @@ import { concernsOf } from '@juben/script'
 import type { Outline } from '@juben/script'
 import { useState } from 'react'
 import { useStore } from 'zustand'
-import { askConfirm } from '@/components/ask.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog, DialogActions } from '@/components/ui/dialog.tsx'
 import { call, useAction } from '@/lib/api.ts'
@@ -27,79 +26,82 @@ export interface ReviewProps {
   onJump: (blockId: string) => void
 }
 
+/** 每种状态下要先确认的那一步。 */
+const STEPS = {
+  draft: {
+    action: '提交批准',
+    title: '提交批准？',
+    description: '提交以后还能接着改，也能撤回。管理员批准后才锁定。',
+    route: api.submitScript,
+  },
+  review: {
+    action: '批准',
+    title: '批准这份剧本？',
+    description:
+      '批准以后，所有人都只能看和评论，剧本名和目标时长也不能改。现在的内容会存成一个版本。要再改，先退回草稿。',
+    route: api.approveScript,
+  },
+  approved: {
+    action: '退回草稿',
+    title: '退回草稿？',
+    description: '大家又可以接着改。批准时的内容还在「版本」里，随时能找回来。',
+    route: api.reopenScript,
+  },
+}
+
 /** 顶栏上的提交批准、撤回、批准、退回草稿，按状态和身份显示。用状态当 key：别人先改了状态，开着的确认就关掉。 */
 export function Review({ scriptId, opened, outline, onJump }: ReviewProps) {
   const { phase, online, canEdit, status } = useStore(opened.session.store)
   const isAdmin = useSignedIn().user.role === 'admin'
   const { run, isPending } = useAction()
   const [isAsking, setIsAsking] = useState(false)
-  const canAct = phase === 'ready' && online && !isPending
-  const change = (route: typeof api.submitScript) => run(() => call(route, { params: { id: scriptId } }))
+  if (!status) return null
 
-  if (status === 'approved') {
-    if (!isAdmin) return null
-    const reopen = async () => {
-      const isSure = await askConfirm({
-        title: '退回草稿？',
-        description: '大家又可以接着改。批准时的内容还在「版本」里，随时能找回来。',
-        action: '退回草稿',
-      })
-      if (isSure) change(api.reopenScript)
-    }
-    return (
-      <Button size="sm" disabled={!canAct} onClick={reopen}>
-        退回草稿
-      </Button>
-    )
-  }
-  if (!canEdit) return null
-  const isDraft = status === 'draft'
+  const { action, title, description, route } = STEPS[status]
+  const isMine = status === 'draft' ? canEdit : isAdmin
+  const canAct = phase === 'ready' && online && !isPending
+  const change = (to: typeof api.submitScript) => run(() => call(to, { params: { id: scriptId } }))
+  const close = () => setIsAsking(false)
   return (
     <>
-      {isDraft ? (
-        <Button size="sm" disabled={!canAct} onClick={() => setIsAsking(true)}>
-          提交批准
-        </Button>
-      ) : (
+      {status === 'review' && canEdit && (
         <Button size="sm" disabled={!canAct} onClick={() => change(api.withdrawScript)}>
           撤回
         </Button>
       )}
-      {!isDraft && isAdmin && (
-        <Button size="sm" variant="primary" disabled={!canAct} onClick={() => setIsAsking(true)}>
-          批准
+      {isMine && (
+        <Button
+          size="sm"
+          variant={status === 'review' ? 'primary' : 'secondary'}
+          disabled={!canAct}
+          onClick={() => setIsAsking(true)}
+        >
+          {action}
         </Button>
       )}
-      {isAsking && (
-        <Dialog
-          open
-          onClose={() => setIsAsking(false)}
-          title={isDraft ? '提交批准？' : '批准这份剧本？'}
-          description={
-            isDraft
-              ? '提交以后还能接着改，也能撤回。管理员批准后才锁定。'
-              : '批准以后，所有人都只能看和评论，剧本名和目标时长也不能改。现在的内容会存成一个版本。要再改，先退回草稿。'
-          }
-        >
-          <Reminders
-            outline={outline}
-            writers={writersOf(opened.session)}
-            onJump={(blockId) => {
-              setIsAsking(false)
-              onJump(blockId)
-            }}
-          />
+      {isMine && isAsking && (
+        <Dialog onClose={close} title={title} description={description}>
+          {status !== 'approved' && (
+            <Reminders
+              outline={outline}
+              writers={writersOf(opened.session)}
+              onJump={(blockId) => {
+                close()
+                onJump(blockId)
+              }}
+            />
+          )}
           <DialogActions>
-            <Button onClick={() => setIsAsking(false)}>取消</Button>
+            <Button onClick={close}>取消</Button>
             <Button
               variant="primary"
               disabled={!canAct}
               onClick={() => {
-                setIsAsking(false)
-                change(isDraft ? api.submitScript : api.approveScript)
+                close()
+                change(route)
               }}
             >
-              {isDraft ? '提交批准' : '批准'}
+              {action}
             </Button>
           </DialogActions>
         </Dialog>

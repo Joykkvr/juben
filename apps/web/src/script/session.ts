@@ -1,7 +1,15 @@
 import { HocuspocusProviderWebsocket } from '@hocuspocus/provider'
 import { BEAT_TIMEOUT_MS, documentName, paths, presenceSchema, serverMessageSchema } from '@juben/contract'
 import type { Person, Presence, ScriptStatus, ServerMessage } from '@juben/contract'
-import { contentOf, DEFAULT_TARGET_SECONDS, FORMAT_VERSION, ScriptUndoManager } from '@juben/script'
+import {
+  contentOf,
+  DEFAULT_TARGET_SECONDS,
+  FORMAT_VERSION,
+  onRestored,
+  readScriptDoc,
+  ScriptUndoManager,
+} from '@juben/script'
+import type { Node as PMNode } from '@tiptap/pm/model'
 import * as Y from 'yjs'
 import { createStore } from 'zustand/vanilla'
 import { PausableProvider } from './provider.ts'
@@ -41,14 +49,20 @@ export const writersOf = ({ me, store }: ScriptSession): string[] => {
 
 export interface SessionEvents {
   onDisconnect(): void
-  /** 评论、版本可能有变化。刚连上时也会叫，断线时漏掉的通知靠它补上。 */
+  /** 刚连上，或者身份、状态、剧本名变了：读过的都可能旧了，断线时漏掉的通知也靠它补上。 */
+  onState(): void
   onComments(): void
   onHistory(): void
   /** 开着的时候状态变了，断线时变的也算。 */
   onStatus(status: ScriptStatus): void
-  /** 整份内容被这个人换成了旧版本。 */
-  onRestored(by: string): void
+  /** 整份内容被这个人换成了旧版本。自己断线时写的还没送到的，换之前的样子在 unsent 里。 */
+  onRestored(by: string, unsent: PMNode | null): void
 }
+
+/** 开着弹窗、评论写到一半、秒数还没填完，这时候不能自己刷新页面。 */
+const isHalfDone = (): boolean =>
+  document.querySelector('[role=dialog], textarea:focus, textarea:not(:placeholder-shown), .seconds-input:focus') !==
+  null
 
 /** 一份打开的剧本：和主机的连接、保存状态、在线的人、撤销。 */
 export class ScriptSession {
@@ -80,12 +94,25 @@ export class ScriptSession {
   private savedAt = new Date()
   private hostVersion = ''
   private left = false
+  /** 重新连上、合并别人的改动之前的内容。自己有没送到的才留。 */
+  private unsent: PMNode | null = null
 
   constructor(scriptId: string, me: Person, events: SessionEvents) {
     this.me = me
     this.events = events
     this.doc.on('update', (_update: Uint8Array, origin: unknown) => {
       if (origin !== this.provider && !this.store.getState().unsaved) this.store.setState({ unsaved: true })
+    })
+    this.doc.on('beforeTransaction', ({ origin }) => {
+      if (origin !== this.provider) return
+      const isMerging = this.store.getState().unsaved && !this.provider.synced
+      this.unsent = isMerging ? readScriptDoc(this.doc) : null
+    })
+    onRestored(this.doc, (by) => {
+      if (this.store.getState().phase === 'opening') return
+      // 之前的步骤都是在换掉的内容上做的，再撤销会把旧字拼回来。
+      this.undo.clear()
+      if (!this.left || this.unsent) this.events.onRestored(by, this.unsent)
     })
     const url = new URL(`${paths.collab}?format=${FORMAT_VERSION}`, location.href)
     url.protocol = url.protocol.replace('http', 'ws')
@@ -188,8 +215,7 @@ export class ScriptSession {
         if (canEdit && before.save.state === 'refused') this.provider.forceSync()
         this.store.setState({ canEdit, status, title, defaultTarget, upgrade: upgradeFor(message) })
         if (before.status !== null && before.status !== status && !this.left) this.events.onStatus(status)
-        this.events.onComments()
-        this.events.onHistory()
+        this.events.onState()
         break
       }
       case 'comments':
@@ -197,11 +223,6 @@ export class ScriptSession {
         break
       case 'history':
         this.events.onHistory()
-        break
-      case 'restored':
-        // 之前的步骤都是在换掉的内容上做的，再撤销会把旧字拼回来。
-        this.undo.clear()
-        if (!this.left) this.events.onRestored(message.by)
         break
       case 'gone':
         this.store.setState({ phase: 'gone', canEdit: false })
@@ -228,7 +249,7 @@ export class ScriptSession {
     } else if (save.state === 'saved') {
       this.store.setState({ save: { state: 'saving' } })
     }
-    if (upgrade === 'reload' && online && settled && !this.left) {
+    if (upgrade === 'reload' && online && settled && !this.left && !this.provider.isPaused && !isHalfDone()) {
       sessionStorage.setItem(RELOADED, this.hostVersion)
       location.reload()
     }

@@ -44,3 +44,16 @@ export function rewriteContent(ydoc: Y.Doc, target: PMNode): void {
     })
   })
 }
+
+/**
+ * 谁把整份内容恢复成了旧版本。跟着正文一起存、一起同步，
+ * 所以每个窗口都会和新内容同一刻知道，当时断着线的窗口连上时也一样。
+ */
+const restoredIn = (ydoc: Y.Doc) => ydoc.getMap<string>('restored')
+
+/** 和 rewriteContent 放在同一笔改动里。 */
+export const noteRestored = (ydoc: Y.Doc, by: string): void => void restoredIn(ydoc).set('by', by)
+
+/** 每恢复一次叫一次。刚打开一份以前恢复过的剧本时，也会叫一次。 */
+export const onRestored = (ydoc: Y.Doc, tell: (by: string) => void): void =>
+  restoredIn(ydoc).observe(() => tell(restoredIn(ydoc).get('by')!))

@@ -12,14 +12,14 @@ import { Fragment } from 'react'
 import { Link } from 'wouter'
 import { z } from 'zod'
 import { useStore } from 'zustand'
-import { askText } from '@/components/ask.tsx'
+import { ask } from '@/components/ask.tsx'
 import { Avatar } from '@/components/avatar.tsx'
 import { UserMenu } from '@/components/shell.tsx'
 import { StatusTag } from '@/components/status-tag.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
 import { Menu, MenuItem } from '@/components/ui/menu.tsx'
-import { call, useAction } from '@/lib/api.ts'
+import { call } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { formatClock } from '@/lib/format.ts'
 import type { Opened } from './editor/editor.ts'
@@ -55,32 +55,29 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
     queryKey: ['script', scriptId],
     queryFn: () => call(api.script, { params: { id: scriptId } }),
   })
-  const { run } = useAction()
   const update = (body: { title?: string; defaultTarget?: number }) =>
-    run(() => call(api.updateScript, { params: { id: scriptId }, body }))
+    call(api.updateScript, { params: { id: scriptId }, body })
 
-  const rename = async () => {
-    const next = await askText({
+  const rename = () =>
+    ask({
       title: '改剧本名',
       text: { label: '剧本名', initial: title, schema: scriptTitle },
       action: '保存',
+      onSubmit: (next) => update({ title: next }),
     })
-    if (next) update({ title: next })
-  }
+  const retarget = () =>
+    ask({
+      title: '每格默认目标时长',
+      description: '没有单独设过目标时长的格都用这个值。',
+      text: { label: '秒', initial: formatSeconds(defaultTarget), schema: targetText },
+      action: '保存',
+      onSubmit: (next) => update({ defaultTarget: parseSeconds(next)! }),
+    })
   const toggle = (name: Panel) => ({
     'aria-pressed': panel === name,
     className: 'aria-pressed:bg-secondary',
     onClick: () => onPanel(panel === name ? null : name),
   })
-  const retarget = async () => {
-    const next = await askText({
-      title: '每格默认目标时长',
-      description: '没有单独设过目标时长的格都用这个值。',
-      text: { label: '秒', initial: formatSeconds(defaultTarget), schema: targetText },
-      action: '保存',
-    })
-    if (next) update({ defaultTarget: parseSeconds(next)! })
-  }
 
   return (
     <header className="flex h-13 shrink-0 items-center gap-3 border-b bg-panel px-3">
@@ -114,20 +111,20 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
       <div className="ml-auto flex items-center gap-2">
         <SaveStatus opened={opened} />
         <People opened={opened} />
-        <Button size="sm" {...toggle('comments')}>
+        <Button size="sm" aria-label={`评论 ${commentCount || ''}`.trim()} title="评论" {...toggle('comments')}>
           <Icon icon={Comment01Icon} />
-          评论
+          <WideOnly>评论</WideOnly>
           {commentCount > 0 && <span className="tabular-nums">{commentCount}</span>}
         </Button>
-        <Button size="sm" {...toggle('history')}>
+        <Button size="sm" aria-label="版本" title="版本" {...toggle('history')}>
           <Icon icon={WorkHistoryIcon} />
-          版本
+          <WideOnly>版本</WideOnly>
         </Button>
         <Menu
           trigger={
-            <Button size="sm">
+            <Button size="sm" aria-label="导出" title="导出">
               <Icon icon={Download01Icon} />
-              导出
+              <WideOnly>导出</WideOnly>
             </Button>
           }
         >
@@ -153,6 +150,9 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
     </header>
   )
 }
+
+/** 窗口窄的时候只留图标，不然一行放不下。 */
+const WideOnly = ({ children }: { children: string }) => <span className="max-xl:hidden">{children}</span>
 
 function SaveStatus({ opened }: { opened: Opened }) {
   const { phase, online, save } = useStore(opened.session.store)
@@ -182,19 +182,31 @@ function SaveStatus({ opened }: { opened: Opened }) {
   )
 }
 
+/** 头像最多排这么多个，再多就写还有几个人。 */
+const MAX_FACES = 4
+
 /** 其他正开着这份剧本的人，同一个人开几个窗口只显示一次。 */
 function People({ opened }: { opened: Opened }) {
   const others = useStore(opened.session.store, (state) => state.others)
-  const people = new Map(others.map(({ user }) => [user.id, user]))
-  people.delete(opened.session.me.id)
+  const people = [...new Map(others.map(({ user }) => [user.id, user])).values()].filter(
+    ({ id }) => id !== opened.session.me.id,
+  )
+  if (people.length === 0) return null
+  const names = people.map(({ name }) => name).join('、')
+  const faces = people.slice(0, people.length > MAX_FACES ? MAX_FACES - 1 : MAX_FACES)
   return (
-    <div
-      className="flex -space-x-1.5"
-      aria-label={people.size > 0 ? `在线：${[...people.values()].map(({ name }) => name).join('、')}` : undefined}
-    >
-      {[...people.values()].map((person) => (
+    <div className="flex -space-x-1.5" aria-label={`在线：${names}`}>
+      {faces.map((person) => (
         <Avatar key={person.id} person={person} />
       ))}
+      {people.length > faces.length && (
+        <span
+          title={names}
+          className="z-1 grid size-7 shrink-0 place-items-center rounded-full border bg-secondary text-xs font-semibold tabular-nums"
+        >
+          +{people.length - faces.length}
+        </span>
+      )}
     </div>
   )
 }

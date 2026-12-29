@@ -3,11 +3,11 @@ import { api, versionName } from '@juben/contract'
 import type { HistoryItem } from '@juben/contract'
 import { useState } from 'react'
 import { useStore } from 'zustand'
-import { askConfirm, askText } from '@/components/ask.tsx'
+import { ask } from '@/components/ask.tsx'
 import { ListState } from '@/components/shell.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
-import { call, useAction } from '@/lib/api.ts'
+import { call } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { formatClock, formatDateTime, formatDay } from '@/lib/format.ts'
 import { useSignedIn } from '@/lib/me.ts'
@@ -31,25 +31,23 @@ export function HistoryPanel({ scriptId, opened, onClose }: HistoryPanelProps) {
   const isApproved = useStore(opened.session.store, ({ status }) => status === 'approved')
   const { role } = useSignedIn().user
   const [comparing, setComparing] = useState<string | null>(null)
-  const { run } = useAction()
 
   const items = query.data ?? []
   const versions = items.filter((item) => item.type === 'version')
   const days = new Map<string, HistoryItem[]>()
   for (const item of items) days.set(formatDay(item.at), [...(days.get(formatDay(item.at)) ?? []), item])
 
-  const save = async () => {
-    const name = await askText({
+  const save = () =>
+    ask({
       title: '存一个版本',
       description: '把剧本现在的样子存下来，以后可以拿来对比，也可以恢复成这样。',
       text: { label: '版本名', schema: versionName },
       action: '保存',
+      onSubmit: (name) => call(api.saveVersion, { params: { id: scriptId }, body: { name } }),
     })
-    if (name) run(() => call(api.saveVersion, { params: { id: scriptId }, body: { name } }))
-  }
-  const restore = async (version: Version) => {
+  const restore = (version: Version) => {
     const writers = writersOf(opened.session)
-    const isSure = await askConfirm({
+    ask({
       title: `恢复到 ${formatDateTime(version.at)} 的「${nameOf(version)}」？`,
       description: (
         <>
@@ -58,10 +56,11 @@ export function HistoryPanel({ scriptId, opened, onClose }: HistoryPanelProps) {
         </>
       ),
       action: '恢复',
+      onSubmit: async () => {
+        await call(api.restoreVersion, { params: { id: version.id } })
+        setComparing(null)
+      },
     })
-    if (!isSure) return
-    setComparing(null)
-    run(() => call(api.restoreVersion, { params: { id: version.id } }))
   }
 
   return (

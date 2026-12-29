@@ -1,4 +1,5 @@
 import { api } from '@juben/contract'
+import { openScript } from './editor.ts'
 import { expect, OWNER_KEY, test } from './host.ts'
 import { small } from './samples.ts'
 
@@ -53,4 +54,18 @@ test('主机没开时说清楚，开了以后能重试', async ({ host }) => {
   await page.getByRole('button', { name: '再试一次' }).click()
   await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
   expect(await host.owner().then(({ call }) => call(api.members))).toHaveLength(2)
+})
+
+test('窗口窄、一起写的人多，顶栏也放得下', async ({ host }) => {
+  const id = await host.script(small('甲'), '第一季第三集之小猫丁和朋友们坐火车去很远的海边看日出')
+  const { page } = await host.owner()
+  const others = await Promise.all(['小林', '阿青', '小陈', '老李', '阿紫'].map((name) => host.member(name)))
+  await Promise.all([page, ...others.map((other) => other.page)].map((one) => openScript(one, id)))
+  await expect(page.getByLabel(/^在线/)).toContainText('+2')
+  await page.setViewportSize({ width: 1100, height: 760 })
+  const bar = page.getByRole('banner')
+  expect(await bar.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0)
+  expect((await bar.getByRole('heading').boundingBox())!.width).toBeGreaterThan(120)
+  for (const name of ['评论', '版本', '导出', '提交批准'])
+    await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
 })

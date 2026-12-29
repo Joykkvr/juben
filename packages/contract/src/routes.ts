@@ -282,12 +282,18 @@ export const api = {
     params: byId,
     response: z.array(threadSchema),
   }),
+  /** 编号由页面取。没等到回应时拿同一个编号再发一次，不会多出一条，内容用后来的。回复也一样。 */
   createComment: route({
     method: 'POST',
     path: '/api/scripts/:id/comments',
     access: 'viewer',
     params: byId,
-    body: z.object({ blockId: idSchema, quote: z.string().max(MAX_QUOTE_LENGTH), body: commentBody }),
+    body: z.object({
+      id: idSchema,
+      blockId: idSchema,
+      quote: z.string().max(MAX_QUOTE_LENGTH),
+      body: commentBody,
+    }),
     response: ok,
   }),
   replyComment: route({
@@ -295,7 +301,7 @@ export const api = {
     path: '/api/comments/:id/replies',
     access: 'viewer',
     params: byId,
-    body: z.object({ body: commentBody }),
+    body: z.object({ id: idSchema, body: commentBody }),
     response: ok,
   }),
   /** 只能改自己的。 */

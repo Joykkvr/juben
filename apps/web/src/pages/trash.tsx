@@ -1,7 +1,7 @@
 import { api } from '@juben/contract'
 import type { TrashItem } from '@juben/contract'
 import { useQuery } from '@tanstack/react-query'
-import { askConfirm } from '@/components/ask.tsx'
+import { ask } from '@/components/ask.tsx'
 import { ListState, Shell } from '@/components/shell.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { call, useAction } from '@/lib/api.ts'
@@ -13,15 +13,14 @@ export function TrashPage() {
   const trash = useQuery({ queryKey: ['trash'], queryFn: () => call(api.trash) })
   const { run } = useAction()
 
-  const purge = async ({ type, id, name }: TrashItem) => {
-    const confirmed = await askConfirm({
+  const purge = ({ type, id, name }: TrashItem) =>
+    ask({
       title: `彻底删除「${name}」？`,
       description: type === 'project' ? '项目和里面的所有剧本都会删掉，不能恢复。' : '这份剧本会删掉，不能恢复。',
       action: '彻底删除',
       danger: true,
+      onSubmit: () => call(api.purge, { body: { type, id } }),
     })
-    if (confirmed) run(() => call(api.purge, { body: { type, id } }))
-  }
 
   return (
     <Shell title="回收站">

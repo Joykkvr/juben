@@ -1,4 +1,4 @@
-import { caret, cell, dragShot, openScript, openTogether, shotAt, textOf, visuals } from './editor.ts'
+import { caret, cell, dragShot, inputMethod, openScript, openTogether, shotAt, textOf, visuals } from './editor.ts'
 import { expect, test } from './host.ts'
 import { small } from './samples.ts'
 
@@ -76,4 +76,23 @@ test('在故事板里按撤销，不会改看不见的正文', async ({ host }) 
   await page.keyboard.press(UNDO)
   await view('剧本').click()
   expect(await visuals(page)).toEqual(['甲abc', '乙', '丙'])
+})
+
+test('拼音拼了很久才选字，撤销一次整个词就没了，不会露出拼音', async ({ host }) => {
+  const { page } = await host.owner()
+  await openScript(page, await host.script(small('甲')))
+  const ime = await inputMethod(page)
+  await caret(cell(page, 1))
+  await page.keyboard.type('先写')
+  await page.waitForTimeout(600)
+  for (const spelling of ['h', 'hong', 'hong si']) {
+    await ime.spell(spelling)
+    await page.waitForTimeout(600)
+  }
+  await ime.choose('红丝')
+  await page.waitForTimeout(100)
+  await page.keyboard.press(UNDO)
+  await expect.poll(() => visuals(page)).toEqual(['甲先写'])
+  await page.keyboard.press(REDO)
+  await expect.poll(() => visuals(page)).toEqual(['甲先写红丝'])
 })

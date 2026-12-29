@@ -1,19 +1,19 @@
-import type { Page } from '@playwright/test'
 import { api } from '@juben/contract'
-import { caret, cell, editorOf, openScript, openTogether, same, shotAt, textOf, visuals } from './editor.ts'
+import {
+  caret,
+  cell,
+  editorOf,
+  inputMethod,
+  openScript,
+  openTogether,
+  same,
+  shotAt,
+  textOf,
+  visuals,
+} from './editor.ts'
 import { expect, test } from './host.ts'
 import type { Host } from './host.ts'
 import { small } from './samples.ts'
-
-/** 模拟中文输入法：先出现拼音，选字后变成汉字。 */
-async function inputMethod(page: Page) {
-  const session = await page.context().newCDPSession(page)
-  return {
-    spell: (text: string) =>
-      session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length }),
-    choose: (text: string) => session.send('Input.insertText', { text }),
-  }
-}
 
 test('拼音打到一半时，别人改同一镜的其他列、改别的镜，都不打断', async ({ host }) => {
   const [a, b] = await openTogether(host, small('甲乙丙'))

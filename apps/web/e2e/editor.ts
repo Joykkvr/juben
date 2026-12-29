@@ -70,6 +70,23 @@ export async function caret(target: Locator, edge: 'start' | 'end' = 'end'): Pro
   await target.page().waitForTimeout(50)
 }
 
+/** 模拟中文输入法：先出现拼音，选字后变成汉字。 */
+export async function inputMethod(page: Page) {
+  const session = await page.context().newCDPSession(page)
+  return {
+    spell: (text: string) =>
+      session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length }),
+    choose: (text: string) => session.send('Input.insertText', { text }),
+  }
+}
+
+/** 点这一镜右边「更多操作」里的一项。 */
+export async function chooseOn(page: Page, no: number, item: string): Promise<void> {
+  await shotAt(page, no).hover()
+  await shotAt(page, no).getByTitle('更多操作').click()
+  await page.getByRole('menuitem', { name: item, exact: true }).click()
+}
+
 /** 拖动第 from 镜的把手，放到第 to 镜的上边沿。 */
 export async function dragShot(page: Page, from: number, to: number): Promise<void> {
   const grip = (await shotAt(page, from).locator('.shot-grip').boundingBox())!

@@ -2,7 +2,7 @@ import { Comment01Icon } from '@hugeicons/core-free-icons'
 import { RequestError } from '@juben/contract'
 import { formatTotal } from '@juben/script'
 import type { FieldKind, Outline } from '@juben/script'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useSearchParams } from 'wouter'
 import { useStore } from 'zustand'
@@ -14,13 +14,15 @@ import { useSignedIn } from '@/lib/me.ts'
 import { usePreferences } from '@/lib/preferences.ts'
 import { Banner, Unavailable } from './banner.tsx'
 import { Board, topCard } from './board.tsx'
+import { dropReceived, startComment, useHasDraft } from './comments/drafts.ts'
+import type { Writing } from './comments/drafts.ts'
 import { CommentsPanel } from './comments/panel.tsx'
-import type { CommentTarget } from './comments/panel.tsx'
 import { countOpen, threadsKey, useThreads } from './comments/threads.ts'
 import { visibleKinds } from './editor/columns.ts'
 import { point } from './editor/dom.ts'
 import { ScriptEditor } from './editor/editor.ts'
 import type { Opened, Selected } from './editor/editor.ts'
+import { copyAction } from './export.ts'
 import { ImagesDialog } from './images-dialog.tsx'
 import { uploadImage } from './images.ts'
 import { HistoryPanel } from './history/panel.tsx'
@@ -48,11 +50,10 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
   const [pasted, setPasted] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [selected, setSelected] = useState<Selected | null>(null)
-  const [target, setTarget] = useState<CommentTarget | null>(null)
-  const comment = useCallback((next: CommentTarget) => {
-    setTarget(next)
-    setPanel('comments')
-  }, [])
+  const [writing, setWriting] = useState<Writing | null>(null)
+  const hasDraft = useHasDraft(writing)
+  // 发出去了、不改了，草稿就没了，写评论的框跟着收起来。
+  if (writing && !hasDraft) setWriting(null)
 
   useEffect(() => {
     const session = new ScriptSession(
@@ -61,10 +62,19 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
       {
         // 断线可能是因为这台电脑被退出了，顺便核对一次身份。
         onDisconnect: () => void queryClient.invalidateQueries({ queryKey: ['me'] }),
+        onState: () => void queryClient.invalidateQueries(),
         onComments: () => void queryClient.invalidateQueries({ queryKey: threadsKey(scriptId) }),
         onHistory: () => void queryClient.invalidateQueries({ queryKey: historyKey(scriptId) }),
         onStatus: (status) => toast(STATUS_NEWS[status], { id: 'status' }),
-        onRestored: (by) => toast(`${by}把剧本恢复到了旧版本。换掉的内容在「版本」里，随时能找回来。`),
+        onRestored: (by, unsent) => {
+          const { title } = session.store.getState()
+          if (!unsent) return toast(`${by}把剧本恢复到了旧版本。换掉的内容在「版本」里，随时能找回来。`)
+          toast.warning(`断线的时候，${by}把《${title}》恢复到了旧版本。你断线时写的可能没留下来，请复制出来对一下。`, {
+            action: copyAction(session, () => unsent),
+            duration: Infinity,
+            closeButton: true,
+          })
+        },
       },
     )
     const editor: ScriptEditor = new ScriptEditor(mount.current!, scroller.current!, session, {
@@ -73,7 +83,10 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
       onBlocked: (names) => toast.warning(`${names.join('、')}正在写，先别动这里`, { id: 'blocked' }),
       openMenu: (blockId, anchor) => setMenu({ id: blockId, anchor }),
       openImages: setImagesOf,
-      openComments: comment,
+      openComments: (quoted) => {
+        setWriting(startComment(quoted))
+        setPanel('comments')
+      },
       onSelected: (next) =>
         setSelected((now) =>
           now?.left === next?.left && now?.top === next?.top && now?.quote === next?.quote ? now : next,
@@ -87,11 +100,12 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
       editor.destroy()
       leave(session)
     }
-  }, [scriptId, id, name, color, comment])
+  }, [scriptId, id, name, color])
 
   const { data: threads } = useThreads(scriptId)
   const comments = useMemo(() => countOpen(threads ?? []), [threads])
   useEffect(() => opened?.editor.setComments(comments), [opened, comments])
+  useEffect(() => dropReceived(threads ?? []), [threads])
 
   const [params, setParams] = useSearchParams()
   const view = (params.get('view') ?? 'script') in VIEWS ? ((params.get('view') ?? 'script') as View) : 'script'
@@ -150,7 +164,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
           >
             {view === 'table' && <TableHead kinds={kinds} />}
             <div ref={mount} />
-            {selected && <SelectedButton selected={selected} onClick={() => comment(selected)} />}
+            {selected && <SelectedButton selected={selected} onClick={() => opened!.editor.comment(selected)} />}
           </div>
           {view === 'board' && (
             <Board
@@ -158,7 +172,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
               startAt={anchor}
               comments={comments}
               onOpen={(shotId) => show('table', shotId)}
-              onComments={(blockId) => comment({ blockId, quote: opened!.editor.quoteOf(blockId) })}
+              onComments={(blockId) => opened!.editor.commentOn(blockId)}
             />
           )}
           {opened && view === 'table' && <BatchBar opened={opened} outline={outline} picked={picked} />}
@@ -168,8 +182,8 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
             scriptId={scriptId}
             opened={opened}
             outline={outline}
-            target={target}
-            onTarget={setTarget}
+            writing={writing}
+            onWrite={setWriting}
             onJump={jumpTo}
             onClose={() => setPanel(null)}
           />

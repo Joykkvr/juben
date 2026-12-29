@@ -438,13 +438,19 @@
       margin-top: 0.55rem;
     }
   }
-  /* 说明文字占满整行，条数画在里面，右边没有地方了。 */
-  & [data-comments]::before {
-    right: 0;
+  /* 说明文字占满整行，右边没有地方了：条数画在里面，把字往左让出来。 */
+  & [data-comments] {
+    padding-right: 26px;
+    &::before {
+      right: 0;
+    }
   }
-  & > [data-comments]::before {
-    top: 0.5rem;
-    right: 0.75rem;
+  & > [data-comments] {
+    padding-right: calc(0.75rem + 26px);
+    &::before {
+      top: 0.5rem;
+      right: 0.75rem;
+    }
   }
   & .shot-cell {
     grid-row: 1 / -1;

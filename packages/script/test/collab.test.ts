@@ -10,7 +10,7 @@ import {
   readShot,
   removeBlocks,
   removeImage,
-  repairIds,
+  repairScriptDoc,
   ScriptUndoManager,
   setOnBlocks,
 } from '../src/index.ts'
@@ -30,10 +30,10 @@ describe('协作文档', () => {
   it('补上缺少的编号，重复的给后出现的换新编号，内容不动', () => {
     const ydoc = sample()
     contentOf(ydoc).insert(0, [newShot('s4'), new Y.XmlElement('paragraph')])
-    expect(repairIds(ydoc)).toBe(2)
+    expect(repairScriptDoc(ydoc)).toBe(2)
     expect(new Set(ids(ydoc)).size).toBe(8)
     expect(ids(ydoc)[0]).toBe('s4')
-    expect(repairIds(ydoc)).toBe(0)
+    expect(repairScriptDoc(ydoc)).toBe(0)
   })
 })
 

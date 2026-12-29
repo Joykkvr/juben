@@ -5,6 +5,9 @@ import { relocate } from './relocate.ts'
 
 type Step = Y.UndoManager['undoStack'][number]
 
+/** 停手不到这么久接着写的，算同一步。 */
+const PAUSE_MS = 500
+
 /** 搬走一块时，原来的那一份和新的那一份。 */
 interface Moved {
   from: Y.ID
@@ -32,10 +35,17 @@ export class ScriptUndoManager extends Y.UndoManager {
   constructor(content: Y.XmlFragment) {
     super(content, {
       trackedOrigins: new Set<unknown>([ySyncPluginKey, EDIT_ORIGIN]),
+      captureTimeout: PAUSE_MS,
       captureTransaction: (transaction) => transaction.meta.get('addToHistory') !== false,
     })
     this.contentRoot = content
     this.deleteFilter = (item) => this.mayDelete(item)
+  }
+
+  /** 开始拼音、选成字以后各叫一次：中间停多久都算同一步，不然撤销会退回到拼了一半的字母。 */
+  compose(isComposing: boolean): void {
+    if (isComposing && Date.now() - this.lastChange >= PAUSE_MS) this.stopCapturing()
+    this.captureTimeout = isComposing ? Infinity : PAUSE_MS
   }
 
   /** 直接改协作数据，作为单独的一步，可以撤销。 */

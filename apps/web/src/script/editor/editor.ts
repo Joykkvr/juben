@@ -4,7 +4,9 @@ import type { FieldKind, Outline } from '@juben/script'
 import { Editor, Extension, isMacOS } from '@tiptap/core'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import { CollaborationCaret } from '@tiptap/extension-collaboration-caret'
+import { Selection } from '@tiptap/pm/state'
 import type { Command } from '@tiptap/pm/state'
+import type { Transaction as SharedChange } from 'yjs'
 import { isEditable } from '../session.ts'
 import type { ScriptSession } from '../session.ts'
 import { Actions } from './actions.ts'
@@ -18,7 +20,7 @@ import { idsPlugin, isFromCollab, otherDeletesPlugin, writersPlugin } from './gu
 import { kindLabelRule, shotMarkerRule } from './input-rules.ts'
 import { dropImage, pastePlugin } from './paste.ts'
 import type { PasteUi } from './paste.ts'
-import { quoteMarksPlugin, quoteOf, selectedQuote } from './quotes.ts'
+import { quoteIn, quoteMarksPlugin, selectedQuote } from './quotes.ts'
 import type { Quoted } from './quotes.ts'
 import { followUndoKeys } from './undo-keys.ts'
 import type { Direction } from './undo-keys.ts'
@@ -86,7 +88,7 @@ export class ScriptEditor {
     const blockUi: BlockUi = {
       openMenu: (id, anchor) => ui.openMenu(id, anchor),
       openImages: (id, anchor) => ui.openImages(id, anchor),
-      openComments: (id) => ui.openComments({ blockId: id, quote: this.quoteOf(id) }),
+      openComments: (id) => this.commentOn(id),
       visibleKinds: () => this.kinds,
       pick: (id, picked, range) => this.pick(id, picked, range),
       startDrag: (id, event) => this.drag(id, event),
@@ -145,6 +147,7 @@ export class ScriptEditor {
     this.followPointer()
     this.followSelection()
     this.followInputMethod()
+    this.followRemovals()
     this.cleanups.push(followUndoKeys(this.editor.view.dom, (direction) => this.step(direction)))
     // 赶在编辑器自己处理之前，否则它会把图片当成文字来粘贴。
     this.editor.view.dom.addEventListener('drop', (event) => dropImage(this.editor.view, event, ui), { capture: true })
@@ -188,7 +191,7 @@ export class ScriptEditor {
         writersPlugin((names) => this.ui.onBlocked(names)),
         pastePlugin(this.ui),
         otherDeletesPlugin(backspace, run(commands.forwardDelete)),
-        quoteMarksPlugin((id) => this.ui.openComments({ blockId: id, quote: this.quoteOf(id) })),
+        quoteMarksPlugin((id) => this.commentOn(id)),
       ],
     })
   }
@@ -203,8 +206,9 @@ export class ScriptEditor {
   /** 能不能写、默认目标时长、谁在写，都跟着会话走。 */
   private syncSession(): void {
     const state = this.session.store.getState()
-    // 拼音还没选成字时先不锁，选完字再锁。锁住后编辑器收不到「选完了」，会一直当作还在拼。
-    const editable = isEditable(state) || (this.editor.isEditable && this.editor.view.composing)
+    // 拼音还没选成字、秒数还没填完时先不锁。锁住后编辑器收不到「选完了」，会一直当作还在拼；秒数也写不进去。
+    const isMidway = this.editor.view.composing || document.activeElement?.matches('.seconds-input')
+    const editable = isEditable(state) || (this.editor.isEditable && isMidway === true)
     if (this.editor.isEditable !== editable) this.editor.setEditable(editable, false)
     const blocks = blocksOf(this.editor.state)
     if (blocks.defaultTarget !== state.defaultTarget) {
@@ -259,18 +263,49 @@ export class ScriptEditor {
     })
   }
 
-  /** 拼音选成字之前，先不合并别人的改动。 */
+  /** 拼音选成字之前，先不合并别人的改动；拼的时候算同一步撤销。填完秒数时，看看是不是该锁了。 */
   private followInputMethod(): void {
     const { view } = this.editor
-    const { provider } = this.session
-    view.dom.addEventListener('compositionstart', () => provider.pause())
+    const { provider, undo } = this.session
+    view.dom.addEventListener('focusout', () => this.syncSession())
+    view.dom.addEventListener('compositionstart', () => {
+      provider.pause()
+      undo.compose(true)
+    })
     view.dom.addEventListener('compositionend', () => {
       // 选字之后，编辑器还要 20 毫秒才收完尾。这期间又开始拼下一个词，就继续等。
       setTimeout(() => {
         if (view.composing || this.editor.isDestroyed) return
+        undo.compose(false)
         provider.resume()
         this.syncSession()
       }, 30)
+    })
+  }
+
+  /**
+   * 光标所在的那一块被别人删掉、换掉以后，编辑器会把光标挪到旁边。
+   * 这时让它失去焦点，不然接着打的字就进了别的镜头。
+   */
+  private followRemovals(): void {
+    const { doc } = this.session
+    const { view } = this.editor
+    const current = () => blockIdAt(view.state.selection.$head)
+    let before: string | null = null
+    const remember = ({ local }: SharedChange) => {
+      if (!local) before = current()
+    }
+    const check = ({ local }: SharedChange) => {
+      if (local || before === null || before === current() || !view.hasFocus()) return
+      view.dom.blur()
+      // 选区还留在正文里的话，输入法照样会往那里写。
+      getSelection()!.removeAllRanges()
+    }
+    doc.on('beforeTransaction', remember)
+    doc.on('afterTransaction', check)
+    this.cleanups.push(() => {
+      doc.off('beforeTransaction', remember)
+      doc.off('afterTransaction', check)
     })
   }
 
@@ -322,9 +357,17 @@ export class ScriptEditor {
     this.editor.view.dispatch(changeBlocks(this.editor.state.tr, { comments }))
   }
 
-  /** 给这一块写评论时引用的原文。 */
-  quoteOf(id: string): string {
-    return quoteOf(this.editor.state, id)
+  /** 给这一块写评论。 */
+  commentOn(id: string): void {
+    this.comment(quoteIn(this.editor.state, id))
+  }
+
+  /** 给选中的文字写评论。先松开选区、把光标留在末尾，不然写完回来接着打字，会把选中的字换掉。 */
+  comment(quoted: Quoted): void {
+    const { state, view } = this.editor
+    const { empty, to } = state.selection
+    if (!empty) view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(to), -1)))
+    this.ui.openComments(quoted)
   }
 
   setLayout(layout: Layout, kinds: readonly FieldKind[]): void {

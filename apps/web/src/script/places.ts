@@ -1,6 +1,7 @@
 import { namesOf } from '@juben/script'
 import type { Outline } from '@juben/script'
 import type { Node as PMNode } from '@tiptap/pm/model'
+import { wholeQuote } from './editor/quotes.ts'
 
 export interface Place {
   /** 在整份剧本里排第几。 */
@@ -11,6 +12,9 @@ export interface Place {
   isNamed: boolean
   node: PMNode
 }
+
+/** 名字已经说清是哪里的，引用整块现在的文字就是再写一遍，不用显示。 */
+export const knownQuote = (place: Place | undefined): string | null => (place?.isNamed ? wholeQuote(place.node) : null)
 
 /** 每个有编号的内容块现在在哪。找不到的就是已经删了。 */
 export function placesOf(doc: PMNode, outline: Outline): Map<string, Place> {

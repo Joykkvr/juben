@@ -32,14 +32,15 @@ export const versionRow = ({ id = newId(), scriptId, kind, name = '', doc, userI
   createdAt: at,
 })
 
-export async function addVersion(db: Db, version: NewVersion): Promise<void> {
+/** 顺便清理过期的。keep 是正要恢复到的那个，过期了也先留着。 */
+export async function addVersion(db: Db, version: NewVersion, keep?: string): Promise<void> {
   const row = versionRow(version)
   await db.version.upsert({ where: { id: row.id }, create: row, update: row })
-  await removeExpired(db, version.scriptId)
+  await removeExpired(db, version.scriptId, keep)
 }
 
 /** 过期的里面最新的那个留着，它是到期那一刻的样子：隔了很久再来改，还能找回改之前的内容。 */
-async function removeExpired(db: Db, scriptId: string): Promise<void> {
+async function removeExpired(db: Db, scriptId: string, keep = ''): Promise<void> {
   const expired = { lt: new Date(Date.now() - KEEP_DAYS * DAY_MS) }
   const last = await db.version.findFirst({
     where: { scriptId, createdAt: expired },
@@ -48,25 +49,34 @@ async function removeExpired(db: Db, scriptId: string): Promise<void> {
   })
   if (!last) return
   await db.version.deleteMany({
-    where: { scriptId, kind: { in: ['auto', 'before_restore'] }, createdAt: { lt: last.createdAt } },
+    where: {
+      scriptId,
+      kind: { in: ['auto', 'before_restore'] },
+      createdAt: { lt: last.createdAt },
+      id: { not: keep },
+    },
   })
 }
 
+/** 什么都还没写。 */
+export const isBlank = (doc: PMNode): boolean =>
+  !doc.textContent.trim() && doc.children.every(({ type }) => type.name === 'paragraph')
+
 /**
  * 自动存一个版本，返回有没有存。空白的、和最近的版本一样的、刚恢复到旧版本还没再改的，都不用存。
- * userId 为空时算最后修改的人。
+ * userId 为空时算最后修改的人。at 是补存以前的内容时，那份内容写进硬盘的时间：在那以后存过版本，就不用补了。
  */
 export async function addAutoVersion(
   db: Db,
   { scriptId, doc, userId, at }: Pick<NewVersion, 'scriptId' | 'doc' | 'at'> & { userId: string | null },
 ): Promise<boolean> {
-  if (!doc.textContent.trim() && doc.children.every(({ type }) => type.name === 'paragraph')) return false
+  if (isBlank(doc)) return false
   const content = JSON.stringify(doc)
   const script = await db.script.findUnique({
     where: { id: scriptId },
     select: {
       updatedById: true,
-      versions: { select: { content: true }, take: 1, ...newestFirst },
+      versions: { select: { content: true, createdAt: true }, take: 1, ...newestFirst },
       events: {
         where: { action: 'restore' },
         select: { version: { select: { content: true } } },
@@ -76,7 +86,9 @@ export async function addAutoVersion(
     },
   })
   if (!script) return false
-  if (script.versions[0]?.content === content || script.events[0]?.version?.content === content) return false
+  const [last] = script.versions
+  if (last && (last.content === content || (at && last.createdAt >= at))) return false
+  if (script.events[0]?.version?.content === content) return false
   await addVersion(db, { scriptId, kind: 'auto', doc, userId: userId ?? script.updatedById, at })
   return true
 }

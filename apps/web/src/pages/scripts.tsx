@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Link, useLocation } from 'wouter'
-import { askText } from '@/components/ask.tsx'
+import { ask } from '@/components/ask.tsx'
 import { ListState, Shell } from '@/components/shell.tsx'
 import { StatusTag } from '@/components/status-tag.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -29,16 +29,15 @@ export function ScriptsPage({ projectId }: { projectId: string }) {
     queryFn: () => call(api.scripts, { params: { id: projectId } }),
   })
   const shown = (scripts.data ?? []).filter(({ title }) => title.includes(search.trim()))
-  const { run } = useAction()
 
-  const create = async () => {
-    const title = await askText({ title: '新建剧本', text: { label: '剧本名', schema: scriptTitle }, action: '新建' })
-    if (!title) return
-    run(async () => {
-      const script = await call(api.createScript, { body: { projectId, title } })
-      navigate(`/scripts/${script.id}`)
+  const create = () =>
+    ask({
+      title: '新建剧本',
+      text: { label: '剧本名', schema: scriptTitle },
+      action: '新建',
+      onSubmit: async (title) =>
+        navigate(`/scripts/${(await call(api.createScript, { body: { projectId, title } })).id}`),
     })
-  }
 
   return (
     <Shell
@@ -111,14 +110,13 @@ function ScriptRow({ script, canEdit, projects }: ScriptRowProps) {
   const ref = { params: { id: script.id } }
   const others = projects.filter(({ id }) => id !== script.projectId)
 
-  const rename = async () => {
-    const title = await askText({
+  const rename = () =>
+    ask({
       title: '改剧本名',
       text: { label: '剧本名', initial: script.title, schema: scriptTitle },
       action: '保存',
+      onSubmit: (title) => call(api.updateScript, { ...ref, body: { title } }),
     })
-    if (title) run(() => call(api.updateScript, { ...ref, body: { title } }))
-  }
   const trash = () =>
     run(async () => {
       await call(api.trashScript, ref)

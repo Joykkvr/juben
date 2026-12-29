@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { api } from '@juben/contract'
-import { caret, cell, openScript, openTogether, textOf } from './editor.ts'
+import { caret, cell, openScript, openTogether, shotAt, textOf } from './editor.ts'
 import { expect, test } from './host.ts'
 import type { Host } from './host.ts'
 import { small } from './samples.ts'
@@ -148,4 +148,38 @@ test('刚写完就被停用：送到了的不再提醒，没送到的如实说',
   wire.restore()
   await signedOut(chen.page)
   await expect(chen.page.getByText('《出游》刚写的内容没有存进去：这台电脑已经退出')).toBeVisible()
+})
+
+test('主机升级后页面自己刷新：评论没写完先等着，刷新以后接着写', async ({ host }) => {
+  const id = await host.script(small('甲乙'))
+  const { page, call } = await host.owner()
+  let isUpgraded = false
+  await page.routeWebSocket(/\/collab/, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((message) => {
+      if (!isUpgraded || typeof message === 'string') return socket.send(message)
+      const text = message.toString('latin1').replace(/"version":"\d\.\d\.\d"/, '"version":"9.9.9"')
+      socket.send(Buffer.from(text, 'latin1'))
+    })
+  })
+  await openScript(page, id)
+  const composer = page.getByPlaceholder('写评论')
+  const ask = async () => {
+    await shotAt(page, 1).hover()
+    await shotAt(page, 1).getByTitle('写评论').click()
+  }
+  await ask()
+  await page.keyboard.type('写了很久')
+  const reloaded = page.waitForEvent('load')
+  isUpgraded = true
+  await call(api.updateScript, { params: { id }, body: { title: '出游记' } })
+  await expect(page.getByRole('heading', { name: '出游记' })).toBeVisible()
+  // 每秒看一次能不能刷新。
+  await page.waitForTimeout(1_500)
+  await page.keyboard.type('还没写完')
+  await expect(composer).toHaveValue('写了很久还没写完')
+  await page.keyboard.press('Escape')
+  await reloaded
+  await ask()
+  await expect(composer).toHaveValue('写了很久还没写完')
 })

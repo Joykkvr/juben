@@ -8,6 +8,8 @@ import { blockIdAt, findBlock } from './blocks.ts'
 export interface Quoted {
   blockId: string
   quote: string
+  /** 引用的是选中的那几个字，不是这一块开头的字。 */
+  isSelected: boolean
 }
 
 const textIn = (node: PMNode, from: number, to: number): string =>
@@ -26,15 +28,15 @@ export function selectedQuote({ doc, selection }: EditorState): Quoted | null {
   const { empty, $from, from, to } = selection
   const blockId = empty ? null : blockIdAt($from)
   const quote = blockId ? textIn(doc, from, to) : ''
-  return blockId && quote ? { blockId, quote } : null
+  return blockId && quote ? { blockId, quote, isSelected: true } : null
 }
 
 /** 给这一块写评论时的原文：选中了里面的文字就用它。 */
-export function quoteOf(state: EditorState, blockId: string): string {
+export function quoteIn(state: EditorState, blockId: string): Quoted {
   const selected = selectedQuote(state)
-  if (selected?.blockId === blockId) return selected.quote
+  if (selected?.blockId === blockId) return selected
   const pos = findBlock(state.doc, blockId)
-  return pos === null ? '' : wholeQuote(state.doc.nodeAt(pos)!)
+  return { blockId, quote: pos === null ? '' : wholeQuote(state.doc.nodeAt(pos)!), isSelected: false }
 }
 
 /** 说明文字右边的评论条数是样式表画出来的，不是网页元素，点的时候按位置判断。 */
