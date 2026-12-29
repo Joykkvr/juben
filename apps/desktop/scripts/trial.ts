@@ -14,7 +14,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readFileSync } from 'node:fs'
 import { realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { api, createClient } from '@juben/contract'
 import { DATABASE_FILE, DEFAULT_PORT, UPGRADE_PACKAGE_PATH } from '@juben/shell'
@@ -178,6 +178,14 @@ async function makePackage(): Promise<string> {
   return file
 }
 
+/** 写了升级包就复制过来用。应用直接去读桌面上的文件，系统会弹出来问；真人自己选文件时不会问。 */
+async function upgradePackage(): Promise<string> {
+  if (!readyPackage) return makePackage()
+  const file = join(directory, basename(readyPackage))
+  cpSync(readyPackage, file)
+  return file
+}
+
 /**
  * 不管成没成功，都收拾干净。升级到一半出错时，新版可能正要重新打开。
  * 等它开好、退干净再删文件，不然它刚打开文件就没了，会崩溃，还会在屏幕上弹出问题报告。
@@ -230,7 +238,7 @@ async function tryHost(): Promise<void> {
     return post('/api/scripts', { projectId, title: '出游', markdown })
   })
   await page.getByRole('link', { name: '升级' }).click()
-  await page.getByLabel('升级包', { exact: true }).setInputFiles(readyPackage ?? (await makePackage()))
+  await page.getByLabel('升级包', { exact: true }).setInputFiles(await upgradePackage())
   await page.getByText(`新版 ${to} 放好了，可以升级。`).waitFor({ timeout: 120_000 })
   say('升级包放到了主机上')
 

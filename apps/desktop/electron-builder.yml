@@ -1,7 +1,7 @@
 # 用 scripts/package.ts 打包，它会先把代码打好放进 dist。
 appId: app.plume.desktop
 productName: Plume
-directories: { app: dist/app, output: dist/installers }
+directories: { app: dist/app, output: dist/packing }
 publish: null
 npmRebuild: false
 electronDist: node_modules/electron/dist
