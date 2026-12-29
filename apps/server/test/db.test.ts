@@ -64,6 +64,25 @@ it('同一份数据不能被两个主机同时使用，关掉之后可以再打�
   await (await openDatabase(directory)).close()
 })
 
+it('一组写入中途撤回时，同时进行的别的写入还在', async () => {
+  const { db, close } = await openDatabase(temporaryDirectory())
+  const write = (key: string) => ({ data: { key, value: '' } })
+  let started = () => {}
+  const isStarted = new Promise<void>((done) => (started = done))
+  const failing = db.$transaction(async (tx) => {
+    await tx.setting.create(write('这一组的'))
+    started()
+    await new Promise((done) => setTimeout(done, 100))
+    throw new Error('写到一半失败')
+  })
+  await isStarted
+  await Promise.all([expect(failing).rejects.toThrow('写到一半失败'), db.setting.create(write('别人的'))])
+  // 几组同时来，也是一组一组地写。
+  await Promise.all(['甲', '乙', '丙'].map((key) => db.$transaction([db.setting.create(write(key))])))
+  expect((await db.setting.findMany()).map(({ key }) => key)).toEqual(['别人的', '甲', '乙', '丙'])
+  await close()
+})
+
 it('写入等硬盘确认，外键有效', async () => {
   const { db, close } = await openDatabase(temporaryDirectory())
   const read = async (name: string) => Object.values((await db.$queryRawUnsafe<object[]>(`PRAGMA ${name}`))[0]!)[0]

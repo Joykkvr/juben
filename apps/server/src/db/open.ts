@@ -1,10 +1,10 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import Database from 'better-sqlite3'
 import { PrismaClient } from './generated/client.ts'
 import { migrate } from './migrate.ts'
+import { QueuedSqlite } from './queue.ts'
 
 export type Db = PrismaClient
 
@@ -37,7 +37,7 @@ export async function openDatabase(directory: string, migrations = MIGRATIONS) {
   try {
     const file = join(directory, 'juben.db')
     migrate(file, migrations)
-    const db: Db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${file}` }) })
+    const db: Db = new PrismaClient({ adapter: new QueuedSqlite({ url: `file:${file}` }) })
     await db.$connect()
     // WAL 模式下这个组件默认不等硬盘确认，断电可能丢掉刚保存的内容。「已保存」必须是真的写进硬盘。
     await db.$executeRawUnsafe('PRAGMA synchronous = FULL')
