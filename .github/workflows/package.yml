@@ -3,6 +3,8 @@ name: 打包
 #
 #   git push origin HEAD:package/0.3.1
 #
+# GitHub 的 Mac 每分钟要贵六倍。改了安装、升级、开机启动的代码，才推到 package/mac/ 开头的分支去试一次。
+#
 # 签升级包的钥匙不放到 GitHub，这里试升级用的是临时的钥匙。
 on:
   push:
@@ -14,8 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  package:
+    runs-on: ${{ startsWith(github.ref_name, 'package/mac/') && 'macos-latest' || 'windows-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -30,7 +32,15 @@ jobs:
       - run: pnpm package 0.3.0
       - run: pnpm package
       - run: node apps/desktop/scripts/trial.ts 0.3.0
-      - uses: actions/upload-artifact@v7
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trial
+          path: apps/desktop/dist/trial
+          if-no-files-found: ignore
+          retention-days: 1
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |

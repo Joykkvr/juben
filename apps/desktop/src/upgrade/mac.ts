@@ -14,8 +14,8 @@ const appPath = () => join(app.getPath('exe'), '../../..')
 /** 新版先用这个开头的隐藏名字放在旧应用旁边。在同一个文件夹里，最后的替换就只是改个名字。 */
 const BESIDE = '.Plume-'
 
-/** 直接在安装包里打开，或者被系统放到临时位置运行，都不能就地升级，开机启动也会失效。 */
-export const isInPlace = () => !/^\/Volumes\/|\/AppTranslocation\//.test(appPath())
+/** 放在别处不行：在安装包里直接打开的不能就地升级；放在别的文件夹里，挪走以后开机启动就失效了。 */
+export const isInPlace = () => app.isInApplicationsFolder()
 
 /** 应用所在的位置能不能换成新版，不能就抛出原因。 */
 export function checkReplaceable(): void {

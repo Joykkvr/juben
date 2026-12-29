@@ -129,6 +129,8 @@ function startHosting(): void {
   const { use, port } = settings()
   if (use?.as !== 'host') return
   host.start({ dataDir: use.dataDir, port })
+  // 覆盖升级或者换过位置以后，系统不一定还认原来登记的，所以每次都核对。
+  if (settings().opensAtLogin !== false && !isOpenAtLogin()) setOpenAtLogin(true)
   awake ??= powerSaveBlocker.start('prevent-app-suspension')
   tray ??= createTray({ open, quit: () => void askToQuit(), isOpenAtLogin, setOpenAtLogin })
 }
@@ -157,6 +159,7 @@ async function askAboutFailure(): Promise<void> {
 const LOGIN_ITEM = { args: ['--hidden'] }
 const isOpenAtLogin = () => app.getLoginItemSettings(LOGIN_ITEM).openAtLogin
 function setOpenAtLogin(isOn: boolean): void {
+  save({ opensAtLogin: isOn })
   // 开发和测试时不能让电脑以后一登录就打开它。
   if (app.isPackaged && !shellDir) app.setLoginItemSettings({ ...LOGIN_ITEM, openAtLogin: isOn })
 }
@@ -367,7 +370,7 @@ function listenToPages(): void {
 
 // 启动
 
-/** 直接在安装包里打开时，先移到「应用程序」里再用。移好以后会从那里重新打开。 */
+/** 不在「应用程序」文件夹里时，比如直接在安装包里打开，先移进去再用。移好以后会从那里重新打开。 */
 async function moveIntoPlace(): Promise<boolean> {
   if (!app.isPackaged || !isMac || isInPlace()) return true
   const { response } = await dialog.showMessageBox({

@@ -6,7 +6,8 @@
  *
  * 新版就是根目录 package.json 里的版本。旧版的代码和它一样，只是版本号小一点，用来试升级。
  * 新版要后打，因为要用 dist/host 里的主机。不写升级包就用临时的钥匙现做一个。
- * Mac 上装到临时文件夹，不碰「应用程序」；Windows 上装到正式的位置，所以只在 GitHub 的电脑上跑。
+ *
+ * 在自己的 Mac 上装到临时文件夹，什么都不登记。在 GitHub 的电脑上装到正式的位置，连开机启动一起核对。
  */
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -29,9 +30,16 @@ import { installersOf } from './installers.ts'
 const [from, readyPackage] = process.argv.slice(2) as [string, string | undefined]
 const to = rootVersion()
 const isMac = process.platform === 'darwin'
+/** 装到正式的位置，用正式的数据文件夹，和用户的电脑上一样。 */
+const isReal = process.env.CI === 'true'
+assert(
+  isMac || isReal,
+  'Windows 上只能装到正式的位置，会动到这台电脑上真正在用的 Plume。请推到 package/ 开头的分支，让 GitHub 去试。',
+)
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'plume-trial-')))
 const key = 'host/apps/server/upgrade-key.pem'
 const DEBUG_PORT = 9417
+const EVIDENCE = join(import.meta.dirname, '../dist/trial')
 const run = (command: string, args: string[]) =>
   execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 const powershell = (command: string) => run('powershell', ['-NoProfile', '-NonInteractive', '-Command', command])
@@ -57,7 +65,9 @@ async function until<T>(what: string, check: () => T | Promise<T>, seconds = 60)
 
 // 装好的应用
 
-const place = isMac ? join(directory, 'Applications/Plume.app') : join(process.env.LOCALAPPDATA!, 'Programs/plume')
+const place = isMac
+  ? join(isReal ? '/' : directory, 'Applications/Plume.app')
+  : join(process.env.LOCALAPPDATA!, 'Programs/plume')
 const executable = join(place, isMac ? 'Contents/MacOS/Plume' : 'Plume.exe')
 const resources = join(place, isMac ? 'Contents/Resources' : 'resources')
 
@@ -92,7 +102,8 @@ let lastShellDir: string | null = null
 function open(shellDir: string | null, ...args: string[]): void {
   lastShellDir = shellDir
   if (isMac) {
-    run('open', ['-n', '-g', '--env', `PLUME_SHELL_DIR=${shellDir}`, place, '--args', ...args])
+    const env = shellDir ? ['--env', `PLUME_SHELL_DIR=${shellDir}`] : []
+    run('open', ['-n', '-g', ...env, place, '--args', ...args])
     return
   }
   const env = { ...process.env, ...(shellDir && { PLUME_SHELL_DIR: shellDir }) }
@@ -160,8 +171,17 @@ async function uninstall(shellDir: string | null): Promise<void> {
   await until('卸载干净', () => !existsSync(executable) && !isRunning())
 }
 
-const runKey = () =>
-  powershell(`(Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'app.plume.desktop'`)
+/** 系统里登记的开机启动。没有登记，或者登记的是别处的应用，就是空的。 */
+function loginItem(): string {
+  if (!isMac) {
+    return powershell(`(Get-ItemProperty HKCU:/Software/Microsoft/Windows/CurrentVersion/Run).'app.plume.desktop'`)
+  }
+  return loginItemsOnMac().find((one) => one.includes(`URL: file://${place}/`) && one.includes('[enabled')) ?? ''
+}
+const loginItemsOnMac = () =>
+  run('sudo', ['-n', 'sfltool', 'dumpbtm'])
+    .split(/\n(?=\s*#\d+:)/)
+    .filter((one) => one.includes('app.plume.desktop'))
 const health = (port: number) =>
   fetch(`http://127.0.0.1:${port}/health`).then((reply) => reply.json() as Promise<{ version: string; hostId: string }>)
 
@@ -201,12 +221,50 @@ async function cleanUp(): Promise<void> {
   rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
 }
 
+/** 没通过时留下线索：还开着哪些程序、屏幕上是什么、应用自己的日志。 */
+function leaveEvidence(): void {
+  mkdirSync(EVIDENCE, { recursive: true })
+  if (isMac) {
+    console.error(
+      run('ps', ['-axo', 'pid,ppid,lstart,command'])
+        .split('\n')
+        .filter((line) => line.includes(executable))
+        .join('\n'),
+    )
+  } else {
+    console.error(
+      powershell(`
+        Get-CimInstance Win32_Process | Where { $_.Name -match 'Plume|cmd' } |
+          Format-List ProcessId, ParentProcessId, CreationDate, CommandLine | Out-String -Width 400
+        Get-NetTCPConnection -LocalPort ${DEBUG_PORT} -ErrorAction SilentlyContinue |
+          Format-Table LocalAddress, State, OwningProcess, RemotePort | Out-String
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
+        $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+        [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $size)
+        $image.Save('${join(EVIDENCE, 'screen.png')}')`),
+    )
+  }
+  if (isMac && isReal) console.error(loginItemsOnMac().join('\n'))
+  const settings = isMac ? join(homedir(), 'Library/Application Support') : process.env.APPDATA!
+  const places = [
+    join(directory, '主机的 设置'),
+    join(directory, '同事的 设置'),
+    ...(isReal ? [join(settings, 'Plume')] : []),
+  ]
+  for (const place of places) {
+    for (const name of ['settings.json', 'logs/plume.log']) {
+      const file = join(place, name)
+      if (existsSync(file)) console.error(`${file}\n${readFileSync(file, 'utf8').slice(-4000)}\n`)
+    }
+  }
+}
+
 /** 当主机：装旧版、写剧本、在应用里升级、重新打开、卸载。 */
 async function tryHost(): Promise<void> {
-  // Windows 上连设置也放在正式的位置，顺便看开机启动登记得对不对。
-  const shellDir = isMac ? join(directory, '主机的 设置') : null
-  const dataDir = isMac ? join(directory, '剧本 数据') : join(homedir(), 'plume')
-  const port = isMac ? 5297 : DEFAULT_PORT
+  const shellDir = isReal ? null : join(directory, '主机的 设置')
+  const dataDir = isReal ? join(homedir(), 'plume') : join(directory, '剧本 数据')
+  const port = isReal ? DEFAULT_PORT : 5297
   if (shellDir) {
     mkdirSync(shellDir)
     writeFileSync(join(shellDir, 'settings.json'), JSON.stringify({ port }))
@@ -224,7 +282,8 @@ async function tryHost(): Promise<void> {
   await page.getByRole('heading', { name: '项目' }).waitFor()
   const before = await health(port)
   assert.equal(before.version, from)
-  if (!isMac) assert.match(runKey(), /Plume\.exe"? --hidden$/)
+  if (isReal) assert.notEqual(loginItem(), '')
+  if (!isMac) assert.match(loginItem(), /Plume\.exe"? --hidden$/)
   say('当上了主机')
 
   const scriptId = await page.evaluate(async () => {
@@ -266,7 +325,7 @@ async function tryHost(): Promise<void> {
   assert.equal(installedVersion(), to)
   say(`升级到了 ${to}，从点下去到主机回来 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
   await until('自己重新露出窗口', hasWindow)
-  if (!isMac) assert.match(runKey(), /Plume\.exe"? --hidden$/)
+  if (isReal) assert.notEqual(loginItem(), '')
   if (isMac) run('codesign', ['--verify', '--deep', '--strict', place])
 
   quit(shellDir)
@@ -281,7 +340,7 @@ async function tryHost(): Promise<void> {
 
   await uninstall(shellDir)
   assert(existsSync(join(dataDir, DATABASE_FILE)))
-  if (!isMac) assert.equal(runKey(), '')
+  if (!isMac) assert.equal(loginItem(), '')
   say('开着的时候卸载，应用删干净了，剧本还在')
 }
 
@@ -346,14 +405,7 @@ try {
 } catch (error) {
   console.error(error)
   process.exitCode = 1
-  for (const name of ['主机的 设置', '同事的 设置']) {
-    const log = join(directory, name, 'logs/plume.log')
-    if (existsSync(log)) console.error(`${name}\n${readFileSync(log, 'utf8').slice(-4000)}`)
-  }
-  if (!isMac) {
-    const log = join(process.env.APPDATA!, 'Plume/logs/plume.log')
-    if (existsSync(log)) console.error(readFileSync(log, 'utf8').slice(-4000))
-  }
+  leaveEvidence()
 } finally {
   await cleanUp()
 }
