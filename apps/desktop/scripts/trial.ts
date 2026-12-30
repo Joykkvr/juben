@@ -14,9 +14,12 @@ import { execFileSync, spawn } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readdirSync, readFileSync } from 'node:fs'
 import { realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import type { AddressInfo } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import { createServer } from 'node:tls'
 import { api, createClient } from '@juben/contract'
 import { DATABASE_FILE, DEFAULT_PORT, UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import type { ShellBridge } from '@juben/shell'
@@ -24,6 +27,7 @@ import { infoFile, NEARBY_BACKUPS } from '@juben/shell/backup'
 import { buildPackage } from '@juben/shell/upgrade'
 import { chromium } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { startGithub } from '../../server/test/fake-github.ts'
 import type { LocalBridge } from '../src/local/bridge.ts'
 import { HOST_DIR, rootVersion } from './bundle.ts'
 import { installersOf } from './installers.ts'
@@ -112,9 +116,9 @@ function open(shellDir: string | null, ...args: string[]): void {
 }
 
 /** 打开应用并接管它的窗口。 */
-async function use(shellDir: string | null): Promise<Page> {
+async function use(shellDir: string | null, ...args: string[]): Promise<Page> {
   // 被别的窗口挡住时，Chromium 会停下画面，自动点击就一直等，所以关掉这一条。
-  open(shellDir, `--remote-debugging-port=${DEBUG_PORT}`, '--disable-backgrounding-occluded-windows')
+  open(shellDir, `--remote-debugging-port=${DEBUG_PORT}`, '--disable-backgrounding-occluded-windows', ...args)
   const debug = `http://127.0.0.1:${DEBUG_PORT}`
   let seen = '应用没有回应'
   // 先等窗口里的页面打开，再接管。
@@ -207,6 +211,24 @@ async function upgradePackage(): Promise<string> {
   return file
 }
 
+/** 假的 GitHub，和让应用去那里取新版的启动参数。装好的应用不认别的办法。 */
+async function fakeGithub() {
+  const github = await startGithub()
+  const [certificate, secret] = [join(directory, 'github.crt'), join(directory, 'github.key')]
+  const subject = ['-subj', '/CN=github.com', '-days', '2']
+  run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', ...subject, '-keyout', secret, '-out', certificate])
+  const keys = { cert: readFileSync(certificate), key: readFileSync(secret) }
+  const server = createServer(keys, (socket) => {
+    const real = connect(Number(new URL(github.url).port), '127.0.0.1')
+    for (const one of [socket, real]) one.on('error', () => [socket, real].forEach((end) => end.destroy()))
+    socket.pipe(real).pipe(socket)
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const { port } = server.address() as AddressInfo
+  const args = [`--host-resolver-rules=MAP github.com:443 127.0.0.1:${port}`, '--ignore-certificate-errors']
+  return { github, args: [...args, '--no-proxy-server'] }
+}
+
 /**
  * 不管成没成功，都收拾干净。更新到一半出错时，新版可能正要重新打开。
  * 等它开好、退干净再删文件，不然它刚打开文件就没了，会崩溃，还会在屏幕上弹出问题报告。
@@ -267,7 +289,7 @@ async function leaveEvidence(): Promise<void> {
   }
 }
 
-/** 当主机：装旧版、写剧本、在应用里更新、重新打开、备份、卸载。 */
+/** 当主机：装旧版、写剧本、从 GitHub 更新、重新打开、备份、卸载。 */
 async function tryHost(): Promise<void> {
   const shellDir = isReal ? null : join(directory, '主机的 设置')
   const dataDir = isReal ? join(homedir(), 'plume') : join(directory, '剧本 数据')
@@ -280,7 +302,8 @@ async function tryHost(): Promise<void> {
   if (!readyPackage) writeFileSync(join(resources, key), trialPublicKey)
   say(`装好了 ${from}`)
 
-  let page = await use(shellDir)
+  const { github, args } = await fakeGithub()
+  let page = await use(shellDir, ...args)
   await page.getByText('这台电脑怎么用？').waitFor()
   await page.evaluate((path) => (window as unknown as { local: LocalBridge }).local.becomeHost(path), dataDir)
   await page.getByLabel('团队名').fill('青禾')
@@ -303,10 +326,11 @@ async function tryHost(): Promise<void> {
     const markdown = '# 出游\n\n## A · 第1格\n\n### 1\n\n画面：柜门开了一条缝\n'
     return post('/api/scripts', { projectId, title: '出游', markdown })
   })
-  await page.getByRole('link', { name: '更新' }).click()
-  await page.getByLabel('更新包', { exact: true }).setInputFiles(await upgradePackage())
-  await page.getByText(`新版 ${to} 放好了，可以更新。`).waitFor({ timeout: 120_000 })
-  say('更新包放到了主机上')
+  github.publish(to, readFileSync(await upgradePackage()), ['试装时写的说明。'])
+  await page.goto(`http://127.0.0.1:${port}/settings/preferences#updates`)
+  await page.getByRole('button', { name: '重新检查' }).click()
+  await page.getByText(`有新版 ${to}。`).waitFor()
+  say('从 GitHub 看到了新版')
 
   // 刚打完字就点更新。
   await page.goto(`http://127.0.0.1:${port}/scripts/${scriptId}`)
@@ -315,13 +339,12 @@ async function tryHost(): Promise<void> {
   await page.keyboard.type('，更新前最后写的')
   await page.getByRole('button', { name: `更新到 ${to}` }).click()
   await page.getByRole('dialog').getByRole('button', { name: '更新' }).click()
-  await page.getByRole('heading', { name: '正在更新主机' }).waitFor()
   const clicked = Date.now()
-  const failure = page.getByRole('alertdialog').filter({ hasText: '没有更新成' })
+  const failure = page.getByText('没有更新成')
   const after = await until(
     '换成新版',
     async () => {
-      if (!page.isClosed() && (await failure.count())) return { reason: await failure.innerText() }
+      if (!page.isClosed() && (await failure.count())) return { reason: await failure.first().innerText() }
       const now = await health(port)
       return now.version === to && { ...now, reason: null }
     },
@@ -330,7 +353,7 @@ async function tryHost(): Promise<void> {
   if (after.reason !== null) throw new Error(after.reason)
   assert.equal(after.hostId, before.hostId)
   assert.equal(installedVersion(), to)
-  say(`更新到了 ${to}，从点下去到主机回来 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
+  say(`更新到了 ${to}，从点下去到下好、换好 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
   await until('自己重新露出窗口', hasWindow)
   if (isReal) assert.notEqual(loginItem(), '')
   if (isMac) run('codesign', ['--verify', '--deep', '--strict', place])

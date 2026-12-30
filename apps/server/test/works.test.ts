@@ -275,7 +275,7 @@ it('从没有成品清单的旧版升级上来，以前批准的也都等着做'
   const { dataDir, approved, close } = await prepare()
   await approved('好运')
   await close()
-  tamper(dataDir, 'DROP TABLE works')
+  for (const table of ['ai_uses', 'providers', 'works']) tamper(dataDir, `DROP TABLE ${table}`)
   tamper(dataDir, "DELETE FROM _migrations WHERE name >= '0006'")
   const { owner, enter } = await startHost(dataDir)
   await enter()
