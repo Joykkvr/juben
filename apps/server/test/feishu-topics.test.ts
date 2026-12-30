@@ -184,15 +184,43 @@ describe('填飞书表格', () => {
     await close()
     const again = await startHost(dataDir)
     await again.enter()
-    expect(await again.owner.call(api.feishu)).toEqual({ missing: null })
+    expect(await again.owner.call(api.feishu)).toEqual({ isOn: true, missing: null })
     expect(await again.owner.call(api.topics)).toHaveLength(3)
 
     tamper(dataDir, "UPDATE settings SET value = 'cli_old' WHERE key = 'feishu_app'")
     expect(await again.owner.call(api.feishuSettings)).toMatchObject({ appId: 'cli_old', hasSecret: false })
-    expect(await again.owner.call(api.feishu)).toEqual({ missing: 'table' })
-    await expect(again.owner.call(api.topics)).rejects.toThrow(
-      '还没有填飞书表格，请管理员到「设置」的「飞书选题」里填好',
-    )
+    expect(await again.owner.call(api.feishu)).toEqual({ isOn: true, missing: 'table' })
+    await expect(again.owner.call(api.topics)).rejects.toThrow('还没有填飞书表格，请管理员到「设置」的「插件」里填好')
+  })
+
+  it('没动过开关的，填好就算打开；关掉以后看不了也写不了，再打开不用重新填', async () => {
+    const { owner, ready, fill, feishu, topics, pick, scripts } = await setUp()
+    const now = () => owner.call(api.feishu)
+    const turn = (isOn: boolean) => owner.call(api.switchFeishu, { body: { isOn } })
+    expect(await now()).toEqual({ isOn: false, missing: 'table' })
+    await ready()
+    expect(await now()).toEqual({ isOn: true, missing: null })
+    expect(await topics()).toHaveLength(3)
+
+    expect(await turn(false)).toEqual({ isOn: false, missing: null })
+    feishu.asked.length = 0
+    const off = '「飞书选题」关着，请管理员到「设置」的「插件」里打开'
+    await expect(topics()).rejects.toMatchObject({ code: 'invalid', message: off })
+    await expect(pick(['rec1'])).rejects.toThrow(off)
+    expect(await scripts()).toEqual([])
+    expect(feishu.asked).toEqual([])
+
+    // 关着的时候换了表格，也不会自己打开。
+    await fill()
+    expect(await now()).toEqual({ isOn: false, missing: null })
+    expect(await turn(true)).toEqual({ isOn: true, missing: null })
+    expect(await topics()).toHaveLength(3)
+  })
+
+  it('先打开、还没填的时候，说清楚差的是表格', async () => {
+    const { owner, topics } = await setUp()
+    expect(await owner.call(api.switchFeishu, { body: { isOn: true } })).toEqual({ isOn: true, missing: 'table' })
+    await expect(topics()).rejects.toThrow('还没有填飞书表格')
   })
 
   it('只有管理员能看、能改；选题编辑也能看、能写，只读的人不行', async () => {
@@ -202,8 +230,9 @@ describe('填飞书表格', () => {
     for (const who of [lin, qing]) {
       await expect(who.call(api.feishuSettings)).rejects.toMatchObject({ code: 'forbidden' })
       await expect(who.call(api.updateFeishuSettings, { body: FEISHU })).rejects.toMatchObject({ code: 'forbidden' })
+      await expect(who.call(api.switchFeishu, { body: { isOn: false } })).rejects.toMatchObject({ code: 'forbidden' })
     }
-    expect(await lin.call(api.feishu)).toEqual({ missing: null })
+    expect(await lin.call(api.feishu)).toEqual({ isOn: true, missing: null })
     expect(await topics(lin)).toHaveLength(3)
     expect((await pick(['rec1'], lin)).ids).toHaveLength(1)
     await expect(qing.call(api.feishu)).rejects.toMatchObject({ code: 'forbidden' })

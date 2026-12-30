@@ -1,4 +1,4 @@
-import type { Topic, TopicScript } from '@juben/contract'
+import type { FeishuReady, Topic, TopicScript } from '@juben/contract'
 import { DEFAULT_TARGET_SECONDS, plainDoc } from '@juben/script'
 import type { AiSettings } from '../ai/settings.ts'
 import { MAX_STORY_LENGTH } from '../ai/writer.ts'
@@ -57,11 +57,10 @@ export class Topics {
     this.writer = writer
   }
 
-  /** 还差哪一样没填。都填好了返回 null。 */
-  async missing(): Promise<'table' | 'ai' | null> {
-    const [table, ai] = await Promise.all([this.settings.connection(), this.ai.choices()])
-    if (!table) return 'table'
-    return ai.isReady ? null : 'ai'
+  async state(): Promise<FeishuReady> {
+    const [isOn, table, ai] = await Promise.all([this.settings.isOn(), this.settings.connection(), this.ai.choices()])
+    const lacking = ai.isReady ? null : 'ai'
+    return { isOn, missing: table ? lacking : 'table' }
   }
 
   async list(): Promise<Topic[]> {
@@ -92,8 +91,9 @@ export class Topics {
 
   /** 最近读成的那一次还能用就用它，不能用再去读。 */
   private async read(isUsable: (at: number, rows: TopicRow[]) => boolean): Promise<TopicRow[]> {
-    const connection = await this.settings.connection()
-    if (!connection) throw new ApiError('invalid', '还没有填飞书表格，请管理员到「设置」的「飞书选题」里填好')
+    const [isOn, connection] = await Promise.all([this.settings.isOn(), this.settings.connection()])
+    if (!connection) throw new ApiError('invalid', '还没有填飞书表格，请管理员到「设置」的「插件」里填好')
+    if (!isOn) throw new ApiError('invalid', '「飞书选题」关着，请管理员到「设置」的「插件」里打开')
     if (this.last && isUsable(this.last.at, this.last.rows)) return this.last.rows
     if (this.reading) return this.reading
     const at = Date.now()

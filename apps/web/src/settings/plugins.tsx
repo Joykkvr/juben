@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Idea01Icon } from '@hugeicons/core-free-icons'
 import { api, feishuAppId, feishuSecret, feishuTable, TOPIC_DAYS } from '@juben/contract'
 import type { FeishuSettings } from '@juben/contract'
 import { useQuery } from '@tanstack/react-query'
@@ -9,10 +10,13 @@ import { z } from 'zod'
 import { Link } from 'wouter'
 import { ListState } from '@/components/shell.tsx'
 import { TriedForm } from '@/components/tried-form.tsx'
+import { Icon } from '@/components/ui/icon.tsx'
 import { Field, Input } from '@/components/ui/input.tsx'
+import { Switch } from '@/components/ui/switch.tsx'
 import { useAi } from '@/lib/ai.ts'
 import { call, useAction } from '@/lib/api.ts'
-import { PROVIDERS_HREF, TOPICS_HREF } from '@/lib/hrefs.ts'
+import { useFeishu } from '@/lib/feishu.ts'
+import { PLUGINS_HREF, PROVIDERS_HREF } from '@/lib/hrefs.ts'
 import { SettingsLayout } from './layout.tsx'
 
 const NOTHING = `已经保存，但最近 ${TOPIC_DAYS} 天一条选题都没有读到`
@@ -20,15 +24,52 @@ const NOTHING = `已经保存，但最近 ${TOPIC_DAYS} 天一条选题都没有
 export const WHY_NOTHING =
   '要是表格里明明有，多半是它开了高级权限：在表格的「添加文档应用」那里，把这个应用改成「可管理」'
 
-/** 管理员在这里填热点机器人的飞书表格。 */
-export function TopicSourcePage() {
-  const settings = useQuery({ queryKey: ['feishu', 'settings'], queryFn: () => call(api.feishuSettings) })
+/** 用不用都行的功能，排法和 Atelier 的一样：一行一个，右边是开关，打开了下面才是它的设置。 */
+export function PluginsPage() {
+  const feishu = useFeishu()
+  const { run, isPending } = useAction()
   return (
-    <SettingsLayout href={TOPICS_HREF}>
-      <ListState query={settings} isEmpty={false} empty={null}>
-        {settings.data && <Table settings={settings.data} />}
+    <SettingsLayout href={PLUGINS_HREF}>
+      <ListState query={feishu} isEmpty={false} empty={null}>
+        {feishu.data && (
+          <ul aria-label="插件" className="divide-y rounded-xl border bg-card p-5">
+            <li className="space-y-5">
+              <div className="flex items-center gap-4">
+                <span
+                  aria-hidden
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground"
+                >
+                  <Icon icon={Idea01Icon} />
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h2 className="text-sm font-medium">飞书选题</h2>
+                  <p className="text-xs text-muted-foreground">
+                    在项目里列出热点机器人最近 {TOPIC_DAYS} 天选的题，勾上就让 AI 接着写
+                  </p>
+                </div>
+                <Switch
+                  aria-label="启用飞书选题"
+                  checked={feishu.data.isOn}
+                  disabled={isPending}
+                  onCheckedChange={(isOn) => run(() => call(api.switchFeishu, { body: { isOn } }))}
+                />
+              </div>
+              {feishu.data.isOn && <TopicSource />}
+            </li>
+          </ul>
+        )}
       </ListState>
     </SettingsLayout>
+  )
+}
+
+/** 从哪张飞书表格读选题。 */
+function TopicSource() {
+  const settings = useQuery({ queryKey: ['feishu', 'settings'], queryFn: () => call(api.feishuSettings) })
+  return (
+    <ListState query={settings} isEmpty={false} empty={null}>
+      {settings.data && <Table settings={settings.data} />}
+    </ListState>
   )
 }
 
@@ -64,11 +105,10 @@ function Table({ settings: { appId, table, hasSecret } }: { settings: FeishuSett
   )
 
   return (
-    <div className="max-w-[880px] space-y-4">
+    <div className="max-w-[880px] space-y-4 sm:pl-13">
       <p className="text-[13px] leading-relaxed text-muted-foreground">
         {!hasSecret && (table ? 'App Secret 要重新填。' : '还没有填。')}
-        填好以后，编辑在项目里点「飞书选题」，就能看到热点机器人最近 {TOPIC_DAYS} 天选的题，勾上就让 AI 接着写。 Plume
-        只看这张表格，不往里写。
+        填好以后，编辑在项目里点「飞书选题」就能挑。Plume 只看这张表格，不往里写。
         {ai.data?.isReady === false && (
           <span className="text-warning">
             还要先加一家

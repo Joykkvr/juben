@@ -44,6 +44,8 @@ export const SETTINGS = {
   aiRoutes: 'ai_routes',
   /** 没改过就没有这一项，用默认的。 */
   aiGuide: 'ai_guide',
+  /** 开关：on 或 off。没动过就没有这一项。 */
+  feishuSwitch: 'feishu_switch',
   feishuApp: 'feishu_app',
   feishuTable: 'feishu_table',
 } as const

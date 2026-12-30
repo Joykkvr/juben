@@ -5,7 +5,12 @@ import { requireProject } from '../projects/routes.ts'
 import type { Services } from '../services.ts'
 
 export function feishuRoutes(app: App, { db, feishu, topics }: Services): void {
-  mount(app, api.feishu, async () => ({ missing: await topics.missing() }))
+  mount(app, api.feishu, () => topics.state())
+
+  mount(app, api.switchFeishu, async ({ body }) => {
+    await feishu.turn(body.isOn)
+    return topics.state()
+  })
 
   mount(app, api.feishuSettings, () => feishu.read())
 

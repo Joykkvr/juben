@@ -273,6 +273,7 @@ function OnOff({ provider: { id, name, isOn } }: { provider: Provider }) {
   const { run, isPending } = useAction()
   return (
     <Switch
+      size="sm"
       aria-label={`启用 ${name}`}
       checked={isOn}
       disabled={isPending}

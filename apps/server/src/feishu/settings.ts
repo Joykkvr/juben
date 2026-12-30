@@ -27,6 +27,20 @@ export class FeishuSettings {
     this.client = client
   }
 
+  /** 打开了没有。没动过开关的，填过表格就算打开：0.5.0 还没有开关，更新以后要照样能用。 */
+  async isOn(): Promise<boolean> {
+    const [saved, table] = await Promise.all([
+      readSetting(this.db, SETTINGS.feishuSwitch),
+      readSetting(this.db, SETTINGS.feishuTable),
+    ])
+    return saved ? saved === 'on' : table !== null
+  }
+
+  /** 只管开和关，填好的都留着。 */
+  turn(isOn: boolean): Promise<void> {
+    return writeSetting(this.db, SETTINGS.feishuSwitch, isOn ? 'on' : 'off')
+  }
+
   /** 填好的表格。没填过，或者密钥是给别的应用用的，返回 null。排着队读，不会读到存了一半的。 */
   connection(): Promise<FeishuConnection | null> {
     return this.saving.add(async () => {

@@ -17,7 +17,7 @@ interface TriedFormProps {
 
 /** 填外面的接口用的表单：保存前先试一次，通了才存。 */
 export const TriedForm = ({ isDirty, isBusy, saving, note, onSubmit, children }: TriedFormProps) => (
-  <form className="rounded-lg border bg-card p-4" data-half-done={isDirty || isBusy || undefined} onSubmit={onSubmit}>
+  <form data-half-done={isDirty || isBusy || undefined} onSubmit={onSubmit}>
     <fieldset disabled={isBusy} className="grid min-w-0 gap-4">
       {children}
       <div className="flex flex-wrap items-center gap-3">

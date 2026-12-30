@@ -7,6 +7,7 @@ import { addAi, held, test, written } from './fakes.ts'
 import type { FakeAi, FakeFeishu } from './fakes.ts'
 import { expect } from './host.ts'
 import type { Host } from './host.ts'
+import { openSettings } from './settings.ts'
 
 // 选题的日期是北京时间，「今天」要按一样的时区算。
 test.use({ timezoneId: 'Asia/Shanghai' })
@@ -30,7 +31,7 @@ async function ready(host: Host, ai: FakeAi, feishu: FakeFeishu): Promise<string
   return `/projects/${(await call(api.createProject, { body: { name: '清河小馆' } })).id}`
 }
 
-/** 设置里的「飞书选题」页。 */
+/** 「插件」里「飞书选题」下面要填的。打开了才有。 */
 const formOn = (page: Page) => {
   const part = page.getByRole('main')
   return {
@@ -43,7 +44,13 @@ const formOn = (page: Page) => {
   }
 }
 
-const button = (page: Page) => page.getByRole('main').getByRole('button', { name: '飞书选题' })
+const toggle = (page: Page) => page.getByRole('main').getByRole('switch', { name: '启用飞书选题' })
+const openForm = async (page: Page) => {
+  await page.goto('/settings/plugins')
+  await toggle(page).click()
+}
+
+const button = (page: Page) => page.getByRole('main').getByRole('button', { name: '飞书选题', exact: true })
 const dialog = (page: Page) => page.getByRole('dialog', { name: '飞书选题' })
 const boxes = (page: Page) => dialog(page).getByRole('checkbox')
 const start = (page: Page) => dialog(page).getByRole('button', { name: '开始写' })
@@ -79,7 +86,7 @@ test.describe('设置里填飞书表格', () => {
   test('填错了看得到原因，也不会存；改对以后说出读到几条，密钥再也看不到', async ({ host, feishu }) => {
     feishu.state.rows = rows()
     const { page, call } = await host.owner()
-    await page.goto('/settings/topics')
+    await openForm(page)
     const { part, appId, secret, table, save, problem } = formOn(page)
     await expect(part).toContainText('还没有填')
     await save.click()
@@ -125,7 +132,7 @@ test.describe('设置里填飞书表格', () => {
 
   test('连得上但一条选题都没有，也存下，说清楚可能是为什么', async ({ host }) => {
     const { page, call } = await host.owner()
-    await page.goto('/settings/topics')
+    await openForm(page)
     const { part, appId, secret, table, save } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -141,7 +148,7 @@ test.describe('设置里填飞书表格', () => {
 
   test('保存时去了别的页面，也说一声存好了没有、读到几条', async ({ host }) => {
     const { page } = await host.owner()
-    await page.goto('/settings/topics')
+    await openForm(page)
     const { appId, secret, table, save } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -156,7 +163,7 @@ test.describe('设置里填飞书表格', () => {
   test('没收到主机的回话，不说没有存；再点一次「保存」就知道了', async ({ host, feishu }) => {
     feishu.state.rows = rows()
     const { page, call } = await host.owner()
-    await page.goto('/settings/topics')
+    await openForm(page)
     const { part, appId, secret, table, save, problem } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -175,12 +182,13 @@ test.describe('设置里填飞书表格', () => {
   test('怎么弄到这三样，一步一步写着；窗口最窄时也放得下', async ({ host }) => {
     const { page } = await host.owner()
     await page.setViewportSize({ width: 960, height: 760 })
-    await page.goto('/settings/topics')
+    await openForm(page)
     const { part } = formOn(page)
     // 还没填的时候是展开的。
-    await expect(part.getByRole('listitem')).toHaveCount(5)
+    const steps = part.locator('ol')
+    await expect(steps.getByRole('listitem')).toHaveCount(5)
     for (const words of ['创建企业自建应用', 'bitable:app:readonly', '可用范围', '添加文档应用', '凭证与基础信息'])
-      await expect(part.getByRole('list')).toContainText(words)
+      await expect(steps).toContainText(words)
     await expect(part.getByRole('link', { name: '飞书开发者后台' })).toHaveAttribute(
       'href',
       'https://open.feishu.cn/app',
@@ -191,7 +199,7 @@ test.describe('设置里填飞书表格', () => {
 })
 
 test.describe('「飞书选题」', () => {
-  test('没填好时只有管理员看得到按钮，点了到该填的地方；填好以后编辑也看得到，只读的人看不到', async ({
+  test('打开以后、没填好时只有管理员看得到按钮，点了到该填的地方；填好以后编辑也看得到，只读的人看不到；关掉就都没了', async ({
     host,
     ai,
     feishu,
@@ -200,10 +208,20 @@ test.describe('「飞书选题」', () => {
     const project = `/projects/${(await call(api.createProject, { body: { name: '清河小馆' } })).id}`
     const [{ page: lin }, { page: qing }] = [await host.member('小林'), await host.member('阿青', 'viewer')]
     const link = page.getByRole('main').getByRole('link', { name: '飞书选题' })
+    // 没有打开过的，项目里看不到。
+    await page.goto(project)
+    await expect(page.getByRole('button', { name: '新建剧本' })).toBeVisible()
+    await expect(link).toHaveCount(0)
+    await openSettings(page, '插件')
+    await expect(toggle(page)).not.toBeChecked()
+    await expect(formOn(page).save).toHaveCount(0)
+    await toggle(page).click()
+    await expect(formOn(page).save).toBeVisible()
+
     await page.goto(project)
     await expect(link).toHaveAttribute('title', '先填好热点机器人的飞书表格')
     await link.click()
-    await expect(formOn(page).save).toBeInViewport()
+    await expect(formOn(page).appId).toBeInViewport()
 
     await call(api.updateFeishuSettings, { body: FEISHU })
     await lin.goto(project)
@@ -220,6 +238,19 @@ test.describe('「飞书选题」', () => {
     await qing.goto(project)
     await expect(qing.getByText('还没有剧本')).toBeVisible()
     await expect(button(qing)).toHaveCount(0)
+
+    await openSettings(page, '插件')
+    await toggle(page).click()
+    await expect(toggle(page)).not.toBeChecked()
+    await expect(formOn(page).save).toHaveCount(0)
+    await lin.goto(project)
+    await expect(lin.getByRole('button', { name: '新建剧本' })).toBeVisible()
+    await expect(button(lin)).toHaveCount(0)
+    // 填好的都留着，再打开就能用。
+    await toggle(page).click()
+    await expect(formOn(page).table).toHaveValue(FEISHU.table)
+    await lin.reload()
+    await expect(button(lin)).toBeVisible()
   })
 
   test('按批次列出来；勾两条，剧本列表里从「AI 正在写」变成几格几镜；再打开就标着写过了', async ({

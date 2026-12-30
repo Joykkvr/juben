@@ -14,24 +14,25 @@ import { Icon } from '@/components/ui/icon.tsx'
 import { Checkbox, Select } from '@/components/ui/input.tsx'
 import { useModelChoices } from '@/lib/ai.ts'
 import { call, isUnanswered, messageOf, useAction } from '@/lib/api.ts'
+import { useFeishu } from '@/lib/feishu.ts'
 import { formatDay } from '@/lib/format.ts'
-import { ADD_PROVIDER_HREF, TOPICS_HREF } from '@/lib/hrefs.ts'
+import { ADD_PROVIDER_HREF, PLUGINS_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
-import { WHY_NOTHING } from '@/settings/topics.tsx'
+import { WHY_NOTHING } from '@/settings/plugins.tsx'
 
 const NAME = '飞书选题'
 /** 还差哪一样没填，点了去哪里填。 */
 const TO_FILL = {
-  table: { href: TOPICS_HREF, title: '先填好热点机器人的飞书表格' },
+  table: { href: PLUGINS_HREF, title: '先填好热点机器人的飞书表格' },
   ai: { href: ADD_PROVIDER_HREF, title: '先加一家文字 AI 供应商' },
 }
 
-/** 项目页上的「飞书选题」。没填好时只有管理员看得到，点了去填。 */
+/** 项目页上的「飞书选题」，在「插件」里打开了才有。没填好时只有管理员看得到，点了去填。 */
 export function TopicsButton({ projectId }: { projectId: string }) {
   const { role } = useSignedIn().user
-  const { data } = useQuery({ queryKey: ['feishu'], queryFn: () => call(api.feishu) })
+  const { data } = useFeishu()
   const [isOpen, setIsOpen] = useState(false)
-  if (!data) return null
+  if (!data?.isOn) return null
 
   const face = (
     <>

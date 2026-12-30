@@ -2,7 +2,7 @@ import {
   Analytics01Icon,
   ArrowLeft02Icon,
   Key01Icon,
-  News01Icon,
+  Plug01Icon,
   QuillWrite01Icon,
   Route01Icon,
   ServerStack01Icon,
@@ -38,10 +38,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   },
   {
     label: '写作',
-    items: [
-      { href: hrefs.GUIDE_HREF, label: '写作要求', icon: QuillWrite01Icon },
-      { href: hrefs.TOPICS_HREF, label: '飞书选题', icon: News01Icon },
-    ],
+    items: [{ href: hrefs.GUIDE_HREF, label: '写作要求', icon: QuillWrite01Icon }],
   },
   {
     label: '观测',
@@ -50,6 +47,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
       { href: hrefs.HOST_HREF, label: '主机', icon: ServerStack01Icon },
     ],
   },
+  { label: '扩展', items: [{ href: hrefs.PLUGINS_HREF, label: '插件', icon: Plug01Icon }] },
 ]
 
 /** 进来以前在哪一页，点「返回创作」回到那里。 */

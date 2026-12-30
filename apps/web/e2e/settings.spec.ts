@@ -17,13 +17,14 @@ test('点齿轮进设置：供应商、写作要求、用量、主机、版本�
     await expect(bar(page).getByRole('link', { name, exact: true })).toHaveCount(0)
   await bar(page).getByRole('link', { name: '设置' }).click()
   await expect(page.getByRole('heading', { name: '供应商', level: 1 })).toBeVisible()
-  const places = ['供应商', '智能路由', '写作要求', '飞书选题', '用量', '主机']
+  const places = ['供应商', '智能路由', '写作要求', '用量', '主机', '插件']
   await expect(pages(page).getByRole('link')).toHaveText([...places, '主机 · 运行中', '设置'])
   for (const name of places) {
     await pages(page).getByRole('link', { name, exact: true }).click()
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
     await expect(pages(page).getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page')
   }
+  await expect(pages(page).getByText('扩展', { exact: true })).toBeVisible()
   await pages(page).getByRole('link', { name: '设置' }).click()
   const parts = ['外观', '存储', '个人', '版本更新']
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(parts)
@@ -43,7 +44,7 @@ test('编辑看得到用量和自己的设置，只读的人只有自己的设�
     await expect(pages(page).getByRole('link')).toHaveText([...seen[role], '外观', '个人', '版本更新'])
     await expect(page.getByText('由管理员来更新')).toBeVisible()
     await expect(page.getByText('放更新包')).toHaveCount(0)
-    const closed = ['providers', 'providers/new', 'routes', 'guide', 'topics', 'host']
+    const closed = ['providers', 'providers/new', 'routes', 'guide', 'plugins', 'topics', 'host']
     for (const path of ['/host', '/ai', ...closed.map((name) => `/settings/${name}`)]) {
       await page.goto(path)
       await expect(page).toHaveURL(host.url + '/')
@@ -56,7 +57,8 @@ test('原来的地址还能用：主机更新以后，开着的旧页面会在�
   const moved = {
     '/host': '/settings/host',
     '/ai': '/settings/guide',
-    '/ai#feishu': '/settings/topics',
+    '/ai#feishu': '/settings/plugins',
+    '/settings/topics': '/settings/plugins',
     '/upgrade': '/settings/preferences#updates',
   }
   for (const [from, to] of Object.entries(moved)) {

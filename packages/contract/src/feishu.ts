@@ -43,8 +43,14 @@ export const feishuSettingsSchema = z.object({
 })
 export type FeishuSettings = z.infer<typeof feishuSettingsSchema>
 
-/** 还差哪一样没填。都填好了是 null。 */
-export const feishuReadySchema = z.object({ missing: z.enum(['table', 'ai']).nullable() })
+/** 能不能从飞书里挑选题来写。 */
+export const feishuReadySchema = z.object({
+  /** 管理员打开了没有。关着的时候，填好的都留着。 */
+  isOn: z.boolean(),
+  /** 还差哪一样没填。都填好了是 null。 */
+  missing: z.enum(['table', 'ai']).nullable(),
+})
+export type FeishuReady = z.infer<typeof feishuReadySchema>
 
 /** 选题写成了哪份剧本。 */
 export const topicScriptSchema = z.object({

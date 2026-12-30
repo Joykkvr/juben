@@ -684,11 +684,18 @@ export const api = {
     response: z.object({ id: idSchema }),
   }),
 
-  /** 能不能从飞书里挑选题来写。表格和文字 AI 接口都填好了才能。 */
+  /** 能不能从飞书里挑选题来写。打开了，表格和文字 AI 接口也都填好了才能。 */
   feishu: route({
     method: 'GET',
     path: '/api/feishu',
     access: 'editor',
+    response: feishuReadySchema,
+  }),
+  switchFeishu: route({
+    method: 'PATCH',
+    path: '/api/feishu',
+    access: 'admin',
+    body: feishuReadySchema.pick({ isOn: true }),
     response: feishuReadySchema,
   }),
   feishuSettings: route({

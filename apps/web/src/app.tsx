@@ -19,10 +19,10 @@ import { AddProviderPage } from './settings/add-provider.tsx'
 import { GuidePage } from './settings/guide.tsx'
 import { HostPage } from './settings/host.tsx'
 import { useLastPlace } from './settings/layout.tsx'
+import { PluginsPage } from './settings/plugins.tsx'
 import { PreferencesPage } from './settings/preferences.tsx'
 import { ProvidersPage } from './settings/providers.tsx'
 import { RoutesPage } from './settings/routes.tsx'
-import { TopicSourcePage } from './settings/topics.tsx'
 import { UsagePage } from './settings/usage.tsx'
 import { UpgradeProgress } from './upgrade/waiting.tsx'
 
@@ -46,12 +46,13 @@ function Entry() {
   return <SignedIn />
 }
 
-/** 0.4 以前这几页的地址。主机更新以后，开着的旧页面会在原来的地址刷新，所以还要认得。 */
+/** 以前这几页的地址。主机更新以后，开着的旧页面会在原来的地址刷新，所以还要认得。 */
 const MOVED: Record<string, string> = {
   '/host': hrefs.HOST_HREF,
   '/ai': hrefs.GUIDE_HREF,
-  '/ai#feishu': hrefs.TOPICS_HREF,
+  '/ai#feishu': hrefs.PLUGINS_HREF,
   '/upgrade': hrefs.UPDATES_HREF,
+  '/settings/topics': hrefs.PLUGINS_HREF,
 }
 
 function SignedIn() {
@@ -74,15 +75,15 @@ function SignedIn() {
           {isAdmin && <Route path={hrefs.ADD_PROVIDER_HREF} component={AddProviderPage} />}
           {isAdmin && <Route path={hrefs.ROUTES_HREF} component={RoutesPage} />}
           {isAdmin && <Route path={hrefs.GUIDE_HREF} component={GuidePage} />}
-          {isAdmin && <Route path={hrefs.TOPICS_HREF} component={TopicSourcePage} />}
           {role !== 'viewer' && <Route path={hrefs.USAGE_HREF} component={UsagePage} />}
           {isAdmin && <Route path={hrefs.HOST_HREF} component={HostPage} />}
+          {isAdmin && <Route path={hrefs.PLUGINS_HREF} component={PluginsPage} />}
           <Route path={hrefs.PREFERENCES_HREF} component={PreferencesPage} />
           <Route path="/settings">
             <Redirect to={isAdmin ? hrefs.PROVIDERS_HREF : hrefs.PREFERENCES_HREF} replace />
           </Route>
           {isAdmin &&
-            ['/host', '/ai', '/upgrade'].map((from) => (
+            ['/host', '/ai', '/upgrade', '/settings/topics'].map((from) => (
               <Route key={from} path={from}>
                 <Redirect to={MOVED[from + location.hash] ?? MOVED[from]!} replace />
               </Route>

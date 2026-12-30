@@ -136,6 +136,7 @@ function ProviderRow({ provider, onEdit }: { provider: Provider; onEdit: () => v
         <span className="text-right whitespace-nowrap sm:w-28">{lastUsedAt ? formatMoment(lastUsedAt) : '—'}</span>
       </div>
       <Switch
+        size="sm"
         aria-label={`启用 ${name}`}
         checked={isOn}
         disabled={isPending}
