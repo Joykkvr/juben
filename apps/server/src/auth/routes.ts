@@ -84,4 +84,8 @@ export function authRoutes(app: App, services: Services): void {
     remember(c, getCookie(c, LOGIN_COOKIE)!)
     return meOf(session.user)
   })
+
+  mount(app, api.updateMe, async ({ body, session }) => {
+    return meOf(await db.user.update({ where: { id: session.user.id }, data: body }))
+  })
 }

@@ -1,12 +1,12 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { Connection } from '@hocuspocus/server'
 import { api } from '@juben/contract'
-import type { AiState } from '@juben/contract'
+import type { AiState, ProviderChanges } from '@juben/contract'
 import { buildOutline, partsOf, readScriptDoc, textOf } from '@juben/script'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Y from 'yjs'
 import type { Patience } from '../src/ai/client.ts'
-import { keepsSilent, refuses, says, startFakeAi } from './fake-ai.ts'
+import { keepsSilent, modelOf, providerOf, refuses, says, startFakeAi } from './fake-ai.ts'
 import type { Answer } from './fake-ai.ts'
 import { onDisk, slowDatabase, startHost, startTeam, tamper } from './harness.ts'
 import type { Computer } from './harness.ts'
@@ -53,9 +53,7 @@ async function setUp(story = STORY, patience: Partial<Patience> = aiPatience) {
   const [ai, host] = await Promise.all([startFakeAi(), startTeam({ aiPatience: patience })])
   later(ai.close)
   ai.always(says('好'))
-  await host.owner.call(api.updateAiSettings, {
-    body: { connection: { url: ai.url, key: 'sk-test', model: '写手' } },
-  })
+  await host.owner.call(api.addProvider, { body: providerOf(ai.url) })
   ai.asked.length = 0
   ai.always(says(written(2)))
   const script = await host.write('小熊拆快递', story)
@@ -277,6 +275,142 @@ describe('格式不对', () => {
   })
 })
 
+describe('有好几家供应商', () => {
+  const PRICE = { input: 2, output: 8 }
+  /** 甲就是 setUp 里加的那一家，再加一家乙，两家都有「写手」。 */
+  async function setUpTwo() {
+    const host = await setUp()
+    const { ai, owner } = host
+    const other = await startFakeAi()
+    later(other.close)
+    other.always(says(written(2)))
+    const [first] = await owner.call(api.providers)
+    const change = (id: string, body: ProviderChanges) => owner.call(api.updateProvider, { params: { id }, body })
+    await change(first!.id, { name: '甲', models: [modelOf('写手', PRICE)] })
+    const second = await owner.call(api.addProvider, {
+      body: providerOf(other.url, { name: '乙', models: [modelOf('Vendor/写手', { input: 1, output: 1 })] }),
+    })
+    ai.asked.length = 0
+    other.asked.length = 0
+    const providers = () => owner.call(api.providers)
+    const routes = () => owner.call(api.modelRoutes)
+    let round = 0
+    /** 再写一份，返回最后怎么样。 */
+    const again = async (body: { model?: string } = {}) => {
+      const { id } = await host.write(`第 ${(round += 1)} 份`, STORY)
+      const peer = await open(owner, id).ready()
+      await owner.call(api.writeStoryboard, { ...on(id), body: { segments: 2, note: '', ...body } })
+      const end = await ended(peer)
+      peer.provider.destroy()
+      return end
+    }
+    return { ...host, other, first: first!, second, change, providers, routes, again }
+  }
+
+  it('先用的那家欠费了，自己换一家写完；以后先用别家，充了值点恢复就回来', async () => {
+    const { ai, owner, other, first, second, providers, routes, again } = await setUpTwo()
+    ai.next(refuses(403, { error: { code: 'AccountOverdueError', message: '账号 sk-test 欠费' } }))
+    expect(await again()).toMatchObject({ state: 'idle' })
+    expect([ai.asked.length, other.asked.length]).toEqual([1, 1])
+    expect(other.asked[0]!.body!.model).toBe('Vendor/写手')
+    const fault = {
+      kind: 'balance',
+      reason: 'AI 接口的账号欠费了，请管理员去充值（接口说：账号 *** 欠费）',
+      at: expect.any(String) as string,
+    }
+    expect(await providers()).toMatchObject([
+      { fault, lastUsedAt: null },
+      { fault: null, lastUsedAt: expect.any(String) as string },
+    ])
+    expect(await routes()).toMatchObject([
+      { next: second.id, members: [{ provider: first.id, fault }, { fault: null }] },
+    ])
+
+    await again()
+    expect([ai.asked.length, other.asked.length]).toEqual([1, 2])
+    await owner.call(api.restoreProvider, { params: { id: first.id } })
+    await again()
+    expect([ai.asked.length, other.asked.length]).toEqual([2, 2])
+    expect(await routes()).toMatchObject([{ next: first.id }])
+  })
+
+  it('别家都不行时，有毛病的那家也会再问一次；写成了就说明好了', async () => {
+    const { ai, other, first, providers, routes, again } = await setUpTwo()
+    const unpaid = refuses(402)
+    ai.next(unpaid)
+    await again()
+    other.next(unpaid)
+    expect(await again()).toMatchObject({ state: 'idle' })
+    expect(await providers()).toMatchObject([{ fault: null }, { fault: { kind: 'balance' } }])
+
+    ai.next(refuses(401))
+    other.next(unpaid)
+    expect(reasonOf(await again())).toBe(
+      '2 家都没有写成。甲：AI 接口不认这把密钥，请管理员重新填；乙：AI 接口的账号欠费了，请管理员去充值',
+    )
+    expect(await routes()).toMatchObject([{ next: null }])
+    // 都有毛病也照样能写，说不定已经充了值。
+    expect(await again()).toMatchObject({ state: 'idle' })
+    expect(await routes()).toMatchObject([{ next: first.id }])
+  })
+
+  it('太忙、断线的换一家，但不算有毛病；写了一半断的不换', async () => {
+    const { ai, other, providers, again } = await setUpTwo()
+    ai.next(refuses(429))
+    await again()
+    expect([ai.asked.length, other.asked.length]).toEqual([1, 1])
+    ai.next((response) => {
+      response.write('data: {"choices":[{"delta":{"content":"写到一半"}}]}\n\n')
+      setTimeout(() => response.destroy(), 20)
+    })
+    expect(await again()).toMatchObject({ state: 'failed' })
+    expect([ai.asked.length, other.asked.length]).toEqual([2, 1])
+    expect(await providers()).toMatchObject([{ fault: null }, { fault: null }])
+  })
+
+  it('写得不对要改的时候，接着问刚才写的那一家', async () => {
+    const { ai, other, again } = await setUpTwo()
+    ai.next(refuses(503))
+    other.next(says('我不会写'))
+    expect(await again()).toMatchObject({ state: 'idle' })
+    expect([ai.asked.length, other.asked.length]).toEqual([1, 2])
+    expect(other.asked[1]!.body!.messages).toHaveLength(4)
+  })
+
+  it('能换成挑便宜的、轮流用', async () => {
+    const { ai, owner, other, first, second, routes, again } = await setUpTwo()
+    const arrange = (policy: 'cheap' | 'round_robin') =>
+      owner.call(api.updateModelRoute, { body: { key: '写手', policy } })
+    await arrange('cheap')
+    await again()
+    expect([ai.asked.length, other.asked.length]).toEqual([0, 1])
+    await arrange('round_robin')
+    const turns: (string | null)[] = []
+    for (let i = 0; i < 4; i += 1) {
+      turns.push((await routes())[0]!.next)
+      await again()
+    }
+    expect(new Set(turns)).toEqual(new Set([first.id, second.id]))
+    expect(turns[0]).toBe(turns[2])
+    expect(turns[1]).toBe(turns[3])
+    expect([ai.asked.length, other.asked.length]).toEqual([2, 3])
+  })
+
+  it('能另外选一个模型；选的那个用不了，马上说清楚，不去问', async () => {
+    const { ai, change, first, other, again } = await setUpTwo()
+    await change(first.id, { models: [modelOf('写手', PRICE), modelOf('大师')] })
+    ai.asked.length = 0
+    await again({ model: '大师' })
+    expect(ai.asked.map(({ body }) => body!.model)).toEqual(['大师'])
+    await expect(again({ model: '没有的' })).rejects.toMatchObject({
+      code: 'invalid',
+      message: '这个模型现在用不了，请换一个',
+    })
+    expect(ai.asked).toHaveLength(1)
+    expect(other.asked).toEqual([])
+  })
+})
+
 describe('没写成', () => {
   it('把原因告诉开着的编辑和管理员，剧本不变；再写一次就好了', async () => {
     const { ai, owner, invite, script, start } = await setUp()
@@ -447,7 +581,7 @@ describe('不能写的时候当场说明，不去问 AI', () => {
     const bare = await startTeam()
     const { id } = await bare.write('没填接口', STORY)
     await expect(bare.owner.call(api.writeStoryboard, { ...on(id), body: { segments: 2, note: '' } })).rejects.toThrow(
-      '还没有填文字 AI 接口，请管理员到「设置」的「AI 写作」里填好',
+      '还没有能用的文字 AI 接口，请管理员到「设置」的「供应商」里加一家',
     )
   })
 
@@ -616,7 +750,7 @@ describe('主机这边', () => {
       await start()
       return (await ended(peer, times)).state
     }
-    expect(await write(1, refuses(400, { error: { message: `内容不对：${STORY}` } }))).toBe('failed')
+    expect(await write(1, refuses(404, { error: { message: `内容不对：${STORY}` } }))).toBe('failed')
     expect(await write(2, says('机密台词'), says('{"机密台词":'))).toBe('failed')
     tamper(dataDir, "CREATE TRIGGER t BEFORE INSERT ON versions BEGIN SELECT RAISE(ABORT, '坏了'); END")
     expect(await write(3)).toBe('failed')
@@ -626,7 +760,7 @@ describe('主机这边', () => {
     const mine = lines.filter((line) => line.includes('AI 写分镜'))
     expect(mine.map((line) => line.split('\n')[0]!.replace(/，用了 \d+ 秒.*$/, ''))).toEqual(
       [
-        '没写成（refused）',
+        '没写成（missing）',
         '写得不对（没有找到 JSON）',
         '写得不对（没有找到 JSON）',
         '没写成（format）',

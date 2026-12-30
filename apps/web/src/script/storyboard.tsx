@@ -2,21 +2,22 @@ import { QuillWrite01Icon } from '@hugeicons/core-free-icons'
 import { api, DEFAULT_SEGMENTS, MAX_NOTE_LENGTH } from '@juben/contract'
 import type { AiState } from '@juben/contract'
 import { isWritten } from '@juben/script'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Link, useLocation } from 'wouter'
 import { create, useStore } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { ModelOptions } from '@/components/model-options.tsx'
 import { SegmentOptions } from '@/components/segment-options.tsx'
 import { Button, WideOnly } from '@/components/ui/button.tsx'
 import { Dialog, DialogActions } from '@/components/ui/dialog.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
 import { Field, Select, Textarea } from '@/components/ui/input.tsx'
+import { useAi, useModelChoices } from '@/lib/ai.ts'
 import { call, useAction } from '@/lib/api.ts'
 import { formatMoment } from '@/lib/format.ts'
-import { AI_HREF } from '@/lib/hrefs.ts'
+import { ADD_PROVIDER_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import type { Opened } from './editor/editor.ts'
 import { isEditable } from './session.ts'
@@ -26,6 +27,8 @@ const NAME = 'AI 写分镜'
 /** 要写成什么样。 */
 interface Request {
   segments: number
+  /** 只有一个模型时不用选，不填。 */
+  model?: string
   note: string
 }
 
@@ -33,7 +36,7 @@ interface Request {
 export function StoryboardButton({ scriptId, opened }: { scriptId: string; opened: Opened }) {
   const { role } = useSignedIn().user
   const state = useStore(opened.session.store)
-  const { data } = useQuery({ queryKey: ['ai'], queryFn: () => call(api.ai) })
+  const { data } = useAi()
   const [isAsking, setIsAsking] = useState(false)
   // 没写成时再点一次，上次填的还在。
   const [request, setRequest] = useState<Request>({ segments: DEFAULT_SEGMENTS, note: '' })
@@ -51,7 +54,7 @@ export function StoryboardButton({ scriptId, opened }: { scriptId: string; opene
     return (
       role === 'admin' && (
         <Button asChild size="sm">
-          <Link href={AI_HREF} aria-label={NAME} title="先填好文字 AI 接口">
+          <Link href={ADD_PROVIDER_HREF} aria-label={NAME} title="先加一家文字 AI 供应商">
             {face}
           </Link>
         </Button>
@@ -93,6 +96,7 @@ interface StoryboardDialogProps {
 function StoryboardDialog({ scriptId, opened, initial, onStart, onClose }: StoryboardDialogProps) {
   const defaultTarget = useStore(opened.session.store, (state) => state.defaultTarget)
   const isAgain = isWritten(opened.editor.editor.state.doc)
+  const models = useModelChoices()
   const form = useForm({ defaultValues: initial })
   const { run, isPending } = useAction()
   const [, navigate] = useLocation()
@@ -125,6 +129,15 @@ function StoryboardDialog({ scriptId, opened, initial, onStart, onClose }: Story
             </Select>
           )}
         </Field>
+        {models.length > 0 && (
+          <Field label="用哪个模型">
+            {(props) => (
+              <Select {...props} {...form.register('model')}>
+                <ModelOptions models={models} />
+              </Select>
+            )}
+          </Field>
+        )}
         <Field label="还有什么要求（可以不填）">
           {(props) => (
             <Textarea

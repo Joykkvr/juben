@@ -50,7 +50,7 @@ it.skipIf(process.platform === 'win32')('文件读不了，不当成空的：不
   expect(await both()).toEqual([null, null])
   await expect(secrets.write('feishu', { key: '乙' })).rejects.toMatchObject({
     code: 'invalid',
-    message: `主机读不了放密钥的文件 ${file}，所以没有保存。请在主机那台电脑上改好它的权限，或者删掉它，再把两把密钥都重新填一遍`,
+    message: `主机读不了放密钥的文件 ${file}，所以没有保存。请在主机那台电脑上改好它的权限，或者删掉它，再把密钥都重新填一遍`,
   })
   chmodSync(file, 0o600)
   await secrets.write('feishu', { key: '乙' })

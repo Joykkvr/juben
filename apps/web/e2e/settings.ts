@@ -1,7 +1,12 @@
 import type { Page } from '@playwright/test'
 
+type Place = '供应商' | '智能路由' | '写作要求' | '飞书选题' | '用量' | '主机' | '设置'
+
 /** 点齿轮，再点左边的那一页。 */
-export async function openSettings(page: Page, name: '主机' | 'AI 写作' | '版本') {
+export async function openSettings(page: Page, name: Place) {
   await page.getByRole('banner').getByRole('link', { name: '设置' }).click()
-  await page.getByRole('navigation', { name: '设置' }).getByRole('link', { name }).click()
+  await page.getByRole('navigation', { name: '设置' }).getByRole('link', { name, exact: true }).click()
 }
+
+/** 「设置」页上的一行，按左边的名字找。 */
+export const rowOn = (page: Page, name: string) => page.getByRole('main').getByRole('group', { name, exact: true })

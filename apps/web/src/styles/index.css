@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 @import './tokens.css';
 @import './editor.css';
+@import './settings.css';
 
 /*
  * 左右滑的一行，右边还有时，边上有一道阴影。滑到头，跟着内容走的那块底色正好把它盖住。

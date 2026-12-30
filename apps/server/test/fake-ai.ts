@@ -2,12 +2,34 @@ import { createServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
+import type { ProviderInput, ProviderModel } from '@juben/contract'
+
+export const modelOf = (id: string, more: Partial<ProviderModel> = {}): ProviderModel => ({
+  id,
+  name: '',
+  input: null,
+  output: null,
+  ...more,
+})
+/** 加一家供应商时要填的。 */
+export const providerOf = (url: string, more: Partial<ProviderInput> = {}): ProviderInput => ({
+  name: '写作接口',
+  url,
+  key: 'sk-test',
+  models: [modelOf('写手')],
+  ...more,
+})
 
 export interface Asked {
   path: string
   authorization: string | undefined
   /** 发来的内容。列出模型时没有。 */
-  body: { model: string; stream: boolean; messages: { role: string; content: string }[] } | null
+  body: {
+    model: string
+    stream: boolean
+    messages: { role: string; content: string }[]
+    stream_options?: { include_usage: boolean }
+  } | null
   /** 对方已经断开了。 */
   isClosed: boolean
 }
@@ -19,18 +41,25 @@ type Reply = (response: ServerResponse) => unknown
 export const piece = (delta: object, finish: string | null = null): string =>
   `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
 
-/** 像真的接口那样，一段一段交回来。 */
-export const says =
-  (...texts: string[]): Answer =>
-  async (response) => {
+/** 说完以后报告用了多少，和真的接口一样，请求里要了才报告。 */
+export const reports = (input: number, output: number): string =>
+  `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: input, completion_tokens: output } })}\n\n`
+
+/** 像真的接口那样，一段一段交回来，用了 input 和 output 这么多 tokens。 */
+export const uses =
+  (input: number, output: number, ...texts: string[]): Answer =>
+  async (response, { body }) => {
     response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
     response.write(piece({ role: 'assistant', content: '' }))
     for (const text of texts) {
       response.write(piece({ content: text }))
       await wait(1)
     }
-    response.end(`${piece({}, 'stop')}data: [DONE]\n\n`)
+    response.write(piece({}, 'stop'))
+    if (body?.stream_options?.include_usage) response.write(reports(input, output))
+    response.end('data: [DONE]\n\n')
   }
+export const says = (...texts: string[]): Answer => uses(1_000, 2_000, ...texts)
 
 export const refuses =
   (status: number, body: unknown = ''): Reply =>

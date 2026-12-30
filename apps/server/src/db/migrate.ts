@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import { addSha256 } from './content.ts'
 import { DamagedDataError, isIntact } from './damaged.ts'
+import { moveFirstProvider } from './providers.ts'
 
 /** 数据库是用更新的版本写的，旧版应用打开会弄坏它。 */
 export class DatabaseTooNewError extends Error {
@@ -12,7 +13,10 @@ export class DatabaseTooNewError extends Error {
 }
 
 /** 有的迁移光靠 SQL 做不完，执行完那个文件接着做这一步。 */
-const FINISH: Record<string, (db: Database.Database) => void> = { '0004_content_sha256': addSha256 }
+const FINISH: Record<string, (db: Database.Database) => void> = {
+  '0004_content_sha256': addSha256,
+  '0008_providers': moveFirstProvider,
+}
 
 const BACKUP_PREFIX = '升级前 '
 const KEPT_BACKUPS = 3

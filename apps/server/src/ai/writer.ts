@@ -1,5 +1,5 @@
 import { AI_AT_ONCE } from '@juben/contract'
-import type { AiState } from '@juben/contract'
+import type { AiState, UsageSource } from '@juben/contract'
 import { isWritten, partsOf, readScriptDoc, textOf } from '@juben/script'
 import type { JSONContent, PMNode, Storyboard } from '@juben/script'
 import type { Collab } from '../collab/collab.ts'
@@ -9,10 +9,13 @@ import { ApiError } from '../errors.ts'
 import { Queue } from '../queue.ts'
 import { createScript, nextEdition, withoutEdition, withoutIds } from '../scripts/create.ts'
 import { lockedError, requireScript } from '../scripts/routes.ts'
+import type { UsageLog } from '../usage/log.ts'
+import { Spending } from '../usage/spending.ts'
 import { AiError, chat, tooLong } from './client.ts'
-import type { Connection, Message, Patience } from './client.ts'
+import type { Message, Patience } from './client.ts'
 import { toCorrection, toMessages } from './prompt.ts'
 import type { Task } from './prompt.ts'
+import type { Providers } from './providers.ts'
 import { answerOnly, readReply } from './reply.ts'
 import type { AiSettings } from './settings.ts'
 
@@ -24,7 +27,24 @@ interface WriterOptions {
   db: Db
   collab: Collab
   settings: AiSettings
+  providers: Providers
+  usage: UsageLog
   patience: Patience
+}
+
+/** 怎么写。 */
+interface Order {
+  segments: number
+  note: string
+  /** 没说就用先选好的模型。 */
+  model?: string | undefined
+  source: UsageSource
+}
+
+interface Asking {
+  signal: AbortSignal
+  spending: Spending
+  onProblem: (problem: string) => void
 }
 
 /** 让 AI 按剧本开头的小故事写分镜和发布文案。一般要写两三分钟，在主机上做，页面关了也照样写完。 */
@@ -32,6 +52,8 @@ export class Writer {
   private readonly db: Db
   private readonly collab: Collab
   private readonly settings: AiSettings
+  private readonly providers: Providers
+  private readonly usage: UsageLog
   private readonly patience: Patience
   private readonly quit = new AbortController()
   private readonly jobs = new Set<Promise<void>>()
@@ -40,19 +62,21 @@ export class Writer {
   private free = AI_AT_ONCE
   private readonly line: (() => void)[] = []
 
-  constructor({ db, collab, settings, patience }: WriterOptions) {
+  constructor({ db, collab, settings, providers, usage, patience }: WriterOptions) {
     this.db = db
     this.collab = collab
     this.settings = settings
+    this.providers = providers
+    this.usage = usage
     this.patience = patience
   }
 
   /** 开始写，马上返回写在哪份剧本里。已经写过的不动它，另建一份来写。 */
-  async start(user: User, scriptId: string, { segments, note }: { segments: number; note: string }): Promise<string> {
+  async start(user: User, scriptId: string, { segments, note, model, source }: Order): Promise<string> {
     const script = await requireScript(this.db, scriptId)
     if (script.status === 'approved') throw lockedError('让 AI 写分镜')
     this.assertFree(scriptId)
-    const connection = await this.settings.require()
+    const chosen = await this.settings.pick(model)
     const doc = readScriptDoc(await this.collab.read(scriptId))
     const nodes = partsOf(doc).story
     const story = textOf(nodes)
@@ -66,7 +90,7 @@ export class Writer {
     this.assertFree(id)
     const title = withoutEdition(script.title)
     const task = { guide, title, story, note, segments, target: defaultTarget, today: new Date() }
-    const job = this.write(id, user, connection, task)
+    const job = this.write(id, user, { model: chosen, source }, task)
       .catch((error: unknown) => console.error(`[AI 写分镜 ${id}]`, error))
       .finally(() => this.jobs.delete(job))
     this.jobs.add(job)
@@ -100,12 +124,19 @@ export class Writer {
   }
 
   /** 从排队到放进剧本。 */
-  private async write(id: string, { id: userId, name }: User, connection: Connection, task: Task): Promise<void> {
+  private async write(
+    id: string,
+    { id: userId, name }: User,
+    { model, source }: { model: string; source: UsageSource },
+    task: Task,
+  ): Promise<void> {
     await this.collab.setAi(id, { state: 'writing', by: name })
     await this.turn()
-    const startedAt = Date.now()
+    const startedAt = new Date()
+    const spending = new Spending()
+    let failure: string | null = null
     const log = (what: string, ...more: unknown[]) => {
-      const seconds = Math.round((Date.now() - startedAt) / 1000)
+      const seconds = Math.round((Date.now() - startedAt.getTime()) / 1000)
       console.log(`[AI 写分镜 ${id}] ${what}，用了 ${seconds} 秒`, ...more)
     }
     let end: AiState
@@ -113,37 +144,60 @@ export class Writer {
       // 排队的时候可能批准了、删除了，就不用花钱去问了。
       await this.collab.assertCanAdd(id, userId)
       const signal = AbortSignal.any([this.quit.signal, AbortSignal.timeout(this.patience.totalMs)])
-      const storyboard = await this.ask(connection, task, signal, (problem) => log(`写得不对（${problem}）`))
+      const onProblem = (problem: string) => log(`写得不对（${problem}）`)
+      const storyboard = await this.ask(model, task, { signal, spending, onProblem })
       end = { state: 'idle', first: await this.collab.addStoryboard(id, userId, storyboard) }
       log('写好了')
     } catch (error) {
       // 原话里可能带着剧本内容，日志里只写是哪一类。
       if (error instanceof ApiError) log(`没写成（${error instanceof AiError ? error.kind : error.code}）`)
       else log('没写成', error)
-      const reason = error instanceof ApiError ? error.message : '主机出错了，AI 写的没有放进剧本。可以再试一次'
-      end = { state: 'failed', reason, at: new Date().toISOString() }
+      failure = error instanceof ApiError ? error.message : '主机出错了，AI 写的没有放进剧本。可以再试一次'
+      end = { state: 'failed', reason: failure, at: new Date().toISOString() }
     } finally {
       this.next()
     }
+    // 记不下来不影响写好的。
+    await this.usage
+      .add({ userId, scriptId: id, title: task.title, source, startedAt, spending, failure })
+      .catch((error: unknown) => console.error('[记用量]', error))
     await this.collab.setAi(id, end)
   }
 
   /** 问 AI，写得不对就让它改一次。 */
-  private async ask(
-    connection: Connection,
-    task: Task,
-    signal: AbortSignal,
-    onProblem: (problem: string) => void,
-  ): Promise<Storyboard> {
+  private async ask(model: string, task: Task, { signal, spending, onProblem }: Asking): Promise<Storyboard> {
+    let candidates = await this.providers.candidates(model)
+    if (candidates.length === 0) throw new ApiError('invalid', '这个模型现在用不了，请换一个')
     const messages = toMessages(task)
     let correction: Message[] = []
-    for (let times = 0; times < 2; times += 1) {
-      const answer = await chat(connection, [...messages, ...correction], { patience: this.patience, signal })
-      if (answerOnly(answer).length > MAX_ANSWER_LENGTH) throw tooLong()
-      const result = readReply(answer, task.segments)
-      if ('storyboard' in result) return result.storyboard
-      onProblem(result.problem)
-      correction = toCorrection(answer, result.problem)
+    /** 哪几家好、哪几家不好，顺手记下来。记不下来不影响写。 */
+    const notes: Promise<void>[] = []
+    const note = (noting: Promise<void>) =>
+      void notes.push(noting.catch((error: unknown) => console.error('[记供应商]', error)))
+    try {
+      for (let times = 0; times < 2; times += 1) {
+        const { answer, tokens, by } = await chat(candidates, [...messages, ...correction], {
+          patience: this.patience,
+          signal,
+          onAsk: (candidate) => void (spending.by = candidate),
+          onFailure: (candidate, error) => note(this.providers.failed(candidate, error)),
+        })
+        spending.add(by, tokens)
+        note(this.providers.succeeded(by))
+        if (answerOnly(answer).length > MAX_ANSWER_LENGTH) throw tooLong()
+        const result = readReply(answer, task.segments)
+        if ('storyboard' in result) return result.storyboard
+        onProblem(result.problem)
+        correction = toCorrection(answer, result.problem)
+        // 让刚才写的那一家接着改。
+        candidates = [by, ...candidates.filter((candidate) => candidate !== by)]
+      }
+    } catch (error) {
+      // 写了一半的也要花钱，只是不知道多少。
+      if (error instanceof AiError && error.hasStarted) spending.add(spending.by!, null)
+      throw error
+    } finally {
+      await Promise.all(notes)
     }
     throw new AiError('format', 'AI 写得不完整，没有放进剧本。可以再试一次，或者换个模型')
   }

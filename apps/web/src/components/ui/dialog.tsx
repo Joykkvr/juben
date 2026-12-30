@@ -11,7 +11,7 @@ interface DialogProps {
   onClose: () => void
   /** 里面填过东西了：不小心点到外面时不关，要关就按 Esc 或者点「取消」。 */
   isFilled?: boolean
-  title: string
+  title: ReactNode
   description?: ReactNode
   className?: string
   children?: ReactNode

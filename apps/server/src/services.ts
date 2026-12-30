@@ -1,3 +1,4 @@
+import type { Providers } from './ai/providers.ts'
 import type { AiSettings } from './ai/settings.ts'
 import type { Writer } from './ai/writer.ts'
 import type { AssetStore } from './assets.ts'
@@ -8,6 +9,7 @@ import type { FeishuSettings } from './feishu/settings.ts'
 import type { Topics } from './feishu/topics.ts'
 import type { Visitors } from './status/visitors.ts'
 import type { Upgrades } from './upgrade/upgrades.ts'
+import type { UsageLog } from './usage/log.ts'
 
 /** 各个接口共用的东西，启动时组装一次。 */
 export interface Services {
@@ -17,7 +19,9 @@ export interface Services {
   upgrades: Upgrades
   visitors: Visitors
   backups: Backups
+  providers: Providers
   ai: AiSettings
+  usage: UsageLog
   writer: Writer
   feishu: FeishuSettings
   topics: Topics
@@ -34,8 +38,10 @@ export const SETTINGS = {
   teamName: 'team_name',
   ownerId: 'owner_id',
   lastBackup: 'last_backup',
-  aiUrl: 'ai_url',
+  /** 先选好的模型。 */
   aiModel: 'ai_model',
+  /** 每个模型的几家供应商怎么排。 */
+  aiRoutes: 'ai_routes',
   /** 没改过就没有这一项，用默认的。 */
   aiGuide: 'ai_guide',
   feishuApp: 'feishu_app',

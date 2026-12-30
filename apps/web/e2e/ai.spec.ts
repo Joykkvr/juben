@@ -1,10 +1,9 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { api } from '@juben/contract'
 import type { Page } from '@playwright/test'
-import { refuses, says } from '../../server/test/fake-ai.ts'
-import type { Answer } from '../../server/test/fake-ai.ts'
+import { modelOf, refuses, says } from '../../server/test/fake-ai.ts'
 import { caret, editorOf, inputMethod, openScript, textOf } from './editor.ts'
-import { held, KEY, sectionOn, test, written } from './fakes.ts'
+import { addAi, held, test, written } from './fakes.ts'
 import type { FakeAi } from './fakes.ts'
 import { expect } from './host.ts'
 import type { Host } from './host.ts'
@@ -13,16 +12,13 @@ import { openSettings } from './settings.ts'
 
 const STORY = '小兔子在台面上拆快递，掉出一个小汤圆。'
 
-/** 管理员已经填好接口，建好一份只有小故事的剧本。 */
+/** 管理员已经加好供应商，建好一份只有小故事的剧本。 */
 async function ready(host: Host, ai: FakeAi, markdown = STORY): Promise<string> {
-  const owner = await host.owner()
-  ai.always(says('好'))
-  await owner.call(api.updateAiSettings, { body: { connection: { url: ai.url, key: KEY, model: '写手' } } })
-  ai.always(says(written(2)))
+  await addAi(host, ai)
   return host.script(markdown, '小熊拆快递')
 }
 
-/** 等第几次问送到，返回发过去的全部文字。提示出现时，主机可能还没问出去。填接口时试的那次也算。 */
+/** 等第几次问送到，返回发过去的全部文字。提示出现时，主机可能还没问出去。加供应商时试的那次也算。 */
 async function lastAsked(ai: FakeAi, times: number): Promise<string> {
   await expect.poll(() => ai.asked.length).toBe(times)
   return ai.asked
@@ -31,23 +27,15 @@ async function lastAsked(ai: FakeAi, times: number): Promise<string> {
     .join('\n')
 }
 
-/** 「AI 写作」页上的框和按钮。 */
-const formOn = (page: Page) => {
-  const [endpoint, guide] = [sectionOn(page, '文字 AI 接口'), sectionOn(page, '写作要求')]
+/** 「写作要求」页上的框和按钮。 */
+const guideOn = (page: Page) => {
+  const main = page.getByRole('main')
   return {
-    url: endpoint.getByLabel('接口地址'),
-    key: endpoint.getByLabel('密钥'),
-    model: endpoint.getByLabel('模型', { exact: true }),
-    save: endpoint.getByRole('button', { name: '保存' }),
-    problem: page.getByRole('main').getByRole('alert'),
-    guide: guide.getByLabel('写作要求'),
-    saveGuide: guide.getByRole('button', { name: '保存' }),
+    guide: main.getByRole('textbox', { name: '写作要求' }),
+    save: main.getByRole('button', { name: '保存' }),
+    problem: main.getByRole('alert'),
   }
 }
-const lists =
-  (...names: string[]): Answer =>
-  (response) =>
-    response.end(JSON.stringify({ data: names.map((id) => ({ id })) }))
 
 const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'AI 写分镜' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'AI 写分镜' })
@@ -58,157 +46,19 @@ const start = async (page: Page) => {
   await expect(dialog(page)).toBeHidden()
 }
 
-test.describe('「AI 写作」页', () => {
-  test('填错密钥看得到原因，也不会存；改对以后存下，密钥再也看不到', async ({ host, ai }) => {
-    const { page, call } = await host.owner()
-    ai.always((response, asked) => {
-      if (asked.authorization !== `Bearer ${KEY}`) return refuses(401, { error: { message: '密钥不对' } })(response)
-      return asked.path.endsWith('/models') ? lists('便宜的', '写得好的')(response, asked) : says('好')(response, asked)
-    })
-    await page.goto('/')
-    await openSettings(page, 'AI 写作')
-    const { url, key, model, save, problem } = formOn(page)
-    await save.click()
-    for (const what of ['接口地址', '密钥', '模型']) await expect(page.getByText(`${what}不能为空`)).toBeVisible()
-
-    // 连着后面那一截抄来的也认。
-    await url.fill(`${ai.url}/chat/completions`)
-    await key.fill('sk-wrong')
-    await model.fill('写手')
-    await save.click()
-    // 试一次可能要等一会儿，人不一定盯着，所以原因一直留在页面上。
-    await expect(problem).toHaveText('没有保存：AI 接口不认这把密钥，请管理员重新填（接口说：密钥不对）')
-    expect(await call(api.aiSettings)).toMatchObject({ url: '', hasKey: false })
-
-    await key.fill(KEY)
-    await page.getByRole('button', { name: '列出模型' }).click()
-    await expect(model).toHaveRole('combobox')
-    await model.selectOption('写得好的')
-    await save.click()
-    await expect(page.getByText('接口通了，已经保存')).toBeVisible()
-    await expect(problem).toHaveCount(0)
-    await expect(key).toHaveValue('')
-    expect(await call(api.aiSettings)).toMatchObject({ url: ai.url, model: '写得好的', hasKey: true })
-
-    await page.reload()
-    await expect(url).toHaveValue(ai.url)
-    await expect(model).toHaveValue('写得好的')
-    await expect(key).toHaveAttribute('placeholder', '已经填好，要换才填')
-    expect(await page.content()).not.toContain(KEY)
-
-    // 只换模型，不用再填密钥；换地址就要。
-    await model.fill('便宜的')
-    await save.click()
-    await expect.poll(async () => (await call(api.aiSettings)).model).toBe('便宜的')
-    await url.fill('https://ai.example.com/v1')
-    await save.click()
-    await expect(problem).toHaveText('没有保存：换了接口地址，要重新填密钥')
-    expect((await call(api.aiSettings)).url).toBe(ai.url)
-
-    // 从备份恢复以后，地址和模型都在，只差密钥。
-    const saved = await call(api.aiSettings)
-    await page.route('**/api/ai/settings', (route) => route.fulfill({ json: { ...saved, hasKey: false } }))
-    await page.reload()
-    await expect(page.getByText('密钥要重新填')).toBeVisible()
-  })
-
-  test('列出来的模型里没有现在用的，也还能选它；换了地址或密钥，就不再是那家的模型', async ({ host, ai }) => {
-    await ready(host, ai)
-    const { page } = await host.owner()
-    await page.goto('/settings/ai')
-    const { url, key, model } = formOn(page)
-    const list = async () => {
-      ai.next(lists('甲', '乙'))
-      await page.getByRole('button', { name: '列出模型' }).click()
-      await expect(model).toHaveRole('combobox')
-    }
-    await list()
-    await expect(model).toHaveValue('写手')
-    await expect(model.getByRole('option')).toHaveText(['请选一个', '写手', '甲', '乙'])
-    await model.selectOption('乙')
-    await key.fill(KEY)
-    await expect(model).toHaveRole('textbox')
-    await expect(model).toHaveValue('乙')
-    await list()
-    await url.fill('https://ai.example.com/v1')
-    await expect(model).toHaveRole('textbox')
-  })
-
-  test('保存时去了别的页面，没存成也看得到原因；存成了，回来就是新的', async ({ host, ai }) => {
-    await ready(host, ai)
-    const { page } = await host.owner()
-    await page.goto('/settings/ai')
-    const { url, key, model, save } = formOn(page)
-    const leave = () => page.getByRole('link', { name: '项目' }).click()
-    const come = () => openSettings(page, 'AI 写作')
-
-    const bad = held(refuses(404, { error: { message: '没有这个模型' } }))
-    ai.next(bad.answer)
-    await model.fill('写错的')
-    await save.click()
-    // 等的时候改了也会被存好的换掉，所以先不让改。
-    for (const field of [url, key, model]) await expect(field).toBeDisabled()
-    await lastAsked(ai, 2)
-    await leave()
-    bad.release()
-    await expect(page.getByText('AI 接口说：没有这个模型')).toBeVisible()
-
-    const good = held(says('好'))
-    ai.next(good.answer)
-    await come()
-    await model.fill('新模型')
-    await save.click()
-    await lastAsked(ai, 3)
-    await leave()
-    await come()
-    await expect(model).toHaveValue('写手')
-    good.release()
-    await expect(page.getByText('接口通了，已经保存')).toBeVisible()
-    await expect(model).toHaveValue('新模型')
-  })
-
-  test('别人换了接口，这边跟着变；正在填的那一项不动', async ({ host, ai }) => {
-    await ready(host, ai)
-    const { page } = await host.owner()
-    const { call } = await host.member('老李', 'admin')
-    const change = (url: string, model: string) =>
-      call(api.updateAiSettings, { body: { connection: { url, key: KEY, model } } })
-    ai.always(says('好'))
-    await page.clock.install()
-    await page.goto('/settings/ai')
-    const { url, model } = formOn(page)
-    await expect(url).toHaveValue(ai.url)
-    /** 过一会儿再切回这一页，它会重新读一遍。 */
-    const comeBack = async () => {
-      await page.clock.fastForward(6_000)
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
-    }
-
-    const moved = ai.url.replace('127.0.0.1', 'localhost')
-    await change(moved, '老李换的')
-    await comeBack()
-    await expect(url).toHaveValue(moved)
-    await expect(model).toHaveValue('老李换的')
-
-    await model.fill('我想换的')
-    await change(ai.url, '老李又换的')
-    await comeBack()
-    await expect(url).toHaveValue(ai.url)
-    await expect(model).toHaveValue('我想换的')
-  })
-
+test.describe('「写作要求」', () => {
   test('改写作要求：离开或刷新页面，没保存的还在；下一次写就用上；能恢复默认', async ({ host, ai }) => {
     const id = await ready(host, ai)
     const { page, call } = await host.owner()
-    await page.goto('/settings/ai')
-    const { guide, saveGuide: save } = formOn(page)
+    await page.goto('/settings/guide')
+    const { guide, save } = guideOn(page)
     await expect(guide).toHaveValue(/小故事里有谁就写谁/)
     await expect(save).toBeDisabled()
     await expect(page.getByRole('button', { name: '恢复默认' })).toBeHidden()
 
     await guide.fill('每一格都要下雪')
     await page.getByRole('link', { name: '项目' }).click()
-    await openSettings(page, 'AI 写作')
+    await openSettings(page, '写作要求')
     await expect(guide).toHaveValue('每一格都要下雪')
     await page.reload()
     await expect(guide).toHaveValue('每一格都要下雪')
@@ -233,8 +83,8 @@ test.describe('「AI 写作」页', () => {
     const lao = await host.member('老李', 'admin')
     const change = (guide: string) => lao.call(api.updateAiSettings, { body: { guide } })
     await change('第一版')
-    await page.goto('/settings/ai')
-    const { guide, saveGuide: save, problem } = formOn(page)
+    await page.goto('/settings/guide')
+    const { guide, save, problem } = guideOn(page)
     await guide.press('x')
     await guide.press('Backspace')
     await change('老李的')
@@ -257,8 +107,8 @@ test.describe('「AI 写作」页', () => {
   test('保存写作要求时接着打的字还在；太长时说清楚，不会悄悄少一截', async ({ host, ai }) => {
     await ready(host, ai)
     const { page, call } = await host.owner()
-    await page.goto('/settings/ai')
-    const { guide, saveGuide: save } = formOn(page)
+    await page.goto('/settings/guide')
+    const { guide, save } = guideOn(page)
     let release = () => {}
     const isReleased = new Promise<void>((done) => (release = done))
     await page.route('**/api/ai/settings', async (route) => {
@@ -283,18 +133,19 @@ test.describe('「AI 写作」页', () => {
     expect(await guide.inputValue()).toBe(long)
   })
 
-  test('主机更新以后，这一页也自己换成新的；接口填到一半时先不动', async ({ host, ai }) => {
+  test('主机更新以后，这一页也自己换成新的，没保存的写作要求还在；供应商改到一半时先不动', async ({ host, ai }) => {
     await ready(host, ai)
     const { page, call } = await host.owner()
     const now = await call(api.upgrade)
     let version = now.version
     await page.route('**/api/upgrade', (route) => route.fulfill({ json: { ...now, version } }))
     await page.clock.install()
-    await page.goto('/settings/ai')
-    const { model, guide } = formOn(page)
+    await page.goto('/settings/guide')
+    const { guide } = guideOn(page)
     await guide.fill('每一格都要下雪')
-    await model.fill('填到一半')
-    await guide.blur()
+    await openSettings(page, '供应商')
+    await page.getByRole('button', { name: '编辑 写作接口' }).click()
+    await page.getByRole('dialog').getByLabel('名称').fill('改到一半')
     let loads = 0
     page.on('load', () => loads++)
     version = '99.0.0'
@@ -302,41 +153,27 @@ test.describe('「AI 写作」页', () => {
     await page.clock.fastForward(61_000)
     await asked
     await page.clock.fastForward(1_000)
-    await expect(model).toHaveValue('填到一半')
+    await expect(page.getByRole('dialog').getByLabel('名称')).toHaveValue('改到一半')
     expect(loads).toBe(0)
 
-    await model.fill('写手')
+    await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
     await page.clock.fastForward(61_000)
     await expect.poll(() => loads).toBe(1)
-    // 改了没保存的写作要求不会丢。
+    await openSettings(page, '写作要求')
     await expect(guide).toHaveValue('每一格都要下雪')
-  })
-
-  test('编辑打不开这一页；窗口最窄时也放得下', async ({ host, ai }) => {
-    await ready(host, ai)
-    const { page: lin } = await host.member('小林')
-    await lin.goto('/settings/ai')
-    await expect(lin).toHaveURL(host.url + '/')
-
-    const { page } = await host.owner()
-    await page.setViewportSize({ width: 960, height: 760 })
-    await page.goto('/settings/ai')
-    await expect(page.getByLabel('写作要求')).toBeVisible()
-    for (const part of [page.getByRole('main'), page.getByRole('banner')])
-      expect(await part.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0)
   })
 })
 
 test.describe('在剧本里写', () => {
-  test('没填接口时只有管理员看得到按钮，点了去填；填好以后编辑也看得到，只读的人看不到', async ({ host, ai }) => {
+  test('没有供应商时只有管理员看得到按钮，点了去加；加好以后编辑也看得到，只读的人看不到', async ({ host, ai }) => {
     const id = await host.script(STORY)
     const [owner, lin, qing] = [await host.owner(), await host.member('小林'), await host.member('阿青', 'viewer')]
     await openScript(lin.page, id)
     await expect(button(lin.page)).toHaveCount(0)
     await openScript(owner.page, id)
     await owner.page.getByRole('banner').getByRole('link', { name: 'AI 写分镜' }).click()
-    await expect(owner.page.getByRole('heading', { name: 'AI 写作' })).toBeVisible()
-    await expect(sectionOn(owner.page, '文字 AI 接口')).toContainText('还没有填')
+    await expect(owner.page.getByRole('heading', { name: '添加', level: 1 })).toBeVisible()
+    await expect(owner.page.getByRole('button', { name: 'DeepSeek' })).toBeVisible()
 
     await ready(host, ai)
     await openScript(lin.page, id)
@@ -344,6 +181,26 @@ test.describe('在剧本里写', () => {
     await qing.page.goto(`/scripts/${id}`)
     await expect(editorOf(qing.page)).toContainText('小兔子')
     await expect(button(qing.page)).toHaveCount(0)
+  })
+
+  test('有好几个模型时，写之前能选用哪个，先选好的是管理员定的那个', async ({ host, ai }) => {
+    await addAi(host, ai, [modelOf('写手', { name: '主力' }), modelOf('便宜的')])
+    const id = await host.script(STORY, '小熊拆快递')
+    const { page, call } = await host.owner()
+    await page.goto('/settings/guide')
+    await page.getByRole('combobox', { name: '先选好的模型' }).click()
+    await page.getByRole('option', { name: '便宜的' }).click()
+    await expect.poll(async () => (await call(api.aiSettings)).model).toBe('便宜的')
+
+    const { page: lin } = await host.member('小林')
+    await openScript(lin, id)
+    await button(lin).click()
+    const model = dialog(lin).getByLabel('用哪个模型')
+    await expect(model).toHaveValue('便宜的')
+    await model.selectOption('主力')
+    await dialog(lin).getByRole('button', { name: '开始写' }).click()
+    await expect(dialog(lin)).toBeHidden()
+    await expect.poll(() => ai.asked.at(-1)!.body?.model).toBe('写手')
   })
 
   test('一个人点，两边都看到在写和写好的内容；光标在小故事里接着打字不受影响', async ({ host, ai }) => {
@@ -494,7 +351,7 @@ test.describe('在剧本里写', () => {
     await openScript(page, id)
     await qing.goto(`/scripts/${id}`)
     await expect(editorOf(qing)).toContainText('小兔子')
-    ai.next(refuses(400, { error: { message: '余额不足' } }))
+    ai.next(refuses(404, { error: { message: '余额不足' } }))
     const count = dialog(page).getByLabel('写几格')
     const note = dialog(page).getByLabel('还有什么要求（可以不填）')
     await button(page).click()
@@ -502,7 +359,7 @@ test.describe('在剧本里写', () => {
     await note.fill('要下雪')
     await dialog(page).getByRole('button', { name: '开始写' }).click()
     const failure = page.getByRole('alert').filter({ hasText: '没有写成' })
-    await expect(failure).toContainText('AI 接口说：余额不足')
+    await expect(failure).toContainText('AI 接口的账号欠费了，请管理员去充值（接口说：余额不足）')
     await expect(qing.getByRole('alert')).toHaveCount(0)
     await expect(qing.getByText('AI 写好了')).toHaveCount(0)
     // 再点一次，刚才填的还在。

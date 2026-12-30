@@ -1,8 +1,10 @@
-import type { Page } from '@playwright/test'
-import { startFakeAi } from '../../server/test/fake-ai.ts'
+import { api } from '@juben/contract'
+import type { Provider } from '@juben/contract'
+import { modelOf, providerOf, says, startFakeAi } from '../../server/test/fake-ai.ts'
 import type { Answer } from '../../server/test/fake-ai.ts'
 import { startFakeFeishu } from '../../server/test/fake-feishu.ts'
 import { test as base } from './host.ts'
+import type { Host } from './host.ts'
 
 export type FakeAi = Awaited<ReturnType<typeof startFakeAi>>
 export type FakeFeishu = Awaited<ReturnType<typeof startFakeFeishu>>
@@ -40,6 +42,15 @@ export const written = (segments: number) =>
     post: { title: '好运到了', body: '明年请多关照。', tags: ['清河小馆'] },
   })
 
+/** 管理员已经加好一家供应商，下一次问就交回写好的两格。 */
+export async function addAi(host: Host, ai: FakeAi, models = [modelOf('写手')]): Promise<Provider> {
+  const { call } = await host.owner()
+  ai.always(says('好'))
+  const provider = await call(api.addProvider, { body: providerOf(ai.url, { key: KEY, models }) })
+  ai.always(says(written(2)))
+  return provider
+}
+
 /** 等测试说可以了再答。 */
 export function held(answer: Answer) {
   let release = () => {}
@@ -50,10 +61,3 @@ export function held(answer: Answer) {
   }
   return { answer: slowly, release: () => release() }
 }
-
-/** 「AI 写作」页上的一段，按标题找。 */
-export const sectionOn = (page: Page, title: string) =>
-  page
-    .getByRole('main')
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: title }) })

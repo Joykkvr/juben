@@ -12,6 +12,7 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { PATIENCE } from './ai/client.ts'
 import type { Patience } from './ai/client.ts'
+import { Providers } from './ai/providers.ts'
 import { aiRoutes } from './ai/routes.ts'
 import { AiSettings } from './ai/settings.ts'
 import { Writer } from './ai/writer.ts'
@@ -41,6 +42,8 @@ import { RELEASE_PATIENCE } from './upgrade/releases.ts'
 import type { Fetch, ReleasePatience } from './upgrade/releases.ts'
 import { upgradeRoutes } from './upgrade/routes.ts'
 import { Upgrades } from './upgrade/upgrades.ts'
+import { UsageLog } from './usage/log.ts'
+import { usageRoutes } from './usage/routes.ts'
 import { versionRoutes } from './versions/routes.ts'
 import { workRoutes } from './works/routes.ts'
 
@@ -115,8 +118,11 @@ export async function startServer(options: ServerOptions) {
 
     const patience = { ...PATIENCE, ...options.aiPatience }
     const secrets = new SecretsFile(options.dataDir)
-    const ai = new AiSettings({ db, secrets, patience })
-    const writer = new Writer({ db, collab, settings: ai, patience })
+    const providers = new Providers({ db, secrets, patience })
+    await providers.open()
+    const ai = new AiSettings({ db, providers })
+    const usage = new UsageLog(db)
+    const writer = new Writer({ db, collab, settings: ai, providers, usage, patience })
     const client = new FeishuClient(options.feishuMs ?? FEISHU_MS)
     const feishu = new FeishuSettings({ db, secrets, client })
 
@@ -128,7 +134,9 @@ export async function startServer(options: ServerOptions) {
       upgrades,
       visitors: new Visitors(),
       backups,
+      providers,
       ai,
+      usage,
       writer,
       feishu,
       topics: new Topics({ db, collab, settings: feishu, client, ai, writer }),
@@ -166,6 +174,7 @@ export async function startServer(options: ServerOptions) {
     upgradeRoutes(app, services)
     statusRoutes(app, services)
     aiRoutes(app, services)
+    usageRoutes(app, services)
     feishuRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 

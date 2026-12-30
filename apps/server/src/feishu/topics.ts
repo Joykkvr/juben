@@ -27,6 +27,12 @@ interface TopicsOptions {
   writer: Writer
 }
 
+interface How {
+  segments: number
+  /** 没说就用先选好的模型。 */
+  model?: string | undefined
+}
+
 /** 热点机器人在飞书里选的题：列出来，勾上就建剧本，让 AI 接着写。 */
 export class Topics {
   private readonly db: Db
@@ -53,9 +59,9 @@ export class Topics {
 
   /** 还差哪一样没填。都填好了返回 null。 */
   async missing(): Promise<'table' | 'ai' | null> {
-    const [table, ai] = await Promise.all([this.settings.connection(), this.ai.connection()])
+    const [table, ai] = await Promise.all([this.settings.connection(), this.ai.choices()])
     if (!table) return 'table'
-    return ai ? null : 'ai'
+    return ai.isReady ? null : 'ai'
   }
 
   async list(): Promise<Topic[]> {
@@ -65,14 +71,14 @@ export class Topics {
   }
 
   /** 每条建一份剧本，让 AI 开始写；没写成的接着用原来那份。写过的、正在写的跳过。返回哪几份开始写了。 */
-  async write(user: User, projectId: string, ids: string[], segments: number): Promise<string[]> {
-    await this.ai.require()
+  async write(user: User, projectId: string, ids: string[], how: How): Promise<string[]> {
+    const model = await this.ai.pick(how.model)
     const rows = await this.find(ids)
     const long = rows.find(({ text }) => text.length > MAX_STORY_LENGTH)
     if (long) throw new ApiError('invalid', `「${long.title}」超过 2 万字，AI 写不了，请不要勾它`)
     const started: string[] = []
     for (const row of rows) {
-      const id = await this.starting.add(() => this.start(user, projectId, row, segments))
+      const id = await this.starting.add(() => this.start(user, projectId, row, { ...how, model }))
       if (id) started.push(id)
     }
     return started
@@ -87,7 +93,7 @@ export class Topics {
   /** 最近读成的那一次还能用就用它，不能用再去读。 */
   private async read(isUsable: (at: number, rows: TopicRow[]) => boolean): Promise<TopicRow[]> {
     const connection = await this.settings.connection()
-    if (!connection) throw new ApiError('invalid', '还没有填飞书表格，请管理员到「设置」的「AI 写作」里填好')
+    if (!connection) throw new ApiError('invalid', '还没有填飞书表格，请管理员到「设置」的「飞书选题」里填好')
     if (this.last && isUsable(this.last.at, this.last.rows)) return this.last.rows
     if (this.reading) return this.reading
     const at = Date.now()
@@ -110,7 +116,7 @@ export class Topics {
     throw new ApiError('conflict', '有的选题在飞书里找不到了，请重新打开「飞书选题」再选')
   }
 
-  private async start(user: User, projectId: string, row: TopicRow, segments: number): Promise<string | null> {
+  private async start(user: User, projectId: string, row: TopicRow, how: How): Promise<string | null> {
     const script = (await this.scriptsOf([row.id])).get(row.id)
     if (script && script.state !== 'unfinished') return null
     const { id } =
@@ -122,7 +128,7 @@ export class Topics {
         doc: plainDoc(row.text),
         sourceKey: row.id,
       }))
-    return this.writer.start(user, id, { segments, note: '' }).catch((error: unknown) => {
+    return this.writer.start(user, id, { ...how, note: '', source: 'topic' }).catch((error: unknown) => {
       // 一次勾了好几条，要说清楚是哪一条。
       if (!(error instanceof ApiError)) throw error
       throw new ApiError(error.code, `「${row.title}」没有开始写：${error.message}`)

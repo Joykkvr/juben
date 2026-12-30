@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import { pretendApp } from './app.ts'
 import { expect, test } from './host.ts'
 import type { Host } from './host.ts'
+import { rowOn } from './settings.ts'
 
 const MARK = 'PLUMEUP1'
 
@@ -39,11 +40,11 @@ const pack = (version: string, shell = 'new') => ({ version, installers: [{ targ
 
 test('放更新包：放错文件马上说明，坏掉的由主机说明，原来的版本不受影响', async ({ host }) => {
   const { page } = await host.owner()
-  await page.goto('/settings/version')
-  await expect(page.getByRole('heading', { name: `主机现在是 ${await versionOf(host)}` })).toBeVisible()
+  await page.goto('/settings/preferences')
+  await expect(rowOn(page, `主机现在是 ${await versionOf(host)}`)).toBeVisible()
   // 主机不是用应用打开的，不会自己去看。
   await expect(page.getByText('要在主机那台电脑上手动换成新版')).toBeVisible()
-  await expect(page.getByRole('button', { name: '检查新版' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '重新检查' })).toHaveCount(0)
   await expect(page.getByText('把更新包拖到这里')).toBeHidden()
   await page.getByText('自己放更新包').click()
   const file = page.getByLabel('更新包', { exact: true })
@@ -66,7 +67,7 @@ test('管理员点更新：没换成时说明原因，可以再试；换好以�
   const { page } = await host.owner()
   const ready: Upgrade = { version, package: pack(NEW), status: 'ready', reason: null, news: NEWS }
   const fake = await answerFor(page, ready)
-  await page.goto('/settings/version')
+  await page.goto('/settings/preferences')
   const start = async () => {
     await page.getByRole('button', { name: `更新到 ${NEW}` }).click()
     await page.getByRole('dialog').getByRole('button', { name: '更新' }).click()
@@ -90,7 +91,7 @@ test('管理员点更新：没换成时说明原因，可以再试；换好以�
   const reloaded = page.waitForEvent('load')
   fake.state = { version: NEW, package: pack(NEW), status: 'current', reason: null, news: NEWS }
   await reloaded
-  await expect(page.getByRole('heading', { name: `主机现在是 ${NEW}` })).toBeVisible()
+  await expect(rowOn(page, `主机现在是 ${NEW}`)).toBeVisible()
   await expect(page.getByRole('alertdialog')).toBeHidden()
   // 主机给的页面还是旧的，也只刷新这一次，不会一直刷新下去。
   let loads = 0
@@ -149,26 +150,26 @@ test('有新版才出现「更新」；确认以后在后台下载，照常用�
   const reloaded = page.waitForEvent('load')
   fake.state = { ...fake.state, version: NEW, status: 'current' }
   await reloaded
-  await expect(page.getByRole('heading', { name: `主机现在是 ${NEW}` })).toBeVisible()
+  await expect(rowOn(page, `主机现在是 ${NEW}`)).toBeVisible()
   await expect(arrow(page)).toHaveCount(0)
 })
 
-test('版本页上能马上检查一次：没查成说明原因，查到了写明改了什么', async ({ host }) => {
+test('设置页上能马上检查一次：没查成说明原因，查到了写明改了什么', async ({ host }) => {
   const version = await versionOf(host)
   const { page } = await host.owner()
   const fake = await answerFor(page, { version, package: null, status: 'current', reason: null, news: NEWS })
   await page.clock.install({ time: new Date(2026, 11, 30, 10, 0) })
-  await page.goto('/settings/version')
+  await page.goto('/settings/preferences')
   const main = page.getByRole('main')
   await expect(main).toContainText('已经是最新的，今天 09:05 看过。')
   await expect(main.getByRole('button', { name: '更新' })).toHaveCount(0)
 
   fake.found = { failure: '连不上 GitHub，看看主机那台电脑能不能上网' }
-  await main.getByRole('button', { name: '检查新版' }).click()
+  await main.getByRole('button', { name: '重新检查' }).click()
   await expect(main).toContainText('检查新版没有成功：连不上 GitHub，看看主机那台电脑能不能上网。')
 
   fake.found = { failure: null, release: { version: NEW, notes: ['能换外观了。'] } }
-  await main.getByRole('button', { name: '检查新版' }).click()
+  await main.getByRole('button', { name: '重新检查' }).click()
   await expect(main).toContainText(`有新版 ${NEW}`)
   await expect(main.getByRole('listitem')).toHaveText(['能换外观了。'])
   await expect(arrow(page)).toHaveAccessibleName(`更新到 ${NEW}`)
@@ -176,20 +177,20 @@ test('版本页上能马上检查一次：没查成说明原因，查到了写�
   await expect(page.getByRole('dialog')).toContainText(`更新到 ${NEW}？`)
 })
 
-test('用应用的人在版本页看得到这台电脑上的应用是哪一版', async ({ host }) => {
+test('用应用的人在设置页看得到这台电脑上的应用是哪一版', async ({ host }) => {
   const version = await versionOf(host)
   const { page } = await host.member('小林')
   const fake = await answerFor(page, { version, package: pack(version), status: 'current', reason: null, news: null })
   await pretendApp(page, { version: '0.0.1' })
-  await page.goto('/settings/version')
+  await page.goto('/settings/preferences')
   const main = page.getByRole('main')
-  await expect(main.getByRole('heading', { name: '这台电脑上的应用是 0.0.1' })).toBeVisible()
+  await expect(rowOn(page, '这台电脑上的应用是 0.0.1')).toBeVisible()
   await main.getByRole('button', { name: '更新这台电脑' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
   fake.state = { ...fake.state!, package: null }
   await page.reload()
-  await expect(main.getByRole('heading', { name: '这台电脑上的应用是 0.0.1' })).toBeVisible()
-  await expect(main.getByRole('button')).toHaveCount(0)
+  await expect(rowOn(page, '这台电脑上的应用是 0.0.1')).toBeVisible()
+  await expect(rowOn(page, '这台电脑上的应用是 0.0.1').getByRole('button')).toHaveCount(0)
 })
 
 test('主机更新以后，开着的列表页自己换成新的；正在填东西时先不动', async ({ host }) => {

@@ -5,7 +5,7 @@ import type { Script } from '@juben/contract'
 import { contentOf, readScriptDoc } from '@juben/script'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
-import { hangsUp, keepsSilent, refuses, says, startFakeAi } from './fake-ai.ts'
+import { hangsUp, keepsSilent, providerOf, refuses, says, startFakeAi } from './fake-ai.ts'
 import { dayAgo, divertFeishu, FEISHU, row, startFakeFeishu } from './fake-feishu.ts'
 import { filesHolding, inLogs, onDisk, slowDatabase, startHost, startTeam, tamper } from './harness.ts'
 import type { Computer } from './harness.ts'
@@ -44,8 +44,7 @@ async function setUp() {
   ]
   ai.always(says('好'))
   const { owner, project } = host
-  const fillAi = () =>
-    owner.call(api.updateAiSettings, { body: { connection: { url: ai.url, key: 'sk-test', model: '写手' } } })
+  const fillAi = () => owner.call(api.addProvider, { body: providerOf(ai.url) })
   const fill = (more: { appId?: string; secret?: string | undefined; table?: string } = {}) => {
     const { secret, ...body } = { ...FEISHU, ...more }
     return owner.call(api.updateFeishuSettings, { body: { ...body, ...(secret && { secret }) } })
@@ -125,7 +124,7 @@ describe('填飞书表格', () => {
     expect(await missing()).toBe(null)
     await fill()
     expect(await missing()).toBe(null)
-    expect(await owner.call(api.ai)).toEqual({ isReady: true })
+    expect(await owner.call(api.ai)).toMatchObject({ isReady: true })
   })
 
   it('只换表格的时候别人换了密钥，旧密钥不会把新的冲掉', async () => {
@@ -166,7 +165,7 @@ describe('填飞书表格', () => {
     await ready()
     feishu.once('tables', refuses(400, { code: 1, msg: `坏了 ${FEISHU.secret} token-1` }))
     await expect(topics()).rejects.toThrow('飞书说：坏了 *** ***（1）')
-    ai.next(refuses(400, { error: { message: '不行' } }))
+    ai.next(refuses(404, { error: { message: '不行' } }))
     await pick(['rec1', 'rec2'])
     await finished()
     await owner.call(api.backUp)
@@ -192,7 +191,7 @@ describe('填飞书表格', () => {
     expect(await again.owner.call(api.feishuSettings)).toMatchObject({ appId: 'cli_old', hasSecret: false })
     expect(await again.owner.call(api.feishu)).toEqual({ missing: 'table' })
     await expect(again.owner.call(api.topics)).rejects.toThrow(
-      '还没有填飞书表格，请管理员到「设置」的「AI 写作」里填好',
+      '还没有填飞书表格，请管理员到「设置」的「飞书选题」里填好',
     )
   })
 
@@ -349,7 +348,7 @@ describe('勾上就写', () => {
 
   it('没写成的标出来，再勾一次就接着写那一份，不另建；两个人同时勾也只写一次', async () => {
     slowDatabase()
-    const { ready, dataDir, ai, invite, topics, pick, finished } = await setUp()
+    const { ready, owner, dataDir, ai, invite, topics, pick, finished } = await setUp()
     await ready()
     const lin = await invite('小林', 'editor')
     const stateOf = async (index: number) => (await topics())[index]!.script?.state ?? null
@@ -357,7 +356,7 @@ describe('勾上就写', () => {
     const isReleased = new Promise<void>((done) => (release = done))
     ai.next(async (response) => {
       await isReleased
-      refuses(400, { error: { message: '不行' } })(response)
+      refuses(404, { error: { message: '不行' } })(response)
     })
     const { ids } = await pick(['rec1'])
     expect(await stateOf(0)).toBe('writing')
@@ -371,9 +370,11 @@ describe('勾上就写', () => {
     expect(await finished()).toMatchObject([{ id: ids[0], ai: 'idle', segmentCount: 1 }])
     expect(await stateOf(0)).toBe('written')
     expect(ai.asked).toHaveLength(2)
+    const { totals } = await owner.call(api.usage, { body: { scope: 'team', range: 'today' } })
+    expect(totals).toMatchObject({ count: 2, failed: 1, sources: { script: 0, topic: 2 } })
 
     // 没写成，但是人已经接着写了、批准了，就不再动它，也不再提。
-    ai.next(refuses(400, { error: { message: '不行' } }))
+    ai.next(refuses(404, { error: { message: '不行' } }))
     await pick(['rec2'])
     expect((await finished()).map((script) => script.ai).sort()).toEqual(['failed', 'idle'])
     tamper(dataDir, "UPDATE scripts SET status = 'approved' WHERE title = '堆雪人'")
@@ -388,7 +389,7 @@ describe('勾上就写', () => {
   it('没写成的那份，有人只留了自己写的文案：不动它，说清楚是哪一条；小故事还在的，另建一份来写', async () => {
     const { owner, ready, ai, topics, pick, finished } = await setUp()
     await ready()
-    ai.next(refuses(400, { error: { message: '不行' } }))
+    ai.next(refuses(404, { error: { message: '不行' } }))
     const { ids } = await pick(['rec1'])
     await finished()
     const peer = await open(owner, ids[0]!).ready()
@@ -409,7 +410,7 @@ describe('勾上就写', () => {
 
     content.insert(0, [block('paragraph', '人改过的小故事')])
     await peer.saved()
-    ai.next(refuses(400, { error: { message: '不行' } }))
+    ai.next(refuses(404, { error: { message: '不行' } }))
     const again = await pick(['rec1'])
     expect(again.ids).not.toEqual(ids)
     await finished()
@@ -452,7 +453,7 @@ describe('勾上就写', () => {
     const { ready, fill, owner, feishu, topics, pick, scripts, project } = await setUp()
     await expect(topics()).rejects.toThrow('还没有填飞书表格')
     await fill()
-    await expect(pick(['rec1'])).rejects.toThrow('还没有填文字 AI 接口，请管理员到「设置」的「AI 写作」里填好')
+    await expect(pick(['rec1'])).rejects.toThrow('还没有能用的文字 AI 接口，请管理员到「设置」的「供应商」里加一家')
     await ready()
     await expect(pick(['rec1', '没有的'])).rejects.toMatchObject({
       code: 'conflict',
@@ -523,7 +524,7 @@ describe('勾上就写', () => {
   it('有一份没写成，别的照样写；没写成的只告诉能写的人', async () => {
     const { ready, ai, invite, pick, scripts, finished } = await setUp()
     await ready()
-    ai.next(refuses(400, { error: { message: '不行' } }))
+    ai.next(refuses(404, { error: { message: '不行' } }))
     await pick(['rec1', 'rec2'])
     expect((await finished()).map((script) => script.ai).sort()).toEqual(['failed', 'idle'])
     const qing = await invite('阿青', 'viewer')

@@ -3,7 +3,7 @@ import type { ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 const BASE = 'AbCd1234efGH'
-/** 填到「AI 写作」页的三样。 */
+/** 填到「飞书选题」页的三样。 */
 export const FEISHU = {
   appId: 'cli_a1b2c3d4',
   secret: 'feishu-secret-0123456789',

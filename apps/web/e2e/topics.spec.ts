@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { refuses, says } from '../../server/test/fake-ai.ts'
 import { dayAgo, FEISHU, row } from '../../server/test/fake-feishu.ts'
 import { editorOf } from './editor.ts'
-import { held, KEY, sectionOn, test, written } from './fakes.ts'
+import { addAi, held, test, written } from './fakes.ts'
 import type { FakeAi, FakeFeishu } from './fakes.ts'
 import { expect } from './host.ts'
 import type { Host } from './host.ts'
@@ -21,25 +21,18 @@ const rows = () => [
   row('rec4', `${dayAgo(1)} 15:00 第1条`, '跨年夜'),
 ]
 
-const fillAi = async (host: Host, ai: FakeAi) => {
-  ai.always(says('好'))
-  const connection = { url: ai.url, key: KEY, model: '写手' }
-  await (await host.owner()).call(api.updateAiSettings, { body: { connection } })
-  ai.always(says(written(2)))
-}
-
 /** 两样都填好了，建好一个空的项目，返回它的网址。 */
 async function ready(host: Host, ai: FakeAi, feishu: FakeFeishu): Promise<string> {
   const { call } = await host.owner()
   feishu.state.rows = rows()
-  await fillAi(host, ai)
+  await addAi(host, ai)
   await call(api.updateFeishuSettings, { body: FEISHU })
   return `/projects/${(await call(api.createProject, { body: { name: '清河小馆' } })).id}`
 }
 
-/** 「AI 写作」页上填飞书表格的那一段。 */
+/** 设置里的「飞书选题」页。 */
 const formOn = (page: Page) => {
-  const part = sectionOn(page, '飞书选题')
+  const part = page.getByRole('main')
   return {
     part,
     appId: part.getByLabel('App ID'),
@@ -82,11 +75,11 @@ const overflow = (part: Locator) => part.evaluate((one) => one.scrollWidth - one
 /** 项目里的一份剧本。 */
 const scriptOn = (page: Page, title: string) => page.getByRole('main').getByRole('listitem').filter({ hasText: title })
 
-test.describe('「AI 写作」页上填飞书表格', () => {
+test.describe('设置里填飞书表格', () => {
   test('填错了看得到原因，也不会存；改对以后说出读到几条，密钥再也看不到', async ({ host, feishu }) => {
     feishu.state.rows = rows()
     const { page, call } = await host.owner()
-    await page.goto('/settings/ai')
+    await page.goto('/settings/topics')
     const { part, appId, secret, table, save, problem } = formOn(page)
     await expect(part).toContainText('还没有填')
     await save.click()
@@ -132,7 +125,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
 
   test('连得上但一条选题都没有，也存下，说清楚可能是为什么', async ({ host }) => {
     const { page, call } = await host.owner()
-    await page.goto('/settings/ai')
+    await page.goto('/settings/topics')
     const { part, appId, secret, table, save } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -148,7 +141,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
 
   test('保存时去了别的页面，也说一声存好了没有、读到几条', async ({ host }) => {
     const { page } = await host.owner()
-    await page.goto('/settings/ai')
+    await page.goto('/settings/topics')
     const { appId, secret, table, save } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -163,7 +156,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
   test('没收到主机的回话，不说没有存；再点一次「保存」就知道了', async ({ host, feishu }) => {
     feishu.state.rows = rows()
     const { page, call } = await host.owner()
-    await page.goto('/settings/ai')
+    await page.goto('/settings/topics')
     const { part, appId, secret, table, save, problem } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -182,7 +175,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
   test('怎么弄到这三样，一步一步写着；窗口最窄时也放得下', async ({ host }) => {
     const { page } = await host.owner()
     await page.setViewportSize({ width: 960, height: 760 })
-    await page.goto('/settings/ai')
+    await page.goto('/settings/topics')
     const { part } = formOn(page)
     // 还没填的时候是展开的。
     await expect(part.getByRole('listitem')).toHaveCount(5)
@@ -217,9 +210,9 @@ test.describe('「飞书选题」', () => {
     await expect(lin.getByRole('button', { name: '新建剧本' })).toBeVisible()
     await expect(button(lin)).toHaveCount(0)
     await page.goto(project)
-    await expect(link).toHaveAttribute('title', '先填好文字 AI 接口')
+    await expect(link).toHaveAttribute('title', '先加一家文字 AI 供应商')
     await link.click()
-    await expect(sectionOn(page, '文字 AI 接口').getByRole('button', { name: '保存' })).toBeInViewport()
+    await expect(page.getByRole('heading', { name: '添加', level: 1 })).toBeVisible()
 
     await ready(host, ai, feishu)
     await lin.goto(project)
@@ -414,7 +407,7 @@ test.describe('「飞书选题」', () => {
   test('没有写成的还能再勾，接着写原来那一份', async ({ host, ai, feishu }) => {
     const project = await ready(host, ai, feishu)
     const { page } = await host.member('小林')
-    ai.next(refuses(400, { error: { message: '不行' } }))
+    ai.next(refuses(404, { error: { message: '不行' } }))
     await open(page, project)
     await boxes(page).nth(1).check()
     await start(page).click()

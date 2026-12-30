@@ -5,19 +5,25 @@ import { Asker } from './components/ask.tsx'
 import { Notice } from './components/notice.tsx'
 import { Button } from './components/ui/button.tsx'
 import { messageOf, queryClient, useMe } from './lib/api.ts'
-import { AI_HREF, HOST_HREF, VERSION_HREF } from './lib/hrefs.ts'
+import * as hrefs from './lib/hrefs.ts'
 import { MeContext } from './lib/me.ts'
 import { usePreferences } from './lib/preferences.ts'
-import { AiPage } from './pages/ai.tsx'
 import { JoinPage, NotJoined, OwnerPage } from './pages/enter.tsx'
-import { HostPage } from './pages/host.tsx'
 import { MembersPage } from './pages/members.tsx'
 import { ProjectsPage } from './pages/projects.tsx'
 import { ScriptsPage } from './pages/scripts.tsx'
 import { TrashPage } from './pages/trash.tsx'
 import { WorksPage } from './pages/works.tsx'
 import { ScriptPage } from './script/page.tsx'
-import { VersionPage } from './upgrade/page.tsx'
+import { AddProviderPage } from './settings/add-provider.tsx'
+import { GuidePage } from './settings/guide.tsx'
+import { HostPage } from './settings/host.tsx'
+import { useLastPlace } from './settings/layout.tsx'
+import { PreferencesPage } from './settings/preferences.tsx'
+import { ProvidersPage } from './settings/providers.tsx'
+import { RoutesPage } from './settings/routes.tsx'
+import { TopicSourcePage } from './settings/topics.tsx'
+import { UsagePage } from './settings/usage.tsx'
 import { UpgradeProgress } from './upgrade/waiting.tsx'
 
 export function App() {
@@ -41,10 +47,16 @@ function Entry() {
 }
 
 /** 0.4 以前这几页的地址。主机更新以后，开着的旧页面会在原来的地址刷新，所以还要认得。 */
-const MOVED = { '/host': HOST_HREF, '/ai': AI_HREF, '/upgrade': VERSION_HREF }
+const MOVED: Record<string, string> = {
+  '/host': hrefs.HOST_HREF,
+  '/ai': hrefs.GUIDE_HREF,
+  '/ai#feishu': hrefs.TOPICS_HREF,
+  '/upgrade': hrefs.UPDATES_HREF,
+}
 
 function SignedIn() {
   const me = useMe()
+  useLastPlace()
   // 曾经登录成功过就继续显示，中途连不上由各个页面自己提示。
   if (me.data) {
     const { role } = me.data.user
@@ -58,16 +70,21 @@ function SignedIn() {
           <Route path="/works" component={WorksPage} />
           {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
           {isAdmin && <Route path="/members" component={MembersPage} />}
-          {isAdmin && <Route path={HOST_HREF} component={HostPage} />}
-          {isAdmin && <Route path={AI_HREF} component={AiPage} />}
-          <Route path={VERSION_HREF} component={VersionPage} />
+          {isAdmin && <Route path={hrefs.PROVIDERS_HREF} component={ProvidersPage} />}
+          {isAdmin && <Route path={hrefs.ADD_PROVIDER_HREF} component={AddProviderPage} />}
+          {isAdmin && <Route path={hrefs.ROUTES_HREF} component={RoutesPage} />}
+          {isAdmin && <Route path={hrefs.GUIDE_HREF} component={GuidePage} />}
+          {isAdmin && <Route path={hrefs.TOPICS_HREF} component={TopicSourcePage} />}
+          {role !== 'viewer' && <Route path={hrefs.USAGE_HREF} component={UsagePage} />}
+          {isAdmin && <Route path={hrefs.HOST_HREF} component={HostPage} />}
+          <Route path={hrefs.PREFERENCES_HREF} component={PreferencesPage} />
           <Route path="/settings">
-            <Redirect to={isAdmin ? HOST_HREF : VERSION_HREF} replace />
+            <Redirect to={isAdmin ? hrefs.PROVIDERS_HREF : hrefs.PREFERENCES_HREF} replace />
           </Route>
           {isAdmin &&
-            Object.entries(MOVED).map(([from, to]) => (
+            ['/host', '/ai', '/upgrade'].map((from) => (
               <Route key={from} path={from}>
-                <Redirect to={to + location.hash} replace />
+                <Redirect to={MOVED[from + location.hash] ?? MOVED[from]!} replace />
               </Route>
             ))}
           <Route>

@@ -100,7 +100,7 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
               aria-current={view === name ? 'page' : undefined}
               onClick={() => onView(name)}
               className={cn(
-                'rounded-md px-2.5 py-1 hover:text-foreground',
+                'rounded-md px-2.5 py-1 hover:text-foreground max-xl:px-1.5',
                 view === name && 'bg-secondary font-medium text-foreground',
               )}
             >

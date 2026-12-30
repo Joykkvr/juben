@@ -42,12 +42,9 @@ export const aiKey = label('密钥', 500).regex(/^[\x21-\x7e]+$/, '密钥里不�
 export const aiModel = label('模型', 200)
 export const aiGuide = label('写作要求', MAX_GUIDE_LENGTH)
 
-/** 除了密钥以外都能看。密钥填好以后谁都看不到，只能换新的。 */
 export const aiSettingsSchema = z.object({
-  /** 还没填过时，地址和模型是空的。 */
-  url: z.string(),
-  model: z.string(),
-  hasKey: z.boolean(),
+  /** 写分镜时先选好的模型。一家都没有时是 null。 */
+  model: z.string().nullable(),
   /** 每次写分镜之前先给 AI 看的要求。 */
   guide: z.string(),
   isDefaultGuide: z.boolean(),

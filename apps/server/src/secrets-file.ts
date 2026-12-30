@@ -23,8 +23,14 @@ export class SecretsFile {
     return schema.safeParse(all[name]).data ?? null
   }
 
-  write(name: string, secret: object): Promise<void> {
-    return this.writing.add(async () => this.save({ ...(await this.load()), [name]: secret }))
+  /** null 表示去掉这一项。 */
+  write(name: string, secret: object | null): Promise<void> {
+    return this.writing.add(async () => {
+      const all = { ...(await this.load()) }
+      if (secret) all[name] = secret
+      else delete all[name]
+      await this.save(all)
+    })
   }
 
   /** 文件坏了就当作是空的。读不了（比如没有权限）要报错，不然一存就把别的密钥冲掉了。 */
@@ -32,7 +38,7 @@ export class SecretsFile {
     const text = await readFile(this.file, 'utf8').catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return ''
       console.error('[读放密钥的文件]', error)
-      const advice = '请在主机那台电脑上改好它的权限，或者删掉它，再把两把密钥都重新填一遍'
+      const advice = '请在主机那台电脑上改好它的权限，或者删掉它，再把密钥都重新填一遍'
       throw new ApiError('invalid', `主机读不了放密钥的文件 ${this.file}，所以没有保存。${advice}`)
     })
     try {

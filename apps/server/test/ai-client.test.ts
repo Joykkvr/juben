@@ -3,7 +3,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { describe, expect, it, vi } from 'vitest'
 import { AiError, chat, listModels, PATIENCE, readAnswer, tryOut } from '../src/ai/client.ts'
 import type { Patience } from '../src/ai/client.ts'
-import { hangsUp, keepsSilent, piece, refuses, says, startFakeAi } from './fake-ai.ts'
+import { hangsUp, keepsSilent, piece, refuses, reports, says, startFakeAi, uses } from './fake-ai.ts'
 import type { Answer } from './fake-ai.ts'
 import { later } from './temporary.ts'
 
@@ -15,25 +15,31 @@ async function ask(answers: Answer[], patience = quick, signal = never) {
   const ai = await startFakeAi(...answers)
   later(ai.close)
   const messages = [{ role: 'user' as const, content: '写分镜' }]
-  const answer = chat({ url: ai.url, key: KEY, model: '某个模型' }, messages, { patience, signal })
+  const said = chat([{ url: ai.url, key: KEY, model: '某个模型' }], messages, { patience, signal })
+  const answer = said.then((result) => result.answer)
   const failure = () =>
     answer.then(
       () => null,
       (error: unknown) => error as AiError,
     )
-  return { ai, answer, failure }
+  return { ai, said, answer, failure }
 }
 const reason = (message: string) => ({ error: { message, type: 'x', code: 1 } })
 
 describe('正常回答', () => {
-  it('把一段段内容接起来，请求里只有模型、要说的话和边写边收', async () => {
+  it('把一段段内容接起来，请求里只有模型、要说的话、边写边收和报告用量', async () => {
     const { ai, answer } = await ask([says('小兔子', '在拆', '快递')])
     expect(await answer).toBe('小兔子在拆快递')
     expect(ai.asked).toEqual([
       {
         path: '/v1/chat/completions',
         authorization: `Bearer ${KEY}`,
-        body: { model: '某个模型', messages: [{ role: 'user', content: '写分镜' }], stream: true },
+        body: {
+          model: '某个模型',
+          messages: [{ role: 'user', content: '写分镜' }],
+          stream: true,
+          stream_options: { include_usage: true },
+        },
         isClosed: true,
       },
     ])
@@ -112,7 +118,7 @@ describe('正常回答', () => {
     ai.next(closesLate('stop'), closesLate('length'))
     const to = { url: ai.url, key: KEY, model: 'm' }
     await tryOut(to, quick)
-    await expect(chat(to, [], { patience: quick, signal: never })).rejects.toMatchObject({ kind: 'cut' })
+    await expect(chat([to], [], { patience: quick, signal: never })).rejects.toMatchObject({ kind: 'cut' })
     await vi.waitFor(() => expect(ends).toEqual([true, true, true]))
   })
 })
@@ -153,7 +159,7 @@ describe('再试一次', () => {
     const ai = await startFakeAi()
     await ai.close()
     const failure = () =>
-      chat({ url: ai.url, key: KEY, model: 'm' }, [], { patience: quick, signal: never }).catch(
+      chat([{ url: ai.url, key: KEY, model: 'm' }], [], { patience: quick, signal: never }).catch(
         (error: unknown) => error,
       )
     expect(await failure()).toMatchObject({
@@ -178,19 +184,37 @@ describe('不用再试的错', () => {
   it.each([
     [401, reason('Invalid token'), 'key', 'AI 接口不认这把密钥，请管理员重新填（接口说：Invalid token）'],
     [403, '', 'key', 'AI 接口不认这把密钥，请管理员重新填'],
-    [404, reason('没有这个模型'), 'refused', 'AI 接口说：没有这个模型'],
-    [404, '<h1>404</h1>', 'refused', '这个地址上没有 AI 接口，请管理员检查接口地址'],
-    [400, { message: '内容太长' }, 'refused', 'AI 接口说：内容太长'],
-    [400, { error: '格式不对' }, 'refused', 'AI 接口说：格式不对'],
-    [422, { detail: [{ loc: ['body'] }] }, 'refused', 'AI 接口不接受这次请求（422）'],
+    [404, reason('没有这个模型'), 'missing', 'AI 接口说：没有这个模型'],
+    [404, '<h1>404</h1>', 'missing', '这个地址上没有 AI 接口，请管理员检查接口地址'],
+    [413, { message: '内容太长' }, 'refused', 'AI 接口说：内容太长'],
+    [409, { error: '格式不对' }, 'refused', 'AI 接口说：格式不对'],
+    [402, '', 'balance', 'AI 接口的账号欠费了，请管理员去充值'],
   ])('%i %j', async (status, body, kind, message) => {
     const { ai, failure } = await ask([refuses(status, body)])
     expect(await failure()).toMatchObject({ kind, message, code: 'invalid' })
     expect(ai.asked).toHaveLength(1)
   })
 
+  /** 各家欠费的时候真的会这么回答。 */
+  it.each([
+    [402, { error: { message: 'Insufficient Balance', type: 'unknown_error', code: 'invalid_request_error' } }],
+    [403, { error: { code: 'AccountOverdueError', message: 'The request failed.', type: 'Forbidden' } }],
+    [429, { error: { message: 'You exceeded your current quota.', type: 'x', code: 'insufficient_quota' } }],
+    [429, { error: { code: '1113', message: '您的账户已欠费，请充值后重试。' } }],
+    [400, { type: 'error', error: { type: 'x', message: 'Your credit balance is too low to access the API.' } }],
+    [403, { code: 30001, message: 'Sorry, your account balance is insufficient' }],
+    [403, { error: { code: 'insufficient_user_quota', message: '用户额度不足, 剩余额度: 0' } }],
+    [400, { error: { code: 'Arrearage', message: 'Access denied.' } }],
+    [200, { error: { message: '余额不足' } }],
+  ])('欠费了：%i %j', async (status, body) => {
+    const { ai, failure } = await ask([refuses(status, body)])
+    expect(await failure()).toMatchObject({ kind: 'balance' })
+    expect((await failure())!.message).toMatch(/^AI 接口的账号欠费了，请管理员去充值（接口说：.+）$/)
+    expect(ai.asked).toHaveLength(1)
+  })
+
   it('接口把密钥写在原话里时抹掉，太长的截短，换行变成空格', async () => {
-    const { failure } = await ask([refuses(400, reason(`key ${KEY}\n is wrong ${'很'.repeat(500)}`))])
+    const { failure } = await ask([refuses(409, reason(`key ${KEY}\n is wrong ${'很'.repeat(500)}`))])
     const { message } = (await failure())!
     expect(message).not.toContain(KEY)
     expect(message).toMatch(/^AI 接口说：key \*\*\* is wrong 很+……$/)
@@ -242,6 +266,113 @@ describe('不用再试的错', () => {
       kind: 'format',
       message: '这个地址回答的不是 AI 接口的格式，请管理员检查接口地址',
     })
+  })
+})
+
+describe('用了多少', () => {
+  it('报告在说完以后、每一段里、那一段的 choices 里，都读得到；没报告就是不知道', async () => {
+    const { ai, said } = await ask([uses(120, 45, '好')])
+    expect(await said).toMatchObject({ answer: '好', tokens: { input: 120, output: 45 } })
+    const again = async (answer: Answer) => {
+      ai.next(answer)
+      return (await chat([{ url: ai.url, key: KEY, model: 'm' }], [], { patience: quick, signal: never })).tokens
+    }
+    const ends = (...chunks: object[]): Answer =>
+      refuses(200, [piece({ content: '好' }), ...chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)].join(''))
+    const usage = { prompt_tokens: 7, completion_tokens: 9, total_tokens: 16 }
+    expect(await again(ends({ choices: [{ delta: {}, finish_reason: 'stop', usage }] }))).toEqual({
+      input: 7,
+      output: 9,
+    })
+    // 边写边报告的，后面的才是全部。
+    const early = { ...usage, completion_tokens: 1 }
+    expect(await again(ends({ choices: [], usage: early }, { choices: [], usage }))).toEqual({ input: 7, output: 9 })
+    expect(await again(refuses(200, { choices: [{ message: { content: '好' } }], usage }))).toEqual({
+      input: 7,
+      output: 9,
+    })
+    for (const unknown of [null, {}, { prompt_tokens: 1 }, { prompt_tokens: -1, completion_tokens: 'x' }]) {
+      expect(await again(ends({ choices: [], usage: unknown }))).toBeNull()
+    }
+  })
+
+  it('不认「报告用量」的接口，不带这一项再问一次，以后都不带', async () => {
+    const picky: Answer = (response, asked) =>
+      asked.body?.stream_options
+        ? refuses(400, reason("Unknown parameter: 'stream_options'"))(response)
+        : response.writeHead(200).end(piece({ content: '好' }) + reports(1, 2))
+    const { ai, answer } = await ask([picky, picky, picky])
+    expect(await answer).toBe('好')
+    await chat([{ url: ai.url, key: KEY, model: 'm' }], [], { patience: quick, signal: never })
+    expect(ai.asked.map(({ body }) => body?.stream_options !== undefined)).toEqual([true, false, false])
+  })
+
+  it('不带也不行的，说的是真正的原因', async () => {
+    const { ai, failure } = await ask([refuses(422, reason('x')), refuses(400, reason('内容太长'))])
+    expect(await failure()).toMatchObject({ kind: 'refused', message: 'AI 接口说：内容太长' })
+    expect(ai.asked).toHaveLength(2)
+  })
+})
+
+describe('有好几家', () => {
+  /** 每家各答各的。 */
+  async function askAll(answers: Answer[][], patience = quick) {
+    const all = await Promise.all(answers.map((some) => startFakeAi(...some)))
+    for (const ai of all) later(ai.close)
+    const connections = all.map(({ url }, i) => ({ url, key: KEY, model: 'm', name: '甲乙丙'[i]! }))
+    const asked: string[] = []
+    const failed: string[] = []
+    const said = chat(connections, [], {
+      patience,
+      signal: never,
+      onAsk: ({ name }) => void asked.push(name),
+      onFailure: ({ name }, { kind }) => void failed.push(`${name} ${kind}`),
+    })
+    const failure = said.then(
+      () => null,
+      (error: unknown) => error as AiError,
+    )
+    return { said, failure, asked, failed }
+  }
+
+  it.each([
+    ['密钥不对', refuses(401), 'key'],
+    ['欠费', refuses(402), 'balance'],
+    ['没有这个模型', refuses(404), 'missing'],
+    ['太忙', refuses(429), 'busy'],
+    ['断掉', hangsUp, 'unreachable'],
+    ['不是 AI 接口', refuses(200, '<html>'), 'format'],
+  ])('第一家%s，马上换下一家，不等', async (_, answer, kind) => {
+    const { said, asked, failed } = await askAll([[answer], [says('好')]], { ...quick, retryMs: [60_000] })
+    expect(await said).toMatchObject({ answer: '好', by: { name: '乙' } })
+    expect(asked).toEqual(['甲', '乙'])
+    expect(failed).toEqual([`甲 ${kind}`])
+  })
+
+  it('内容不合适、不接受这次请求，换哪家都一样，不换', async () => {
+    const { failure, asked } = await askAll([[refuses(400, reason('内容违规')), refuses(400, reason('内容违规'))], []])
+    expect(await failure).toMatchObject({ kind: 'refused', message: 'AI 接口说：内容违规' })
+    expect(asked).toEqual(['甲'])
+  })
+
+  it('写了一半断掉的不换，免得花两份钱', async () => {
+    const half: Answer = (response) => {
+      response.write(piece({ content: '写了一半' }))
+      setTimeout(() => response.destroy(), 20)
+    }
+    const { failure, asked } = await askAll([[half], []])
+    expect(await failure).toMatchObject({ kind: 'dropped', hasStarted: true })
+    expect(asked).toEqual(['甲'])
+  })
+
+  it('都不行就过一会儿从头再来，密钥不对的不用再试；最后把每家的原因都说出来', async () => {
+    const { failure, asked } = await askAll([[refuses(401)], [refuses(503), refuses(503), refuses(429)]])
+    expect(await failure).toMatchObject({
+      kind: 'busy',
+      hasStarted: false,
+      message: '2 家都没有写成。甲：AI 接口不认这把密钥，请管理员重新填；乙：AI 接口太忙了，过一会儿再试',
+    })
+    expect(asked).toEqual(['甲', '乙', '乙', '乙'])
   })
 })
 
@@ -324,7 +455,7 @@ describe('填接口的时候', () => {
       response.write(piece({ content: null, reasoning_content: '想' }))
       await new Promise((done) => response.on('close', done))
     })
-    await tryOut(to, quick)
+    expect(await tryOut(to, quick)).toBeLessThan(500)
     await wait(20)
     expect(ai.asked).toMatchObject([{ body: { model: 'm', stream: true }, isClosed: true }])
   })

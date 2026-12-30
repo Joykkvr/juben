@@ -6,22 +6,24 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { Link } from 'wouter'
+import { ModelOptions } from '@/components/model-options.tsx'
 import { SegmentOptions } from '@/components/segment-options.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Dialog } from '@/components/ui/dialog.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
 import { Checkbox, Select } from '@/components/ui/input.tsx'
+import { useModelChoices } from '@/lib/ai.ts'
 import { call, isUnanswered, messageOf, useAction } from '@/lib/api.ts'
 import { formatDay } from '@/lib/format.ts'
-import { AI_HREF } from '@/lib/hrefs.ts'
+import { ADD_PROVIDER_HREF, TOPICS_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
-import { FEISHU_HREF, WHY_NOTHING } from './feishu-source.tsx'
+import { WHY_NOTHING } from '@/settings/topics.tsx'
 
 const NAME = '飞书选题'
 /** 还差哪一样没填，点了去哪里填。 */
 const TO_FILL = {
-  table: { href: FEISHU_HREF, title: '先填好热点机器人的飞书表格' },
-  ai: { href: AI_HREF, title: '先填好文字 AI 接口' },
+  table: { href: TOPICS_HREF, title: '先填好热点机器人的飞书表格' },
+  ai: { href: ADD_PROVIDER_HREF, title: '先加一家文字 AI 供应商' },
 }
 
 /** 项目页上的「飞书选题」。没填好时只有管理员看得到，点了去填。 */
@@ -78,6 +80,9 @@ function TopicsDialog({ projectId, onClose }: TopicsDialogProps) {
   } = useQuery({ queryKey: ['topics'], queryFn: () => call(api.topics) })
   const [picked, setPicked] = useState<string[]>([])
   const [segments, setSegments] = useState(DEFAULT_SEGMENTS)
+  const models = useModelChoices()
+  /** 没有换过就是先选好的那个。 */
+  const [model, setModel] = useState<string>()
   /** 刚才勾的都有人写过了，一份都没有建。 */
   const [isTaken, setIsTaken] = useState(false)
   const writing = useAction()
@@ -93,7 +98,10 @@ function TopicsDialog({ projectId, onClose }: TopicsDialogProps) {
   }
   const write = () =>
     writing.run(async () => {
-      const { ids } = await call(api.writeTopics, { params: { id: projectId }, body: { topics: chosen, segments } })
+      const { ids } = await call(api.writeTopics, {
+        params: { id: projectId },
+        body: { topics: chosen, segments, model },
+      })
       if (ids.length === 0) return setIsTaken(true)
       onClose()
       const skipped = chosen.length - ids.length
@@ -161,13 +169,25 @@ function TopicsDialog({ projectId, onClose }: TopicsDialogProps) {
                 : messageOf(writing.error)}
             </p>
           )}
-          <label className="mr-auto flex items-center gap-2">
+          <label className="flex items-center gap-2">
             写几格
             <Select className="w-auto" value={segments} onChange={(event) => setSegments(Number(event.target.value))}>
               <SegmentOptions target={DEFAULT_TARGET_SECONDS} />
             </Select>
           </label>
-          <span role="status" className="text-muted-foreground">
+          {models.length > 0 && (
+            <label className="flex items-center gap-2">
+              用哪个模型
+              <Select
+                className="w-auto max-w-52"
+                value={model ?? models[0]!.key}
+                onChange={(event) => setModel(event.target.value)}
+              >
+                <ModelOptions models={models} />
+              </Select>
+            </label>
+          )}
+          <span role="status" className="ml-auto text-muted-foreground">
             {free.length} 条里勾了 {chosen.length} 条{isFull && '，一次最多这么多'}
           </span>
           {/* 不用 disabled：按下以后马上变灰的话，键盘会找不到自己在哪里。 */}

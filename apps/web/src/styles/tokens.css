@@ -5,10 +5,17 @@
   --foreground: light-dark(#111112, #ededef);
   --panel: light-dark(#ffffff, #111113);
   --card: light-dark(#ffffff, #18181b);
+  --popover: light-dark(#ffffff, #1c1c1f);
+  --sidebar: light-dark(#f2f2f3, #0a0a0b);
   --secondary: light-dark(#e9e9eb, #26262a);
   --muted-foreground: light-dark(#5e5e63, #98989e);
-  --primary: light-dark(oklch(from #d4f53c 0.5 c h), #d4f53c);
+  --subtle-foreground: light-dark(#707075, #7c7c82);
+  /* 这四种颜色跟着选中的主题色变，见 lib/accent.ts。这里写的是没有选过时的。 */
+  --primary: light-dark(oklch(from #d4f53c 0.64 c h), #d4f53c);
   --primary-foreground: light-dark(#ffffff, #0a0a0b);
+  --brand-2: light-dark(oklch(from #6fd6f0 0.64 c h), #6fd6f0);
+  --brand-3: light-dark(oklch(from #f5d06a 0.65 c h), #f5d06a);
+  --brand-4: light-dark(oklch(from #a99ff5 0.66 c h), #a99ff5);
   --destructive: light-dark(#b04a4a, #e5534b);
   --warning: light-dark(#8f6420, #f2a33a);
   --success: light-dark(#3f7030, #52ab69);
@@ -29,10 +36,16 @@
   --color-foreground: var(--foreground);
   --color-panel: var(--panel);
   --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-sidebar: var(--sidebar);
   --color-secondary: var(--secondary);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-brand-2: var(--brand-2);
+  --color-brand-3: var(--brand-3);
+  --color-brand-4: var(--brand-4);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
   --color-success: var(--success);
@@ -40,7 +53,9 @@
   --color-input: var(--input);
   --color-scrim: var(--scrim);
   --shadow-float: var(--float);
+  --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  --radius-xl: 20px;
   --font-sans: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }

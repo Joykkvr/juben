@@ -46,6 +46,7 @@ it('第一次打开建好全部表，再打开不重复执行', () => {
     '0005_script_source',
     '0006_works',
     '0007_work_edit_id',
+    '0008_providers',
   ])
   expect(tables(file)).toEqual(
     expect.arrayContaining(['users', 'devices', 'invites', 'projects', 'scripts', 'script_docs', 'assets', 'settings']),

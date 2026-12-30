@@ -65,6 +65,7 @@ model User {
   createdWorks    Work[]        @relation("workCreator")
   editedWorks     Work[]        @relation("workEditor")
   deletedWorks    Work[]        @relation("workDeleter")
+  aiUses          AiUse[]
 
   @@map("users")
 }
@@ -107,6 +108,7 @@ model Project {
 
   createdBy User     @relation(fields: [createdById], references: [id])
   scripts   Script[]
+  aiUses    AiUse[]
 
   @@map("projects")
 }
@@ -138,6 +140,7 @@ model Script {
   versions  Version[]
   events    ScriptEvent[]
   works     Work[]
+  aiUses    AiUse[]
 
   @@index([projectId])
   @@map("scripts")
@@ -264,4 +267,58 @@ model Asset {
   uploadedBy User @relation(fields: [uploadedById], references: [id])
 
   @@map("assets")
+}
+
+/// 一家文字 AI 接口。密钥不在这里，在 secrets.json 里。
+model Provider {
+  id         String    @id
+  name       String
+  /// 到 /v1 为止，后面不带斜杠。
+  url        String
+  /// 用它的哪几个模型：[{ id, name, input, output }] 的 JSON，单价是每百万 tokens 多少元。
+  models     String
+  isOn       Boolean   @map("is_on")
+  createdAt  DateTime  @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  /// 密钥不对，或者欠费了：{ kind, reason, at } 的 JSON。写成了一次就清掉。
+  fault      String?
+
+  uses AiUse[]
+
+  @@map("providers")
+}
+
+/// 让 AI 写了一份。不管中间问了几次、换了几家，都只有一条，写完了才存。
+model AiUse {
+  id           String   @id
+  /// 开始写的时间，前面排队的不算。
+  startedAt    DateTime @map("started_at")
+  ms           Int
+  userId       String   @map("user_id")
+  /// 从哪里让它写的：script 是剧本页，topic 是飞书选题。
+  source       String
+  /// 剧本、项目、供应商删掉以后编号为空，当时的名字还在。
+  scriptId     String?  @map("script_id")
+  title        String
+  projectId    String?  @map("project_id")
+  projectName  String   @map("project_name")
+  providerId   String?  @map("provider_id")
+  providerName String   @map("provider_name")
+  model        String
+  /// 接口没有说用了多少时为空。
+  inputTokens  Int?     @map("input_tokens")
+  outputTokens Int?     @map("output_tokens")
+  /// 按当时的单价算的，多少元。没有填单价，或者不知道用了多少，就为空。
+  cost         Float?
+  /// 没写成的原因。写成了为空。
+  failure      String?
+
+  user     User      @relation(fields: [userId], references: [id])
+  script   Script?   @relation(fields: [scriptId], references: [id], onDelete: SetNull)
+  project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  provider Provider? @relation(fields: [providerId], references: [id], onDelete: SetNull)
+
+  @@index([startedAt])
+  @@index([scriptId])
+  @@map("ai_uses")
 }

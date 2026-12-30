@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { aiGuide, aiKey, aiModel, aiSettingsSchema, aiUrl, MAX_NOTE_LENGTH, segmentCount } from './ai.ts'
+import { aiGuide, aiModel, aiSettingsSchema, MAX_NOTE_LENGTH, segmentCount } from './ai.ts'
 import {
   commentBody,
   deviceName,
@@ -26,6 +26,16 @@ import {
   MAX_TOPICS,
   topicSchema,
 } from './feishu.ts'
+import {
+  modelChoiceSchema,
+  modelRouteSchema,
+  providerChanges,
+  providerInput,
+  providerSchema,
+  routePolicy,
+  typedEndpoint,
+} from './providers.ts'
+import { usageQuery, usageSchema, usageTaskQuery, usageTasksSchema } from './usage.ts'
 import { MAX_WORKS, waitingSchema, workInput, workSchema } from './works.ts'
 
 /** 一个接口的全部约定。主机用它校验和注册，页面用它调用，两边不会对不上。 */
@@ -246,6 +256,14 @@ export const api = {
     response: meSchema,
   }),
   me: route({ method: 'GET', path: '/api/me', access: 'viewer', response: meSchema }),
+  /** 改自己的名字。 */
+  updateMe: route({
+    method: 'PATCH',
+    path: '/api/me',
+    access: 'viewer',
+    body: z.object({ name: personName }),
+    response: meSchema,
+  }),
 
   members: route({
     method: 'GET',
@@ -546,36 +564,108 @@ export const api = {
   /** 主机换成最新的那一版，然后重新启动。更新包还没有放在主机上时，先从 GitHub 下载。 */
   installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: upgradeSchema }),
 
-  /** 接口填好了没有。没填好时，除了管理员都不显示「AI 写分镜」。 */
+  /** 有没有能用的模型，有哪些。没有时，除了管理员都不显示「AI 写分镜」。 */
   ai: route({
     method: 'GET',
     path: '/api/ai',
     access: 'viewer',
-    response: z.object({ isReady: z.boolean() }),
+    /** model 是先选好的那个，在 models 里。 */
+    response: z.object({ isReady: z.boolean(), model: z.string().nullable(), models: z.array(modelChoiceSchema) }),
   }),
   aiSettings: route({ method: 'GET', path: '/api/ai/settings', access: 'admin', response: aiSettingsSchema }),
-  /** 列出这个接口有哪些模型。不填密钥就用存着的那一把，地址要和存的时候一样。 */
-  aiModels: route({
-    method: 'POST',
-    path: '/api/ai/models',
-    access: 'admin',
-    body: z.object({ url: aiUrl, key: aiKey.optional() }),
-    response: z.object({ models: z.array(z.string()) }),
-  }),
-  /** 改接口时先试着问一句，通了才存。 */
   updateAiSettings: route({
     method: 'PATCH',
     path: '/api/ai/settings',
     access: 'admin',
-    body: z
-      .object({
-        connection: z.object({ url: aiUrl, key: aiKey.optional(), model: aiModel }),
-        /** null 表示恢复成默认的。 */
-        guide: aiGuide.nullable(),
-      })
-      .partial(),
+    /** guide 是 null 表示恢复成默认的。 */
+    body: z.object({ model: aiModel, guide: aiGuide.nullable() }).partial(),
     response: aiSettingsSchema,
   }),
+
+  providers: route({
+    method: 'GET',
+    path: '/api/ai/providers',
+    access: 'admin',
+    response: z.array(providerSchema),
+  }),
+  /** 先试着问一句，通了才存。改的时候也一样，没有动接口和模型就不用试。 */
+  addProvider: route({
+    method: 'POST',
+    path: '/api/ai/providers',
+    access: 'admin',
+    body: providerInput,
+    response: providerSchema,
+  }),
+  updateProvider: route({
+    method: 'PATCH',
+    path: '/api/ai/providers/:id',
+    access: 'admin',
+    params: byId,
+    body: providerChanges,
+    response: providerSchema,
+  }),
+  /** 密钥一起删掉。以前的用量还在。 */
+  removeProvider: route({
+    method: 'DELETE',
+    path: '/api/ai/providers/:id',
+    access: 'admin',
+    params: byId,
+    response: ok,
+  }),
+  /** 密钥改好了、充过值了，重新照常用它。 */
+  restoreProvider: route({
+    method: 'POST',
+    path: '/api/ai/providers/:id/restore',
+    access: 'admin',
+    params: byId,
+    response: providerSchema,
+  }),
+  /** 列出这个接口有哪些模型。 */
+  aiModels: route({
+    method: 'POST',
+    path: '/api/ai/models',
+    access: 'admin',
+    body: typedEndpoint,
+    response: z.object({ models: z.array(z.string()) }),
+  }),
+  /** 试着问一句，返回等了多少毫秒。什么都不存。 */
+  testProvider: route({
+    method: 'POST',
+    path: '/api/ai/test',
+    access: 'admin',
+    body: typedEndpoint.extend({ model: aiModel }),
+    response: z.object({ ms: z.int() }),
+  }),
+  modelRoutes: route({
+    method: 'GET',
+    path: '/api/ai/routes',
+    access: 'admin',
+    response: z.array(modelRouteSchema),
+  }),
+  updateModelRoute: route({
+    method: 'PATCH',
+    path: '/api/ai/routes',
+    access: 'admin',
+    body: z.object({
+      key: aiModel,
+      policy: routePolicy.optional(),
+      /** 供应商的编号，按先后排。没有写到的排在后面。 */
+      order: z.array(idSchema).max(100).optional(),
+    }),
+    response: z.array(modelRouteSchema),
+  }),
+
+  /** 用 AI 写了多少、花了多少。带着筛选，所以用 POST。 */
+  usage: route({ method: 'POST', path: '/api/usage', access: 'editor', body: usageQuery, response: usageSchema }),
+  /** 一条一条的，新的在前面。 */
+  usageTasks: route({
+    method: 'POST',
+    path: '/api/usage/tasks',
+    access: 'editor',
+    body: usageTaskQuery,
+    response: usageTasksSchema,
+  }),
+
   /**
    * 让 AI 把小故事写成分镜。不等它写完，写得怎么样看协作连接里的 state。
    * 返回写在哪一份剧本里：已经有分镜的，会另建一份。
@@ -588,6 +678,8 @@ export const api = {
     body: z.object({
       segments: segmentCount,
       note: z.string().trim().max(MAX_NOTE_LENGTH, `补充要求最多 ${MAX_NOTE_LENGTH} 个字`),
+      /** 没说就用先选好的那个。 */
+      model: aiModel.optional(),
     }),
     response: z.object({ id: idSchema }),
   }),
@@ -625,6 +717,7 @@ export const api = {
     body: z.object({
       topics: z.array(topicSchema.shape.id).min(1, '先勾上要写的选题').max(MAX_TOPICS, `一次最多写 ${MAX_TOPICS} 条`),
       segments: segmentCount,
+      model: aiModel.optional(),
     }),
     response: z.object({ ids: z.array(idSchema) }),
   }),

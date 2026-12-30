@@ -1,37 +1,50 @@
+import { api } from '@juben/contract'
 import type { Page } from '@playwright/test'
 import { expect, test } from './host.ts'
 import { openScript } from './editor.ts'
 import { small } from './samples.ts'
+import { openSettings } from './settings.ts'
 
 const bar = (page: Page) => page.getByRole('banner')
 const pages = (page: Page) => page.getByRole('navigation', { name: '设置' })
 
-test('点齿轮进设置：主机、AI 写作、版本都在里面，顶栏不再单独放', async ({ host }) => {
-  const { page } = await host.owner()
-  await page.goto('/')
+test('点齿轮进设置：供应商、写作要求、用量、主机、版本都在里面，点「返回创作」回到刚才那一页', async ({ host }) => {
+  const id = await host.script(small('甲'))
+  const { page, call } = await host.owner()
+  const { projectId } = await call(api.script, { params: { id } })
+  await page.goto(`/projects/${projectId}`)
   for (const name of ['主机', 'AI 写作', '更新', '版本'])
     await expect(bar(page).getByRole('link', { name, exact: true })).toHaveCount(0)
   await bar(page).getByRole('link', { name: '设置' }).click()
-  await expect(page.getByRole('heading', { name: '主机状态' })).toBeVisible()
-  await expect(pages(page).getByRole('link')).toHaveText(['主机', 'AI 写作', '版本'])
-  await pages(page).getByRole('link', { name: 'AI 写作' }).click()
-  await expect(page.getByRole('heading', { name: '文字 AI 接口' })).toBeVisible()
-  await expect(pages(page).getByRole('link', { name: 'AI 写作' })).toHaveAttribute('aria-current', 'page')
-  await pages(page).getByRole('link', { name: '版本' }).click()
-  await expect(page.getByRole('heading', { name: '主机现在是' })).toBeVisible()
-  await expect(page).toHaveURL(/\/settings\/version$/)
+  await expect(page.getByRole('heading', { name: '供应商', level: 1 })).toBeVisible()
+  const places = ['供应商', '智能路由', '写作要求', '飞书选题', '用量', '主机']
+  await expect(pages(page).getByRole('link')).toHaveText([...places, '主机 · 运行中', '设置'])
+  for (const name of places) {
+    await pages(page).getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+    await expect(pages(page).getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page')
+  }
+  await pages(page).getByRole('link', { name: '设置' }).click()
+  const parts = ['外观', '存储', '个人', '版本更新']
+  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(parts)
+  await pages(page).getByRole('link', { name: '版本更新' }).click()
+  await expect(page.getByRole('main').getByRole('heading', { name: '版本更新' })).toBeInViewport()
+  await page.getByRole('link', { name: '返回创作' }).click()
+  await expect(page).toHaveURL(`${host.url}/projects/${projectId}`)
 })
 
-test('编辑和只读的人也有齿轮，里面只有版本', async ({ host }) => {
+test('编辑看得到用量和自己的设置，只读的人只有自己的设置，别的地址都打不开', async ({ host }) => {
+  const seen = { editor: ['用量', '设置'], viewer: ['设置'] }
   for (const role of ['editor', 'viewer'] as const) {
     const { page } = await host.member('小林', role)
     await page.goto('/')
     await bar(page).getByRole('link', { name: '设置' }).click()
-    await expect(page.getByRole('heading', { name: '主机现在是' })).toBeVisible()
-    await expect(pages(page).getByRole('link')).toHaveText(['版本'])
-    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(['外观', '个人', '版本更新'])
+    await expect(pages(page).getByRole('link')).toHaveText([...seen[role], '外观', '个人', '版本更新'])
+    await expect(page.getByText('由管理员来更新')).toBeVisible()
     await expect(page.getByText('放更新包')).toHaveCount(0)
-    for (const path of ['/settings/host', '/settings/ai', '/host', '/ai']) {
+    const closed = ['providers', 'providers/new', 'routes', 'guide', 'topics', 'host']
+    for (const path of ['/host', '/ai', ...closed.map((name) => `/settings/${name}`)]) {
       await page.goto(path)
       await expect(page).toHaveURL(host.url + '/')
     }
@@ -40,11 +53,42 @@ test('编辑和只读的人也有齿轮，里面只有版本', async ({ host }) 
 
 test('原来的地址还能用：主机更新以后，开着的旧页面会在原来的地址刷新', async ({ host }) => {
   const { page } = await host.owner()
-  const moved = { '/host': '/settings/host', '/ai#feishu': '/settings/ai#feishu', '/upgrade': '/settings/version' }
+  const moved = {
+    '/host': '/settings/host',
+    '/ai': '/settings/guide',
+    '/ai#feishu': '/settings/topics',
+    '/upgrade': '/settings/preferences#updates',
+  }
   for (const [from, to] of Object.entries(moved)) {
     await page.goto(from)
     await expect(page).toHaveURL(host.url + to)
   }
+})
+
+test('自己改名字，成员页和别人那边都是新的；空着的、太长的不让存', async ({ host }) => {
+  const { page, call } = await host.member('小林', 'viewer')
+  await page.goto('/')
+  await openSettings(page, '设置')
+  const name = page.getByRole('textbox', { name: '显示名' })
+  const save = page.getByRole('main').getByRole('button', { name: '保存', exact: true })
+  await expect(name).toHaveValue('小林')
+  await expect(save).toHaveCount(0)
+  await name.fill('  ')
+  await save.click()
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await name.fill('林'.repeat(21))
+  await save.click()
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  expect((await call(api.me)).user.name).toBe('小林')
+
+  await name.fill('林小满')
+  await save.click()
+  await expect(page.getByText('名字改好了')).toBeVisible()
+  await expect(bar(page).getByRole('button', { name: '林小满，外观设置' })).toBeVisible()
+  await expect(save).toHaveCount(0)
+  const { page: owner } = await host.owner()
+  await owner.goto('/members')
+  await expect(owner.getByText('林小满')).toBeVisible()
 })
 
 test('外观按钮一点就在深浅之间换，刷新以后还记得；没有选过时跟着系统', async ({ host }) => {
@@ -75,6 +119,51 @@ test('外观按钮一点就在深浅之间换，刷新以后还记得；没有�
   expect(await shade()).toBe(light)
 })
 
+test('主题色：选一个马上变；改颜色先看着，离开没保存就变回去，保存了刷新还在；能另存、能删', async ({ host }) => {
+  const { page } = await host.owner()
+  const primary = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary'))
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/settings/preferences')
+  const main = page.getByRole('main')
+  const theme = (name: string) => main.getByRole('radio', { name, exact: true })
+  const lime = await primary()
+  await theme('电光紫').click()
+  await expect.poll(primary).not.toBe(lime)
+  const violet = await primary()
+  await page.reload()
+  expect(await primary()).toBe(violet)
+
+  const edit = main.getByRole('button', { name: '编辑主题' })
+  await edit.click()
+  const color = main.getByLabel('主色', { exact: true })
+  await color.fill('#ff0000')
+  await expect.poll(primary).not.toBe(violet)
+  await openSettings(page, '主机')
+  await expect.poll(primary).toBe(violet)
+
+  await openSettings(page, '设置')
+  await edit.click()
+  await color.fill('#ff0000')
+  await main.getByRole('button', { name: '另存为新主题' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('名称').fill('电光紫')
+  await expect(dialog.getByText('名称已存在')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '创建' })).toBeDisabled()
+  await dialog.getByLabel('名称').fill('大红')
+  await dialog.getByRole('button', { name: '创建' }).click()
+  await expect(theme('大红')).toBeChecked()
+  const red = await primary()
+  await page.reload()
+  expect(await primary()).toBe(red)
+
+  await edit.click()
+  await main.getByRole('button', { name: '删除' }).click()
+  await dialog.getByRole('button', { name: '删除' }).click()
+  await expect(theme('大红')).toHaveCount(0)
+  await expect(theme('青柠')).toBeChecked()
+  await expect.poll(primary).toBe(lime)
+})
+
 test('窗口最窄时、在手机上，设置的每一页都放得下', async ({ host }) => {
   const { page } = await host.owner()
   for (const [width, height] of [
@@ -82,14 +171,17 @@ test('窗口最窄时、在手机上，设置的每一页都放得下', async ({
     [375, 700],
   ] as const) {
     await page.setViewportSize({ width, height })
-    for (const path of ['host', 'ai', 'version']) {
+    for (const path of ['providers', 'providers/new', 'routes', 'guide', 'topics', 'usage', 'host', 'preferences']) {
       await page.goto(`/settings/${path}`)
-      await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible()
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
       await expect(page.getByText('正在打开…')).toHaveCount(0)
       for (const part of [page.getByRole('main'), bar(page)])
         expect(await part.evaluate((one) => one.scrollWidth - one.clientWidth), `${width} ${path}`).toBe(0)
       await expect(bar(page).getByRole('link', { name: '设置' })).toBeInViewport({ ratio: 1 })
-      for (const link of await pages(page).getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 })
+      // 手机上左边那一排挪到上面，可以左右划。
+      const here = pages(page).locator('[aria-current="page"]')
+      await here.scrollIntoViewIfNeeded()
+      await expect(here).toBeInViewport({ ratio: 1 })
     }
   }
 })

@@ -1,6 +1,6 @@
 import { api } from '@juben/contract'
 import { expect, it } from 'vitest'
-import { OWNER_KEY, startHost, tamper } from './harness.ts'
+import { OWNER_KEY, startHost, startTeam, tamper } from './harness.ts'
 
 const deviceName = '电脑'
 const codeOf = (invite: { links: string[] }) => invite.links[0]!.split('#')[1]!
@@ -119,4 +119,17 @@ it('别的网站发来的修改请求会被拒绝', async () => {
   })
   expect(forged.status).toBe(403)
   expect(await owner.call(api.members)).toHaveLength(1)
+})
+
+it('谁都能改自己的名字，别的改不了', async () => {
+  const { owner, invite } = await startTeam()
+  const zhou = await invite('小周', 'viewer')
+  const renamed = await zhou.call(api.updateMe, { body: { name: ' 周周 ', role: 'admin' } as { name: string } })
+  expect(renamed.user).toMatchObject({ name: '周周', role: 'viewer' })
+  expect(await zhou.call(api.me)).toEqual(renamed)
+  expect((await owner.call(api.members)).map(({ name, role }) => [name, role])).toEqual([
+    ['老张', 'admin'],
+    ['周周', 'viewer'],
+  ])
+  await expect(zhou.call(api.updateMe, { body: { name: '  ' } })).rejects.toMatchObject({ code: 'invalid' })
 })

@@ -17,7 +17,7 @@ import { Menu, MenuCheck, MenuItem, MenuLabel, MenuSeparator } from './ui/menu.t
  */
 export const BarEnd = ({ isCrowded = false }: { isCrowded?: boolean }) => (
   <div className="flex shrink-0 items-center gap-1">
-    <UpgradeButton />
+    <UpgradeButton isCrowded={isCrowded} />
     <div className={cn('flex gap-1', isCrowded && 'max-xl:hidden')}>
       <ThemeButton />
       <SettingsLink />

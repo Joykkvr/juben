@@ -17,8 +17,8 @@ export function feishuRoutes(app: App, { db, feishu, topics }: Services): void {
 
   mount(app, api.topics, () => topics.list())
 
-  mount(app, api.writeTopics, async ({ params, body, session }) => {
+  mount(app, api.writeTopics, async ({ params, body: { topics: ids, ...how }, session }) => {
     await requireProject(db, params.id)
-    return { ids: await topics.write(session.user, params.id, body.topics, body.segments) }
+    return { ids: await topics.write(session.user, params.id, ids, how) }
   })
 }

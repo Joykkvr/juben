@@ -38,3 +38,17 @@ export function formatDay(iso: string, now = new Date()): string {
 
 /** 「今天 09:05」「12月28日 03:00」。 */
 export const formatMoment = (iso: string): string => `${formatDay(iso)} ${formatClock(new Date(iso))}`
+
+const yuan = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** 花了多少钱：「¥12.34」。写一份常常只要几分钱，不到一分的也要看得出花了。 */
+export const formatCost = (cost: number): string => (cost > 0 && cost < 0.01 ? '不到 ¥0.01' : `¥${yuan.format(cost)}`)
+/** 单价：「¥4」「¥0.5」。 */
+export const formatPrice = (price: number): string => `¥${Number(price.toFixed(4))}`
+
+/** 「48 秒」「2 分 5 秒」。 */
+export function formatSeconds(seconds: number): string {
+  const whole = Math.round(seconds)
+  if (whole < 60) return `${whole} 秒`
+  const rest = whole % 60
+  return `${Math.floor(whole / 60)} 分${rest ? ` ${rest} 秒` : ''}`
+}

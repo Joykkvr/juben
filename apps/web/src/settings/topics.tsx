@@ -2,19 +2,18 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { api, feishuAppId, feishuSecret, feishuTable, TOPIC_DAYS } from '@juben/contract'
 import type { FeishuSettings } from '@juben/contract'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
+import { Link } from 'wouter'
 import { ListState } from '@/components/shell.tsx'
 import { TriedForm } from '@/components/tried-form.tsx'
 import { Field, Input } from '@/components/ui/input.tsx'
+import { useAi } from '@/lib/ai.ts'
 import { call, useAction } from '@/lib/api.ts'
-import { AI_HREF } from '@/lib/hrefs.ts'
-
-/** 从项目页点「飞书选题」过来填的，直接到这一段。 */
-const ID = 'feishu'
-export const FEISHU_HREF = `${AI_HREF}#${ID}`
+import { PROVIDERS_HREF, TOPICS_HREF } from '@/lib/hrefs.ts'
+import { SettingsLayout } from './layout.tsx'
 
 const NOTHING = `已经保存，但最近 ${TOPIC_DAYS} 天一条选题都没有读到`
 /** 开了高级权限的表格，只给「可阅读」时不报错，只是一行都读不到。 */
@@ -22,25 +21,19 @@ export const WHY_NOTHING =
   '要是表格里明明有，多半是它开了高级权限：在表格的「添加文档应用」那里，把这个应用改成「可管理」'
 
 /** 管理员在这里填热点机器人的飞书表格。 */
-export function FeishuSource({ hasAi }: { hasAi: boolean }) {
+export function TopicSourcePage() {
   const settings = useQuery({ queryKey: ['feishu', 'settings'], queryFn: () => call(api.feishuSettings) })
   return (
-    <section id={ID} className="mt-8">
-      <h2 className="mb-1 font-medium">飞书选题</h2>
+    <SettingsLayout href={TOPICS_HREF}>
       <ListState query={settings} isEmpty={false} empty={null}>
-        {settings.data && <Table settings={settings.data} hasAi={hasAi} />}
+        {settings.data && <Table settings={settings.data} />}
       </ListState>
-    </section>
+    </SettingsLayout>
   )
 }
 
-interface TableProps {
-  settings: FeishuSettings
-  /** 文字 AI 接口填好了没有。 */
-  hasAi: boolean
-}
-
-function Table({ settings: { appId, table, hasSecret }, hasAi }: TableProps) {
+function Table({ settings: { appId, table, hasSecret } }: { settings: FeishuSettings }) {
+  const ai = useAi()
   const form = useForm({
     resolver: zodResolver(
       z.object({
@@ -58,9 +51,6 @@ function Table({ settings: { appId, table, hasSecret }, hasAi }: TableProps) {
   const [isEmpty, setIsEmpty] = useState(false)
   const anew = { onChange: () => setIsEmpty(false) }
   const saving = useAction()
-  useEffect(() => {
-    if (location.hash === `#${ID}`) document.getElementById(ID)!.scrollIntoView()
-  }, [])
 
   const save = form.handleSubmit(({ secret, ...rest }) =>
     saving.run(async () => {
@@ -74,13 +64,22 @@ function Table({ settings: { appId, table, hasSecret }, hasAi }: TableProps) {
   )
 
   return (
-    <>
-      <p className="mb-3 text-[13px] text-muted-foreground">
+    <div className="max-w-[880px] space-y-4">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         {!hasSecret && (table ? 'App Secret 要重新填。' : '还没有填。')}
-        填好以后，编辑在项目里点「飞书选题」，就能看到热点机器人最近 {TOPIC_DAYS} 天选的题，勾上就让 AI 接着写。
-        {!hasAi && '上面的文字 AI 接口也要填好，才看得到。'}Plume 只看这张表格，不往里写。
+        填好以后，编辑在项目里点「飞书选题」，就能看到热点机器人最近 {TOPIC_DAYS} 天选的题，勾上就让 AI 接着写。 Plume
+        只看这张表格，不往里写。
+        {ai.data?.isReady === false && (
+          <span className="text-warning">
+            还要先加一家
+            <Link href={PROVIDERS_HREF} className="mx-0.5 underline">
+              供应商
+            </Link>
+            ，才能让 AI 写。
+          </span>
+        )}
       </p>
-      <details open={!hasSecret} className="mb-3 text-[13px] leading-relaxed">
+      <details open={!hasSecret} className="text-[13px] leading-relaxed">
         <summary className="cursor-pointer">下面这三样在哪里找（只用做一次）</summary>
         <Steps />
       </details>
@@ -127,7 +126,7 @@ function Table({ settings: { appId, table, hasSecret }, hasAi }: TableProps) {
           </p>
         )}
       </TriedForm>
-    </>
+    </div>
   )
 }
 
