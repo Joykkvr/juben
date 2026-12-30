@@ -30,7 +30,7 @@ export function MembersPage() {
   const [invite, setInvite] = useState<Invite | null>(null)
   return (
     <Shell
-      title="成员"
+      title="团队"
       actions={
         <Button variant="primary" onClick={() => setAdding(true)}>
           <Icon icon={Add01Icon} />

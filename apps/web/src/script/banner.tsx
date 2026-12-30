@@ -31,7 +31,7 @@ export function Banner({ opened }: { opened: Opened }) {
   )
 }
 
-/** 剧本被删除或读不出来时，盖住整个页面。 */
+/** 剧本被删除或读不出来时，盖住导航栏下面的整页。 */
 export function Unavailable({ opened }: { opened: Opened }) {
   const phase = useStore(opened.session.store, (state) => state.phase)
   if (phase !== 'gone' && phase !== 'broken') return null

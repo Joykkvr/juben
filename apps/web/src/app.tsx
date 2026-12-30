@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import { Redirect, Route, Switch, useLocation } from 'wouter'
 import { Asker } from './components/ask.tsx'
+import { NavBar } from './components/nav-bar.tsx'
 import { Notice } from './components/notice.tsx'
 import { Button } from './components/ui/button.tsx'
 import { messageOf, queryClient, useMe } from './lib/api.ts'
@@ -64,34 +65,37 @@ function SignedIn() {
     const isAdmin = role === 'admin'
     return (
       <MeContext value={me.data}>
-        <Switch>
-          <Route path="/" component={ProjectsPage} />
-          <Route path="/projects/:id">{({ id }) => <ScriptsPage key={id} projectId={id} />}</Route>
-          <Route path="/scripts/:id">{({ id }) => <ScriptPage key={id} scriptId={id} />}</Route>
-          <Route path="/works" component={WorksPage} />
-          {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
-          {isAdmin && <Route path="/members" component={MembersPage} />}
-          {isAdmin && <Route path={hrefs.PROVIDERS_HREF} component={ProvidersPage} />}
-          {isAdmin && <Route path={hrefs.ADD_PROVIDER_HREF} component={AddProviderPage} />}
-          {isAdmin && <Route path={hrefs.ROUTES_HREF} component={RoutesPage} />}
-          {isAdmin && <Route path={hrefs.GUIDE_HREF} component={GuidePage} />}
-          {role !== 'viewer' && <Route path={hrefs.USAGE_HREF} component={UsagePage} />}
-          {isAdmin && <Route path={hrefs.HOST_HREF} component={HostPage} />}
-          {isAdmin && <Route path={hrefs.PLUGINS_HREF} component={PluginsPage} />}
-          <Route path={hrefs.PREFERENCES_HREF} component={PreferencesPage} />
-          <Route path="/settings">
-            <Redirect to={isAdmin ? hrefs.PROVIDERS_HREF : hrefs.PREFERENCES_HREF} replace />
-          </Route>
-          {isAdmin &&
-            ['/host', '/ai', '/upgrade', '/settings/topics'].map((from) => (
-              <Route key={from} path={from}>
-                <Redirect to={MOVED[from + location.hash] ?? MOVED[from]!} replace />
-              </Route>
-            ))}
-          <Route>
-            <Redirect to="/" replace />
-          </Route>
-        </Switch>
+        <div className="flex h-full flex-col">
+          <NavBar />
+          <Switch>
+            <Route path="/" component={ProjectsPage} />
+            <Route path="/projects/:id">{({ id }) => <ScriptsPage key={id} projectId={id} />}</Route>
+            <Route path="/scripts/:id">{({ id }) => <ScriptPage key={id} scriptId={id} />}</Route>
+            <Route path="/works" component={WorksPage} />
+            {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
+            {isAdmin && <Route path="/members" component={MembersPage} />}
+            {isAdmin && <Route path={hrefs.PROVIDERS_HREF} component={ProvidersPage} />}
+            {isAdmin && <Route path={hrefs.ADD_PROVIDER_HREF} component={AddProviderPage} />}
+            {isAdmin && <Route path={hrefs.ROUTES_HREF} component={RoutesPage} />}
+            {isAdmin && <Route path={hrefs.GUIDE_HREF} component={GuidePage} />}
+            {role !== 'viewer' && <Route path={hrefs.USAGE_HREF} component={UsagePage} />}
+            {isAdmin && <Route path={hrefs.HOST_HREF} component={HostPage} />}
+            {isAdmin && <Route path={hrefs.PLUGINS_HREF} component={PluginsPage} />}
+            <Route path={hrefs.PREFERENCES_HREF} component={PreferencesPage} />
+            <Route path="/settings">
+              <Redirect to={isAdmin ? hrefs.PROVIDERS_HREF : hrefs.PREFERENCES_HREF} replace />
+            </Route>
+            {isAdmin &&
+              ['/host', '/ai', '/upgrade', '/settings/topics'].map((from) => (
+                <Route key={from} path={from}>
+                  <Redirect to={MOVED[from + location.hash] ?? MOVED[from]!} replace />
+                </Route>
+              ))}
+            <Route>
+              <Redirect to="/" replace />
+            </Route>
+          </Switch>
+        </div>
       </MeContext>
     )
   }

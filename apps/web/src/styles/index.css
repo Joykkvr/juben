@@ -4,14 +4,31 @@
 @import './editor.css';
 @import './settings.css';
 
-/*
- * 左右滑的一行，右边还有时，边上有一道阴影。滑到头，跟着内容走的那块底色正好把它盖住。
- * 阴影往里收 1 像素：高清屏上，那块底色盖不到最边上的半个像素，会露出一条细线。
- */
-@utility shade-more {
-  background:
-    linear-gradient(to left, var(--panel) 60%, transparent) right / 2rem 100% no-repeat local,
-    linear-gradient(to left, var(--input), transparent) right 1px center / 1rem calc(100% - 2px) no-repeat;
+/* 导航栏里选中那一项的底，从 Atelier 搬过来的。 */
+@utility nav-pill {
+  border: 1px solid var(--border);
+  border-top-color: var(--pill-top);
+  border-bottom-color: var(--pill-bottom);
+  background: var(--pill);
+  box-shadow: 0 1px 2px var(--pill-shadow);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(
+      from 270deg,
+      transparent,
+      var(--pill-shine) 90deg,
+      transparent 180deg,
+      var(--pill-shine) 270deg,
+      transparent
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
 }
 
 @layer base {

@@ -49,7 +49,7 @@ const STEPS = {
   },
 }
 
-/** 顶栏上的提交批准、撤回、批准、退回草稿，按状态和身份显示。用状态当 key：别人先改了状态，开着的确认就关掉。 */
+/** 剧本那一栏里的提交批准、撤回、批准、退回草稿，按状态和身份显示。用状态当 key：别人先改了状态，开着的确认就关掉。 */
 export function Review({ scriptId, opened, outline, onJump }: ReviewProps) {
   const { phase, online, canEdit, status, ai } = useStore(opened.session.store)
   const isAdmin = useSignedIn().user.role === 'admin'

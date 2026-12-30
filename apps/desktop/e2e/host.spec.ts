@@ -81,7 +81,7 @@ test('主机意外退出会自动重新启动；反复出错就停下来说明�
     await expect.poll(isUp).toBe(true)
   }
   // 窗口没有重新加载，页面自己接着用。
-  await page.getByRole('link', { name: '成员' }).click()
+  await page.getByRole('link', { name: '团队' }).click()
   await expect(page.getByText('老张').first()).toBeVisible()
   expect(await computer.read('asked')).toEqual([])
 

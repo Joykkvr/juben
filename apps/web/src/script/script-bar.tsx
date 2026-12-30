@@ -14,7 +14,6 @@ import { z } from 'zod'
 import { useStore } from 'zustand'
 import { ask } from '@/components/ask.tsx'
 import { Avatar } from '@/components/avatar.tsx'
-import { BarEnd } from '@/components/bar-end.tsx'
 import { StatusTag } from '@/components/status-tag.tsx'
 import { Button, WideOnly } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
@@ -39,7 +38,7 @@ const targetText = z
   .string()
   .refine((text) => targetSeconds.safeParse(parseSeconds(text)).success, '请填 0.1 到 600 之间的秒数')
 
-export interface TopBarProps extends ReviewProps {
+export interface ScriptBarProps extends ReviewProps {
   view: View
   onView: (view: View) => void
   panel: Panel | null
@@ -48,7 +47,8 @@ export interface TopBarProps extends ReviewProps {
   commentCount: number
 }
 
-export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }: TopBarProps) {
+/** 剧本自己的一栏，在导航栏下面。手机上放不下，左右划。 */
+export function ScriptBar({ view, onView, panel, onPanel, commentCount, ...review }: ScriptBarProps) {
   const { scriptId, opened } = review
   const state = useStore(opened.session.store)
   const { status, title, defaultTarget } = state
@@ -81,13 +81,16 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
   })
 
   return (
-    <header className="flex h-13 shrink-0 items-center gap-3 border-b bg-panel px-3">
+    <section
+      aria-label="剧本"
+      className="flex h-13 shrink-0 items-center gap-3 border-y bg-panel px-3 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0"
+    >
       <Button asChild variant="ghost" size="icon">
         <Link href={script.data ? `/projects/${script.data.projectId}` : '/'} aria-label="回到剧本列表">
           <Icon icon={ArrowLeft01Icon} />
         </Link>
       </Button>
-      <h1 className="max-w-72 truncate font-semibold" title={title}>
+      <h1 className="max-w-72 truncate font-semibold max-md:max-w-32" title={title}>
         {title}
       </h1>
       {status && <StatusTag status={status} />}
@@ -147,9 +150,8 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
             <MenuItem onSelect={retarget}>每格默认 {formatSeconds(defaultTarget)} 秒…</MenuItem>
           </Menu>
         )}
-        <BarEnd isCrowded />
       </div>
-    </header>
+    </section>
   )
 }
 

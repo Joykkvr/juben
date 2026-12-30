@@ -49,7 +49,7 @@ export function UpgradeProgress() {
   )
 }
 
-/** 什么都不显示，进度在顶栏上。主机开始装了，才盖住窗口。 */
+/** 什么都不显示，进度在导航栏上。主机开始装了，才盖住窗口。 */
 function WaitForDownload({ from }: { from: string }) {
   const { data } = useUpgrade()
   useEffect(() => {

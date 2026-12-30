@@ -74,7 +74,7 @@ try {
     shell.postMessage({ t: 'ready', port: server.port, ownerKey })
   } else {
     console.log(`在这台电脑上打开：http://127.0.0.1:${server.port}/owner#${ownerKey}`)
-    console.log('同事加入：打开上面的链接后，在「成员」页生成邀请链接')
+    console.log('同事加入：打开上面的链接后，在「团队」页生成邀请链接')
   }
 } catch (error) {
   const failure = error as NodeJS.ErrnoException

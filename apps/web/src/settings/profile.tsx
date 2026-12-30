@@ -33,7 +33,7 @@ export function Profile() {
         <Row
           label={
             <label htmlFor="profile-name">
-              显示名 <span className="ml-2 text-xs text-muted-foreground">同事在剧本、评论和成员里看到的名字</span>
+              显示名 <span className="ml-2 text-xs text-muted-foreground">同事在剧本、评论和「团队」页看到的名字</span>
             </label>
           }
           notes={

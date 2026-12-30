@@ -1,5 +1,5 @@
 import { api } from '@juben/contract'
-import { openScript } from './editor.ts'
+import { openScript, scriptBar } from './editor.ts'
 import { expect, OWNER_KEY, test } from './host.ts'
 import { small } from './samples.ts'
 
@@ -12,7 +12,7 @@ test('第一次设置团队，邀请同事，同事打开链接就进来', async
   await owner.getByLabel('你的名字').fill('老张')
   await owner.getByRole('button', { name: '开始使用' }).click()
 
-  await owner.getByRole('link', { name: '成员' }).click()
+  await owner.getByRole('link', { name: '团队' }).click()
   await owner.getByRole('button', { name: '邀请成员' }).click()
   await owner.getByLabel('名字').fill('小林')
   await owner.getByRole('button', { name: '生成邀请链接' }).click()
@@ -67,7 +67,7 @@ test('主机就是这台电脑时，断了网也照样能用', async ({ host }) 
   await expect(page.getByRole('link', { name: /断网时建的/ })).toBeVisible()
 })
 
-test('窗口窄、一起写的人多，顶栏也放得下', async ({ host }) => {
+test('窗口窄、一起写的人多，两栏都放得下', async ({ host }) => {
   const id = await host.script(small('甲'), '第一季第三集之小猫丁和朋友们坐火车去很远的海边看日出')
   const { page } = await host.owner()
   const others = await Promise.all(['小林', '阿青', '小陈', '老李', '阿紫'].map((name) => host.member(name)))
@@ -78,9 +78,10 @@ test('窗口窄、一起写的人多，顶栏也放得下', async ({ host }) => 
   await Promise.all([page, ...others.map((other) => other.page)].map((one) => openScript(one, id)))
   await expect(page.getByLabel(/^在线/)).toContainText('+2')
   await page.setViewportSize({ width: 1100, height: 760 })
-  const bar = page.getByRole('banner')
-  expect(await bar.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0)
+  const [top, bar] = [page.getByRole('banner'), scriptBar(page)]
+  for (const one of [top, bar]) expect(await one.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0)
   expect((await bar.getByRole('heading').boundingBox())!.width).toBeGreaterThan(120)
-  for (const name of ['评论', '版本', '导出', '提交批准', '更新到 99.10.10'])
+  await expect(top.getByRole('button', { name: '更新到 99.10.10' })).toBeInViewport({ ratio: 1 })
+  for (const name of ['评论', '版本', '导出', '提交批准'])
     await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
 })

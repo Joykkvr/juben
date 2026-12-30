@@ -13,7 +13,7 @@ import { Field, Input } from '@/components/ui/input.tsx'
 import { call, messageOf, queryClient, request, useAction, useMe } from '@/lib/api.ts'
 import { plume, viaShell } from '@/lib/plume.ts'
 
-/** 给这台电脑起个默认名字，管理员在成员页靠它认是哪台。 */
+/** 给这台电脑起个默认名字，管理员在「团队」页靠它认是哪台。 */
 function guessDevice(agent = navigator.userAgent): string {
   const system = agent.includes('Windows') ? 'Windows' : agent.includes('Mac') ? 'Mac' : '其他电脑'
   if (plume) return `${system} 上的 Plume`
@@ -56,7 +56,7 @@ export function NotJoined() {
   )
   return (
     <Notice title="这台电脑还没有加入">
-      <p className="text-muted-foreground">请管理员在「成员」页给你发一个邀请链接，粘贴到这里。</p>
+      <p className="text-muted-foreground">请管理员在「团队」页给你发一个邀请链接，粘贴到这里。</p>
       <form className="grid w-full gap-4" onSubmit={submit}>
         <Field label="邀请链接" error={form.formState.errors.link?.message}>
           {(props) => <Input {...props} {...form.register('link')} autoFocus />}

@@ -3,6 +3,8 @@ import type { Locator, Page } from '@playwright/test'
 import type { Host } from './host.ts'
 
 export const editorOf = (page: Page): Locator => page.locator('.script-editor')
+/** 剧本自己的一栏，在导航栏下面：剧本名、三个视图、评论、导出、批准。 */
+export const scriptBar = (page: Page): Locator => page.getByRole('region', { name: '剧本', exact: true })
 
 type View = 'script' | 'table' | 'board'
 

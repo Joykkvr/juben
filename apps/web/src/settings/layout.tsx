@@ -11,7 +11,7 @@ import {
 import type { IconSvgElement } from '@hugeicons/react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useLocation } from 'wouter'
+import { Link, useLocation, useSearch } from 'wouter'
 import { Frame } from '@/components/shell.tsx'
 import { Help } from '@/components/ui/hint.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
@@ -54,9 +54,10 @@ const GROUPS: { label: string; items: Item[] }[] = [
 let lastPlace = '/'
 export function useLastPlace(): void {
   const [path] = useLocation()
+  const search = useSearch()
   useEffect(() => {
-    if (!path.startsWith('/settings')) lastPlace = path
-  }, [path])
+    if (!path.startsWith('/settings')) lastPlace = search ? `${path}?${search}` : path
+  }, [path, search])
 }
 
 const NavItem = ({ href, label, icon, isOpen }: Item & { isOpen: boolean }) => (

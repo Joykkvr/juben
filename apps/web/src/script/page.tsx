@@ -34,8 +34,8 @@ import { isEditable, ScriptSession } from './session.ts'
 import { AiNotice } from './storyboard.tsx'
 import { TableHead } from './table-head.tsx'
 import { BatchBar, BlockMenu, ColumnMenu, EditTools, SegmentTabs } from './tools.tsx'
-import { TopBar, VIEWS } from './top-bar.tsx'
-import type { Panel, TopBarProps, View } from './top-bar.tsx'
+import { ScriptBar, VIEWS } from './script-bar.tsx'
+import type { Panel, ScriptBarProps, View } from './script-bar.tsx'
 
 const EMPTY: Outline = { segments: [], segmentCount: 0, shotCount: 0, totalTenths: 0 }
 
@@ -139,7 +139,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
   const shot = outline.segments.flatMap(({ shots }) => shots).find((item) => item.id === imagesOf)
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       {opened ? (
         <Chrome
           opened={opened}
@@ -154,7 +154,7 @@ export function ScriptPage({ scriptId }: { scriptId: string }) {
           kinds={kinds}
         />
       ) : (
-        <div className="h-24 border-b bg-panel" />
+        <div className="h-24 border-y bg-panel" />
       )}
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
@@ -244,11 +244,11 @@ function addImages(editor: ScriptEditor, shotId: string, files: File[]): void {
   toast.promise(work, { loading: `正在上传 ${files.length} 张参考图…`, success: '参考图放好了', error: messageOf })
 }
 
-interface ChromeProps extends TopBarProps {
+interface ChromeProps extends ScriptBarProps {
   kinds: readonly FieldKind[]
 }
 
-/** 正文上面的几行：顶栏、提示、格标签和工具。 */
+/** 正文上面的几行：剧本自己的一栏、提示、格标签和工具。 */
 function Chrome({ kinds, ...bar }: ChromeProps) {
   const { opened, view, outline } = bar
   const state = useStore(opened.session.store)
@@ -260,7 +260,7 @@ function Chrome({ kinds, ...bar }: ChromeProps) {
   }
   return (
     <>
-      <TopBar {...bar} />
+      <ScriptBar {...bar} />
       <Banner opened={opened} />
       <AiNotice opened={opened} onJump={bar.onJump} />
       <div className="flex h-11 shrink-0 items-center gap-2 border-b bg-panel px-3">

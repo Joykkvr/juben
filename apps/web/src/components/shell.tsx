@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useRoute } from 'wouter'
 import { cn } from '@/lib/cn.ts'
@@ -8,29 +8,6 @@ import { PREFERENCES_HREF, STORAGE_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { isHalfDone, isOutdated, reloadFor } from '@/lib/version.ts'
 import { useUpgrade } from '@/upgrade/upgrade.ts'
-import { BarEnd } from './bar-end.tsx'
-import { Wordmark } from './brand.tsx'
-
-function NavLink({ href, pattern, children }: { href: string; pattern: string; children: string }) {
-  const [active] = useRoute(pattern)
-  const link = useRef<HTMLAnchorElement>(null)
-  // 手机上一行放不下，现在这一项可能在右边看不见的地方。
-  useEffect(() => {
-    if (active) link.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [active])
-  return (
-    <Link
-      ref={link}
-      href={href}
-      className={cn(
-        'shrink-0 rounded-md px-3 py-1.5 text-sm hover:bg-secondary',
-        active ? 'font-medium' : 'text-muted-foreground',
-      )}
-    >
-      {children}
-    </Link>
-  )
-}
 
 interface ShellProps {
   title: ReactNode
@@ -56,7 +33,7 @@ function BackupNotice() {
   const damaged = last?.damagedScripts ?? []
   if (!failure && damaged.length === 0) return null
   return (
-    <p role="status" className="shrink-0 border-b bg-panel px-4 py-2 text-[13px] wrap-anywhere">
+    <p role="status" className="shrink-0 border-y bg-panel px-4 py-2 text-[13px] wrap-anywhere">
       {failure ? (
         <>
           <span className="text-destructive">备份没有做成：{failure.reason}</span>
@@ -72,47 +49,19 @@ function BackupNotice() {
   )
 }
 
-/** 除剧本页以外共用的顶栏。剧本页自己排版，不用它。 */
+/** 除剧本页以外共用的：主机更新了换成新页面，备份出了问题提醒管理员。 */
 export function Frame({ children }: { children: ReactNode }) {
-  const { user, teamName } = useSignedIn()
+  const { role } = useSignedIn().user
   useFreshPage()
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-13 shrink-0 items-center gap-1 border-b bg-panel px-4">
-        <Wordmark />
-        <span className="mr-2 max-w-60 truncate border-l pl-3 text-[13px] text-muted-foreground max-sm:hidden">
-          {teamName}
-        </span>
-        {/* 窗口窄时左右滑。留一圈空，不然键盘选中的框会被切掉。 */}
-        <nav className="shade-more flex min-w-0 gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
-          <NavLink href="/" pattern="/">
-            项目
-          </NavLink>
-          <NavLink href="/works" pattern="/works">
-            成品
-          </NavLink>
-          {user.role !== 'viewer' && (
-            <NavLink href="/trash" pattern="/trash">
-              回收站
-            </NavLink>
-          )}
-          {user.role === 'admin' && (
-            <NavLink href="/members" pattern="/members">
-              成员
-            </NavLink>
-          )}
-        </nav>
-        <div className="ml-auto pl-2">
-          <BarEnd />
-        </div>
-      </header>
-      {user.role === 'admin' && <BackupNotice />}
+    <>
+      {role === 'admin' && <BackupNotice />}
       {children}
-    </div>
+    </>
   )
 }
 
-/** 列表页的外框：顶栏下面是标题和内容。 */
+/** 列表页的外框：标题和内容。 */
 export const Shell = ({ title, actions, children }: ShellProps) => (
   <Frame>
     <main className="min-h-0 flex-1 overflow-auto">

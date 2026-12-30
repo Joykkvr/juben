@@ -222,7 +222,7 @@ function becomeHost(directory: string): void {
 async function joinHost(text: string): Promise<void> {
   const invite = findInvite(text)
   const url = findAddress(invite ?? text)
-  if (!url) throw new Error('这不是邀请链接。请管理员在「成员」页发一个，整条粘贴进来。')
+  if (!url) throw new Error('这不是邀请链接。请管理员在「团队」页发一个，整条粘贴进来。')
   save({ use: { as: 'member', url, hostId: await askHostId(url) } })
   window.load(invite ?? url)
 }

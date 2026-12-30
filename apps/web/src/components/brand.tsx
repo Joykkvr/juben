@@ -1,8 +1,11 @@
-/** 字标，和 Atelier 同一款衬线字。只用到五个字母，存成图形就不用带字体；做成镂空，颜色跟着文字走。 */
-export const Wordmark = () => (
+/** 羽毛和字标，字标和 Atelier 同一款衬线字。都是镂空的图形，颜色跟着文字走，也不用带字体。 */
+export const Brand = () => (
   <span
     role="img"
     aria-label="Plume"
-    className="mr-3 h-5 w-14.5 shrink-0 bg-foreground mask-[url(/wordmark.svg)] mask-contain mask-center mask-no-repeat"
-  />
+    className="flex items-center gap-2 *:bg-current *:mask-contain *:mask-center *:mask-no-repeat"
+  >
+    <span className="size-6 mask-[url(/mark.svg)]" />
+    <span className="h-4.5 w-13.25 mask-[url(/wordmark.svg)]" />
+  </span>
 )

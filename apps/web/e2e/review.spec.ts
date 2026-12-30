@@ -1,6 +1,6 @@
 import { api } from '@juben/contract'
 import type { Page } from '@playwright/test'
-import { caret, cell, editorOf, openScript, openTogether, same, shotAt, textOf } from './editor.ts'
+import { caret, cell, editorOf, openScript, openTogether, same, scriptBar, shotAt, textOf } from './editor.ts'
 import { expect, test } from './host.ts'
 import { small } from './samples.ts'
 
@@ -22,15 +22,14 @@ const UNFINISHED = `## A · 开头
 **1（15s）**
 灯灭了。`
 
-const top = (page: Page) => page.getByRole('banner')
-const button = (page: Page, name: string) => top(page).getByRole('button', { name, exact: true })
+const button = (page: Page, name: string) => scriptBar(page).getByRole('button', { name, exact: true })
 const asking = (page: Page) => page.getByRole('dialog')
 const confirm = (page: Page, name: string) => asking(page).getByRole('button', { name, exact: true }).click()
 const said = (page: Page, words: string) =>
   expect(page.locator('[data-sonner-toast]', { hasText: words })).toBeVisible()
 
 async function expectStatus(pages: Page[], status: string): Promise<void> {
-  for (const page of pages) await expect(top(page).getByText(status, { exact: true })).toBeVisible()
+  for (const page of pages) await expect(scriptBar(page).getByText(status, { exact: true })).toBeVisible()
 }
 
 test('提交前列出没写完的地方和正在写的人，点一条跳过去；提交后还能写，也能撤回', async ({ host }) => {

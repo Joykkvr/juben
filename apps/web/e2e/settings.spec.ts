@@ -67,7 +67,7 @@ test('原来的地址还能用：主机更新以后，开着的旧页面会在�
   }
 })
 
-test('自己改名字，成员页和别人那边都是新的；空着的、太长的不让存', async ({ host }) => {
+test('自己改名字，「团队」页和别人那边都是新的；空着的、太长的不让存', async ({ host }) => {
   const { page, call } = await host.member('小林', 'viewer')
   await page.goto('/')
   await openSettings(page, '设置')

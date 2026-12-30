@@ -11,20 +11,17 @@ import { Button } from './ui/button.tsx'
 import { Icon } from './ui/icon.tsx'
 import { Menu, MenuCheck, MenuItem, MenuLabel, MenuSeparator } from './ui/menu.tsx'
 
-/**
- * 顶栏最右边的几样：有新版时的更新按钮、外观、设置、自己的头像。
- * 剧本页的顶栏挤，窗口窄时放不下外观和设置：外观在头像的菜单里也能换，设置回到列表页再进。
- */
-export const BarEnd = ({ isCrowded = false }: { isCrowded?: boolean }) => (
-  <div className="flex shrink-0 items-center gap-1">
-    <UpgradeButton isCrowded={isCrowded} />
-    <div className={cn('flex gap-1', isCrowded && 'max-xl:hidden')}>
-      <ThemeButton />
-      <SettingsLink />
-    </div>
+/** 导航栏最右边的几样：有新版时的更新按钮、外观、设置、自己的头像。 */
+export const BarEnd = () => (
+  <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2">
+    <UpgradeButton />
+    <ThemeButton />
+    <SettingsLink />
     <UserMenu />
   </div>
 )
+
+const ROUND = 'size-10 rounded-full bg-glass hover:bg-secondary/60'
 
 /** 一点就在深浅之间换，图标是点了以后的样子。 */
 function ThemeButton() {
@@ -36,7 +33,7 @@ function ThemeButton() {
       size="icon"
       aria-label={label}
       title={label}
-      className="text-muted-foreground hover:text-foreground"
+      className={cn(ROUND, 'text-muted-foreground hover:text-foreground')}
       onClick={() => usePreferences.setState({ theme: isDark ? 'light' : 'dark' })}
     >
       <Icon icon={isDark ? Sun03Icon : Moon02Icon} size={18} stroke={1.5} />
@@ -51,7 +48,7 @@ function SettingsLink() {
       asChild
       variant="ghost"
       size="icon"
-      className={cn(isOpen ? 'bg-secondary' : 'text-muted-foreground hover:text-foreground')}
+      className={cn(ROUND, isOpen ? 'ring-1 ring-border' : 'text-muted-foreground hover:text-foreground')}
     >
       <Link href="/settings" aria-label="设置" title="设置">
         <Icon icon={Settings02Icon} size={18} stroke={1.5} />
@@ -63,18 +60,26 @@ function SettingsLink() {
 const THEMES = { system: '跟随系统', light: '浅色', dark: '深色' } as const
 
 function UserMenu() {
-  const { user } = useSignedIn()
+  const { user, teamName } = useSignedIn()
   const theme = usePreferences((state) => state.theme)
   const { run } = useAction()
   return (
     <Menu
       trigger={
-        <button type="button" aria-label={`${user.name}，外观设置`} className="ml-1.5 rounded-full">
+        <button
+          type="button"
+          aria-label={`${user.name}，外观设置`}
+          className="grid size-10 place-items-center rounded-full"
+        >
           <Avatar person={user} />
         </button>
       }
     >
-      <MenuLabel>{user.name} · 外观</MenuLabel>
+      <MenuLabel>
+        {user.name} · 团队「{teamName}」
+      </MenuLabel>
+      <MenuSeparator />
+      <MenuLabel>外观</MenuLabel>
       {(Object.keys(THEMES) as (keyof typeof THEMES)[]).map((name) => (
         <MenuCheck key={name} checked={theme === name} onCheckedChange={() => usePreferences.setState({ theme: name })}>
           {THEMES[name]}

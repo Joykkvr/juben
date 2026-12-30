@@ -31,7 +31,7 @@ async function answerFor(page: Page, first: Upgrade) {
   })
   return fake
 }
-/** 顶栏上的更新按钮，正在下载时是进度。 */
+/** 导航栏上的更新按钮，正在下载时是进度。 */
 const arrow = (page: Page) => page.getByRole('banner').locator('[data-upgrade]')
 
 const versionOf = async (host: Host) => (await (await host.owner()).call(api.upgrade)).version
@@ -96,8 +96,8 @@ test('管理员点更新：没换成时说明原因，可以再试；换好以�
   // 主机给的页面还是旧的，也只刷新这一次，不会一直刷新下去。
   let loads = 0
   page.on('load', () => loads++)
-  await page.getByRole('link', { name: '成员' }).click()
-  await expect(page.getByRole('heading', { name: '成员' })).toBeVisible()
+  await page.getByRole('link', { name: '团队' }).click()
+  await expect(page.getByRole('heading', { name: '团队' })).toBeVisible()
   await page.waitForTimeout(500)
   expect(loads).toBe(0)
 })

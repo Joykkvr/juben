@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { api } from '@juben/contract'
 import type { Page } from '@playwright/test'
 import { modelOf, refuses, says } from '../../server/test/fake-ai.ts'
-import { caret, editorOf, inputMethod, openScript, textOf } from './editor.ts'
+import { caret, editorOf, inputMethod, openScript, scriptBar, textOf } from './editor.ts'
 import { addAi, held, test, written } from './fakes.ts'
 import type { FakeAi } from './fakes.ts'
 import { expect } from './host.ts'
@@ -37,7 +37,7 @@ const guideOn = (page: Page) => {
   }
 }
 
-const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'AI 写分镜' })
+const button = (page: Page) => scriptBar(page).getByRole('button', { name: 'AI 写分镜' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'AI 写分镜' })
 const writing = (page: Page) => page.getByRole('status').filter({ hasText: 'AI 正在写' })
 const start = async (page: Page) => {
@@ -171,7 +171,7 @@ test.describe('在剧本里写', () => {
     await openScript(lin.page, id)
     await expect(button(lin.page)).toHaveCount(0)
     await openScript(owner.page, id)
-    await owner.page.getByRole('banner').getByRole('link', { name: 'AI 写分镜' }).click()
+    await scriptBar(owner.page).getByRole('link', { name: 'AI 写分镜' }).click()
     await expect(owner.page.getByRole('heading', { name: '添加', level: 1 })).toBeVisible()
     await expect(owner.page.getByRole('button', { name: 'DeepSeek' })).toBeVisible()
 
@@ -295,7 +295,7 @@ test.describe('在剧本里写', () => {
     await start(lin)
     for (const one of [page, lin, qing]) await expect(writing(one)).toBeVisible()
     for (const step of ['提交批准', '批准']) {
-      await page.getByRole('banner').getByRole('button', { name: step, exact: true }).click()
+      await scriptBar(page).getByRole('button', { name: step, exact: true }).click()
       const reminder = page.getByRole('dialog').getByText('AI 正在写')
       await expect(reminder).toHaveCount(step === '批准' ? 1 : 0)
       await page.getByRole('dialog').getByRole('button', { name: step, exact: true }).click()
@@ -433,7 +433,7 @@ test.describe('在剧本里写', () => {
     await expect(writing(page)).toBeHidden()
   })
 
-  test('窗口最窄、一起写的人多、又有新版的时候，顶栏和弹窗都放得下，剧本名也看得见', async ({ host, ai }) => {
+  test('窗口最窄、一起写的人多、又有新版的时候，两栏和弹窗都放得下，剧本名也看得见', async ({ host, ai }) => {
     const id = await ready(host, ai)
     const { page, call } = await host.owner()
     await call(api.updateScript, { params: { id }, body: { title: '很长的名字'.repeat(20) } })
@@ -447,12 +447,12 @@ test.describe('在剧本里写', () => {
     await expect(page.getByLabel(/^在线/).locator('> *')).toHaveCount(4)
     await expect(page.getByRole('button', { name: '更新到 99.10.10' })).toBeVisible()
     await expect(page.getByRole('status').first()).toContainText('已保存')
-    expect((await page.getByRole('banner').getByRole('heading').boundingBox())!.width).toBeGreaterThan(40)
+    expect((await scriptBar(page).getByRole('heading').boundingBox())!.width).toBeGreaterThan(40)
     await expect(button(page)).toBeVisible()
     await button(page).click()
     await expect(dialog(page)).toBeVisible()
-    // 开着弹窗时，后面的顶栏按角色找不到。
-    for (const part of [page.locator('header'), dialog(page)])
+    // 开着弹窗时，后面的按角色找不到。
+    for (const part of [page.locator('header'), page.locator('section[aria-label=剧本]'), dialog(page)])
       expect(await part.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0)
   })
 })

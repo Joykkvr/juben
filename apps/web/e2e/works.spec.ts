@@ -840,7 +840,7 @@ test('一次贴几百部，按钮一直看得到；超过 500 部说清楚', asy
   await expect(rows(page)).toHaveCount(500)
 })
 
-test('字再长，最小的窗口和手机上都放得下；导航放不下时能左右滑', async ({ host }) => {
+test('字再长，最小的窗口和手机上都放得下，导航也是', async ({ host }) => {
   const owner = await host.owner()
   const { page } = owner
   await approved(host, '等着做的片子名字特别长'.repeat(10))
@@ -883,17 +883,11 @@ test('字再长，最小的窗口和手机上都放得下；导航放不下时�
     await page.keyboard.press('Escape')
   }
 
-  const nav = page.getByRole('navigation')
-  await nav.hover()
-  await page.mouse.wheel(300, 0)
-  await expect.poll(() => nav.evaluate((one) => one.scrollLeft)).toBeGreaterThan(0)
-  const last = nav.getByRole('link', { name: '成员' })
-  await last.focus()
-  await expect(last).toBeInViewport({ ratio: 1 })
-  // 一行一个词，没有挤成竖着的。
-  for (const link of await nav.getByRole('link').all()) expect((await link.boundingBox())!.height).toBeLessThan(36)
-  await last.press('Enter')
-  await expect(page.getByRole('heading', { name: '成员' })).toBeVisible()
-  // 换了页面，现在这一项也要看得到。
-  await expect(last).toBeInViewport({ ratio: 1 })
+  const nav = page.getByRole('navigation', { name: '主导航' })
+  await expect(nav.getByRole('link')).toHaveCount(4)
+  for (const link of await nav.getByRole('link').all()) {
+    await expect(link).toBeInViewport({ ratio: 1 })
+    // 一行一个词，没有挤成竖着的。
+    expect((await link.boundingBox())!.height).toBeLessThan(40)
+  }
 })

@@ -22,7 +22,14 @@
   --border: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.1));
   --input: light-dark(rgb(0 0 0 / 0.18), rgb(255 255 255 / 0.18));
   --scrim: light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.62));
-  --float: light-dark(0 4px 16px rgb(0 0 0 / 0.1), 0 4px 16px rgb(0 0 0 / 0.5));
+  --float: 0 4px 16px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5));
+  /* 导航栏里的圆按钮，和选中那一项的底。深色里像玻璃：上边亮、下边暗，左右各一道反光。浅色里就是一块白的。 */
+  --glass: light-dark(rgb(255 255 255 / 0.66), rgb(17 17 19 / 0.66));
+  --pill: light-dark(#ffffff, rgb(17 17 19 / 0.66));
+  --pill-top: light-dark(rgb(0 0 0 / 0.1), rgb(237 234 227 / 0.22));
+  --pill-bottom: light-dark(rgb(0 0 0 / 0.1), rgb(237 234 227 / 0.07));
+  --pill-shine: light-dark(transparent, rgb(255 255 255 / 0.45));
+  --pill-shadow: light-dark(rgb(0 0 0 / 0.06), transparent);
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -52,6 +59,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-scrim: var(--scrim);
+  --color-glass: var(--glass);
   --shadow-float: var(--float);
   --radius-sm: 6px;
   --radius-md: 8px;

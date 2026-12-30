@@ -3,7 +3,6 @@ import type { Upgrade } from '@juben/contract'
 import { Link } from 'wouter'
 import { ask } from '@/components/ask.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
-import { cn } from '@/lib/cn.ts'
 import { UPDATES_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { plume } from '@/lib/plume.ts'
@@ -51,16 +50,15 @@ export const askToUpgradeApp = () =>
 const PILL =
   'mr-1 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-primary/45 bg-primary/15 px-3 text-xs whitespace-nowrap text-primary tabular-nums hover:bg-primary/25'
 
-/** 有新版可以装时才出现。主机由管理员来更新，其他人只更新自己电脑上的应用。剧本页窗口窄时只留箭头。 */
-export function UpgradeButton({ isCrowded }: { isCrowded: boolean }) {
+/** 有新版可以装时才出现。主机由管理员来更新，其他人只更新自己电脑上的应用。 */
+export function UpgradeButton() {
   const { role } = useSignedIn().user
   const { data } = useUpgrade()
   if (!data) return null
-  const className = cn(PILL, isCrowded && 'max-xl:px-2.5')
   const face = (text: string) => (
     <>
       <Icon icon={ArrowUp02Icon} size={14} stroke={1.75} />
-      <span className={cn(isCrowded && 'max-xl:hidden')}>{text}</span>
+      {text}
     </>
   )
   const done = downloadOf(data)
@@ -68,7 +66,7 @@ export function UpgradeButton({ isCrowded }: { isCrowded: boolean }) {
     const percent = `${Math.floor(done * 100)}%`
     const label = `正在下载新版 ${percent}`
     return (
-      <Link href={UPDATES_HREF} aria-label={label} title={label} className={className} data-upgrade>
+      <Link href={UPDATES_HREF} aria-label={label} title={label} className={PILL} data-upgrade>
         {face(percent)}
       </Link>
     )
@@ -78,7 +76,7 @@ export function UpgradeButton({ isCrowded }: { isCrowded: boolean }) {
   const label = newest ? `更新到 ${newest.version}` : '更新这台电脑'
   const onClick = () => (newest ? askToUpgradeHost(data) : askToUpgradeApp())
   return (
-    <button type="button" aria-label={label} title={label} className={className} data-upgrade onClick={onClick}>
+    <button type="button" aria-label={label} title={label} className={PILL} data-upgrade onClick={onClick}>
       {face('更新')}
     </button>
   )

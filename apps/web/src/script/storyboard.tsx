@@ -32,7 +32,7 @@ interface Request {
   note: string
 }
 
-/** 顶栏上的「AI 写分镜」。没填接口时只有管理员看得到，点了去填。 */
+/** 剧本那一栏里的「AI 写分镜」。没填接口时只有管理员看得到，点了去填。 */
 export function StoryboardButton({ scriptId, opened }: { scriptId: string; opened: Opened }) {
   const { role } = useSignedIn().user
   const state = useStore(opened.session.store)
