@@ -31,7 +31,7 @@ interface Someone {
 export const canResolveComment = (me: Someone, authorId: string): boolean => me.role !== 'viewer' || me.id === authorId
 export const canDeleteComment = (me: Someone, authorId: string): boolean => me.role === 'admin' || me.id === authorId
 
-const label = (what: string, max = 80) =>
+export const label = (what: string, max = 80) =>
   z.string().trim().min(1, `${what}不能为空`).max(max, `${what}最多 ${max} 个字`)
 
 export const personName = label('名字', 20)

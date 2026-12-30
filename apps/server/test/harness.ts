@@ -1,6 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
+import { gunzipSync } from 'node:zlib'
 import { api, createClient, paths } from '@juben/contract'
 import type { Role } from '@juben/contract'
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
@@ -77,6 +79,20 @@ export function onDisk(dataDir: string, scriptId: string) {
   return { doc, shotCount: row.shot_count, versions }
 }
 
+/** 数据文件夹里哪几个文件带着这些字。备份是压缩过的，解开再看。 */
+export const filesHolding = (dataDir: string, words: string): string[] =>
+  readdirSync(dataDir, { recursive: true, withFileTypes: true, encoding: 'utf8' })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => {
+      const content = readFileSync(file)
+      return (file.endsWith('.gz') ? gunzipSync(content) : content).includes(words)
+    })
+
+/** 日志里写了什么。JSON 会把 Error 变成空的，里面带着的密钥就看不出来。 */
+export const inLogs = (logs: unknown[][]): string =>
+  inspect(logs, { depth: null, maxArrayLength: null, maxStringLength: null })
+
 /** 跟着剧本走的几张表里各剩几行。 */
 export function rowsLeft(dataDir: string) {
   const db = new Database(join(dataDir, 'plume.db'), { readonly: true })
@@ -123,7 +139,10 @@ export function upload(computer: Computer, image: BlobPart, thumbnail: BlobPart 
 }
 
 type HostOptions = Partial<
-  Pick<ServerOptions, 'versionEveryMs' | 'version' | 'install' | 'backupDir' | 'backupCheckMs'>
+  Pick<
+    ServerOptions,
+    'versionEveryMs' | 'version' | 'install' | 'backupDir' | 'backupCheckMs' | 'aiPatience' | 'feishuMs'
+  >
 >
 
 export async function startHost(dataDir = temporaryDirectory(), options: HostOptions = {}) {

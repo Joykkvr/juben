@@ -9,7 +9,7 @@ import type { Services } from '../services.ts'
 
 const ok = { ok: true } as const
 
-export async function requireProject(db: Db, id: string) {
+export async function requireProject(db: Pick<Db, 'project'>, id: string) {
   const project = await db.project.findFirst({ where: { id, deletedAt: null } })
   if (!project) throw notFound('项目')
   return project

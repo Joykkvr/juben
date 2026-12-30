@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react'
 import { cn } from '@/lib/cn.ts'
 
 const button = cva(
-  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45',
+  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45',
   {
     variants: {
       variant: {
@@ -26,3 +26,6 @@ export function Button({ className, variant, size, asChild, ...props }: ButtonPr
   const Component = asChild ? Slot : 'button'
   return <Component type="button" className={cn(button({ variant, size }), className)} {...props} />
 }
+
+/** 窗口窄的时候不显示，例如按钮上的字，只留图标，不然一行放不下。 */
+export const WideOnly = ({ children }: { children: string }) => <span className="max-xl:hidden">{children}</span>

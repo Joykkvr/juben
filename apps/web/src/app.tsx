@@ -7,12 +7,14 @@ import { Button } from './components/ui/button.tsx'
 import { messageOf, queryClient, useMe } from './lib/api.ts'
 import { MeContext } from './lib/me.ts'
 import { usePreferences } from './lib/preferences.ts'
+import { AiPage } from './pages/ai.tsx'
 import { JoinPage, NotJoined, OwnerPage } from './pages/enter.tsx'
 import { HostPage } from './pages/host.tsx'
 import { MembersPage } from './pages/members.tsx'
 import { ProjectsPage } from './pages/projects.tsx'
 import { ScriptsPage } from './pages/scripts.tsx'
 import { TrashPage } from './pages/trash.tsx'
+import { WorksPage } from './pages/works.tsx'
 import { ScriptPage } from './script/page.tsx'
 import { UpgradePage } from './upgrade/page.tsx'
 import { UpgradeProgress } from './upgrade/waiting.tsx'
@@ -24,7 +26,8 @@ export function App() {
       <Entry />
       <Asker />
       <UpgradeProgress />
-      <Toaster position="bottom-center" theme={theme} />
+      {/* 弹窗开着时，外面的都不能点，提示条要能点。 */}
+      <Toaster position="bottom-center" theme={theme} className="pointer-events-auto" />
     </QueryClientProvider>
   )
 }
@@ -47,8 +50,10 @@ function SignedIn() {
           <Route path="/" component={ProjectsPage} />
           <Route path="/projects/:id">{({ id }) => <ScriptsPage key={id} projectId={id} />}</Route>
           <Route path="/scripts/:id">{({ id }) => <ScriptPage key={id} scriptId={id} />}</Route>
+          <Route path="/works" component={WorksPage} />
           {role === 'admin' && <Route path="/members" component={MembersPage} />}
           {role === 'admin' && <Route path="/host" component={HostPage} />}
+          {role === 'admin' && <Route path="/ai" component={AiPage} />}
           {role === 'admin' && <Route path="/upgrade" component={UpgradePage} />}
           {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
           <Route>

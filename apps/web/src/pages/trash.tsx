@@ -8,6 +8,15 @@ import { call, useAction } from '@/lib/api.ts'
 import { formatDateTime } from '@/lib/format.ts'
 import { useSignedIn } from '@/lib/me.ts'
 
+/** 彻底删除前说清楚会没了什么。 */
+const PURGED: Record<TrashItem['type'], string> = {
+  project: '项目和里面的所有剧本都会删掉，不能恢复。',
+  script: '这份剧本会删掉，不能恢复。',
+  work: '清单里的这一条会删掉，不能恢复。视频文件不会动。',
+}
+const kindOf = ({ type, from }: TrashItem) =>
+  type === 'project' ? '项目' : type === 'work' ? '成品' : `剧本，原来在「${from}」`
+
 export function TrashPage() {
   const isAdmin = useSignedIn().user.role === 'admin'
   const trash = useQuery({ queryKey: ['trash'], queryFn: () => call(api.trash) })
@@ -16,7 +25,7 @@ export function TrashPage() {
   const purge = ({ type, id, name }: TrashItem) =>
     ask({
       title: `彻底删除「${name}」？`,
-      description: type === 'project' ? '项目和里面的所有剧本都会删掉，不能恢复。' : '这份剧本会删掉，不能恢复。',
+      description: PURGED[type],
       action: '彻底删除',
       danger: true,
       onSubmit: () => call(api.purge, { body: { type, id } }),
@@ -31,7 +40,7 @@ export function TrashPage() {
               <div className="grid min-w-0 flex-1 gap-1">
                 <span className="truncate font-medium">{item.name}</span>
                 <span className="text-[13px] text-muted-foreground">
-                  {item.from === null ? '项目' : `剧本，原来在「${item.from}」`} · {formatDateTime(item.deletedAt)} 删除
+                  {kindOf(item)} · {formatDateTime(item.deletedAt)} 删除
                 </span>
               </div>
               <Button

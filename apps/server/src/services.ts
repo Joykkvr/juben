@@ -1,7 +1,11 @@
+import type { AiSettings } from './ai/settings.ts'
+import type { Writer } from './ai/writer.ts'
 import type { AssetStore } from './assets.ts'
 import type { Backups } from './backup/backups.ts'
 import type { Collab } from './collab/collab.ts'
 import type { Db } from './db/open.ts'
+import type { FeishuSettings } from './feishu/settings.ts'
+import type { Topics } from './feishu/topics.ts'
 import type { Visitors } from './status/visitors.ts'
 import type { Upgrades } from './upgrade/upgrades.ts'
 
@@ -13,6 +17,10 @@ export interface Services {
   upgrades: Upgrades
   visitors: Visitors
   backups: Backups
+  ai: AiSettings
+  writer: Writer
+  feishu: FeishuSettings
+  topics: Topics
   dataDir: string
   /** 只有本机知道的钥匙，用来首次设置和以第一位管理员的身份进入。 */
   ownerKey: string
@@ -26,6 +34,12 @@ export const SETTINGS = {
   teamName: 'team_name',
   ownerId: 'owner_id',
   lastBackup: 'last_backup',
+  aiUrl: 'ai_url',
+  aiModel: 'ai_model',
+  /** 没改过就没有这一项，用默认的。 */
+  aiGuide: 'ai_guide',
+  feishuApp: 'feishu_app',
+  feishuTable: 'feishu_table',
 } as const
 
 export async function readSetting(db: Db, key: string): Promise<string | null> {

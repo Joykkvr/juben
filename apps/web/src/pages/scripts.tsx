@@ -17,6 +17,7 @@ import { call, useAction } from '@/lib/api.ts'
 import { formatDateTime } from '@/lib/format.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { ImportDialog } from './import-dialog.tsx'
+import { TopicsButton } from './topics.tsx'
 
 export function ScriptsPage({ projectId }: { projectId: string }) {
   const canEdit = useSignedIn().user.role !== 'viewer'
@@ -27,6 +28,8 @@ export function ScriptsPage({ projectId }: { projectId: string }) {
   const scripts = useQuery({
     queryKey: ['scripts', projectId],
     queryFn: () => call(api.scripts, { params: { id: projectId } }),
+    // AI 在写的时候，隔一会儿看一次写好没有。
+    refetchInterval: ({ state }) => state.data?.some(({ ai }) => ai === 'writing') && 5_000,
   })
   const shown = (scripts.data ?? []).filter(({ title }) => title.includes(search.trim()))
 
@@ -62,6 +65,7 @@ export function ScriptsPage({ projectId }: { projectId: string }) {
           />
           {canEdit && (
             <>
+              <TopicsButton projectId={projectId} />
               <Button onClick={() => setImporting(true)}>
                 <Icon icon={FileImportIcon} />
                 导入
@@ -131,12 +135,19 @@ function ScriptRow({ script, canEdit, projects }: ScriptRowProps) {
   return (
     <li className="flex items-center gap-2 pr-3 first:rounded-t-lg last:rounded-b-lg hover:bg-secondary/50">
       <Link href={`/scripts/${script.id}`} className="grid min-w-0 flex-1 gap-1 py-3 pl-4">
-        <span className="flex items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-medium">{script.title}</span>
           <StatusTag status={script.status} />
         </span>
         <span className="text-[13px] text-muted-foreground tabular-nums">
-          {script.segmentCount} 格 · {script.shotCount} 镜 · {formatTotal(script.totalTenths)} 秒
+          {script.ai === 'writing' ? (
+            'AI 正在写…'
+          ) : (
+            <>
+              {script.segmentCount} 格 · {script.shotCount} 镜 · {formatTotal(script.totalTenths)} 秒
+              {script.ai === 'failed' && <span className="text-warning"> · AI 没有写成</span>}
+            </>
+          )}
         </span>
       </Link>
       <span className="shrink-0 text-right text-[13px] text-muted-foreground">

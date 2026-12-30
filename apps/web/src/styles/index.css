@@ -3,6 +3,16 @@
 @import './tokens.css';
 @import './editor.css';
 
+/*
+ * 左右滑的一行，右边还有时，边上有一道阴影。滑到头，跟着内容走的那块底色正好把它盖住。
+ * 阴影往里收 1 像素：高清屏上，那块底色盖不到最边上的半个像素，会露出一条细线。
+ */
+@utility shade-more {
+  background:
+    linear-gradient(to left, var(--panel) 60%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--input), transparent) right 1px center / 1rem calc(100% - 2px) no-repeat;
+}
+
 @layer base {
   * {
     border-color: var(--border);

@@ -16,7 +16,7 @@ import { ask } from '@/components/ask.tsx'
 import { Avatar } from '@/components/avatar.tsx'
 import { UserMenu } from '@/components/shell.tsx'
 import { StatusTag } from '@/components/status-tag.tsx'
-import { Button } from '@/components/ui/button.tsx'
+import { Button, WideOnly } from '@/components/ui/button.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
 import { Menu, MenuItem } from '@/components/ui/menu.tsx'
 import { call } from '@/lib/api.ts'
@@ -28,6 +28,7 @@ import { copyWhole, downloadExcel, downloadWhole } from './export.ts'
 import { Review } from './review.tsx'
 import type { ReviewProps } from './review.tsx'
 import { isEditable } from './session.ts'
+import { StoryboardButton } from './storyboard.tsx'
 
 export const VIEWS = { script: '剧本', table: '分镜表', board: '故事板' } as const
 export type View = keyof typeof VIEWS
@@ -112,6 +113,7 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
       <div className="ml-auto flex items-center gap-2">
         <SaveStatus opened={opened} />
         <People opened={opened} />
+        <StoryboardButton scriptId={scriptId} opened={opened} />
         <Button size="sm" aria-label={`评论 ${commentCount || ''}`.trim()} title="评论" {...toggle('comments')}>
           <Icon icon={Comment01Icon} />
           <WideOnly>评论</WideOnly>
@@ -153,8 +155,12 @@ export function TopBar({ view, onView, panel, onPanel, commentCount, ...review }
   )
 }
 
-/** 窗口窄的时候只留图标，不然一行放不下。 */
-const WideOnly = ({ children }: { children: string }) => <span className="max-xl:hidden">{children}</span>
+/** 窗口窄的时候不写几点存的，位置留给剧本名。 */
+const saved = (time: string) => (
+  <>
+    已保存<WideOnly>{` ${time}`}</WideOnly>
+  </>
+)
 
 function SaveStatus({ opened }: { opened: Opened }) {
   const { phase, online, save } = useStore(opened.session.store)
@@ -164,7 +170,7 @@ function SaveStatus({ opened }: { opened: Opened }) {
       : !online
         ? '和主机断开了'
         : save.state === 'saved'
-          ? `已保存 ${formatClock(save.at)}`
+          ? saved(formatClock(save.at))
           : save.state === 'saving'
             ? '保存中'
             : save.state === 'refused'

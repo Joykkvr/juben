@@ -126,6 +126,12 @@ it('只读身份能看能导出，不能新建和删除', async () => {
   await expect(viewer.call(api.trashScript, { params: { id: script.id } })).rejects.toMatchObject({ code: 'forbidden' })
 })
 
+const sheetsOf = async (response: Response) => {
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(await response.arrayBuffer())
+  return workbook.worksheets
+}
+
 it('Excel 一镜一行，每格一行标题带合计', async () => {
   const { owner, write } = await startTeam()
   const script = await write(
@@ -134,15 +140,36 @@ it('Excel 一镜一行，每格一行标题带合计', async () => {
   )
   const response = await owner.fetch(paths.excel(script.id))
   expect(response.headers.get('content-disposition')).toContain(encodeURIComponent('出门/回家.xlsx'))
-  const workbook = new ExcelJS.Workbook()
-  await workbook.xlsx.load(await response.arrayBuffer())
-  const sheet = workbook.worksheets[0]!
-  const rows = [1, 2, 3, 4].map((row) => [1, 2, 3, 4, 5].map((column) => sheet.getCell(row, column).value ?? ''))
-  expect(sheet.name).toBe('出门 回家')
+  const [sheet, ...rest] = await sheetsOf(response)
+  const rows = [1, 2, 3, 4].map((row) => [1, 2, 3, 4, 5].map((column) => sheet!.getCell(row, column).value ?? ''))
+  expect(sheet!.name).toBe('出门 回家')
+  // 没有发布文案，就只有分镜表。
+  expect(rest).toEqual([])
   expect(rows).toEqual([
     ['镜号', '景别', '时长（秒）', '画面', '镜头'],
     Array(5).fill('A · 出门    合计 2.0 / 5.0 秒，1 镜没填时长'),
     [1, '特写', 2, '门开了。', '推近\n停住'],
     [2, '', '', '他走出来。', ''],
   ])
+})
+
+it('有发布文案时，Excel 多一张表，一段一行；剧本名和它重名、是 Excel 不让用的名字，也能导出', async () => {
+  const { owner, write } = await startTeam()
+  const markdown = (post: string) => `小故事。\n\n### 发布文案\n\n${post}\n\n## A · 出门\n\n**1（2.0s）** 门开了。`
+  const post = '好运到了\n\n=明年请多关照。\n\n#清河小馆 #小兔子'
+  for (const [title, name] of [
+    ['拆快递', '拆快递'],
+    ['发布文案', '分镜表'],
+    ['History', '分镜表'],
+  ]) {
+    const script = await write(title!, markdown(post))
+    const [board, words, ...rest] = await sheetsOf(await owner.fetch(paths.excel(script.id)))
+    expect([board!.name, words!.name, rest.length]).toEqual([name, '发布文案', 0])
+    expect(board!.getCell(3, 4).value).toBe('门开了。')
+    expect(words!.getColumn(1).values.slice(1)).toEqual(['好运到了', '=明年请多关照。', '#清河小馆 #小兔子'])
+    expect(words!.getCell(1, 1).alignment.wrapText).toBe(true)
+  }
+  // 只有标题、下面还没写的，不算有。
+  const empty = await write('还没写', markdown(''))
+  expect(await sheetsOf(await owner.fetch(paths.excel(empty.id)))).toHaveLength(1)
 })

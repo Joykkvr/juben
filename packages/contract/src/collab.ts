@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { aiStateSchema } from './ai.ts'
 import { statusSchema } from './common.ts'
 
 /** 协作连接里除正文以外的通知。 */
@@ -22,13 +23,14 @@ export const serverMessageSchema = z.discriminatedUnion('t', [
   /** rev 以及之前的改动都写进硬盘了。 */
   z.object({ t: z.literal('saved'), rev: z.number(), at: z.string() }),
   z.object({ t: z.literal('save-failed'), reason: z.string() }),
-  /** 刚连上时，以及身份、剧本名、目标时长、状态有变化时发。 */
+  /** 刚连上时，以及身份、剧本名、目标时长、状态有变化，AI 开始写或停下来时发。 */
   z.object({
     t: z.literal('state'),
     canEdit: z.boolean(),
     status: statusSchema,
     title: z.string(),
     defaultTarget: z.number(),
+    ai: aiStateSchema,
     /** 主机的版本和剧本格式号。和页面自己的不一样，就该刷新页面。 */
     version: z.string(),
     format: z.number(),

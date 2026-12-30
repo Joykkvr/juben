@@ -62,6 +62,9 @@ model User {
   resolved        Comment[]     @relation("resolver")
   versions        Version[]
   events          ScriptEvent[]
+  createdWorks    Work[]        @relation("workCreator")
+  editedWorks     Work[]        @relation("workEditor")
+  deletedWorks    Work[]        @relation("workDeleter")
 
   @@map("users")
 }
@@ -119,6 +122,8 @@ model Script {
   updatedById   String       @map("updated_by_id")
   updatedAt     DateTime     @map("updated_at")
   deletedAt     DateTime?    @map("deleted_at")
+  /// 从飞书的哪一行选题写来的，记的是那一行的 record_id。再写一版、复制出来的也带着。
+  sourceKey     String?      @map("source_key")
 
   /// 下面三项是保存时顺手算的副本，只给列表用，以 script_docs 为准。
   segmentCount Int @map("segment_count")
@@ -132,6 +137,7 @@ model Script {
   comments  Comment[]
   versions  Version[]
   events    ScriptEvent[]
+  works     Work[]
 
   @@index([projectId])
   @@map("scripts")
@@ -214,6 +220,35 @@ model ScriptEvent {
   @@index([scriptId])
   @@index([versionId])
   @@map("script_events")
+}
+
+/// 一部做好的片子在哪、发到了哪。等着做的不存在这里，看哪些剧本批准了。
+model Work {
+  id          String    @id
+  /// 照哪份剧本做的。手工加的没有；剧本彻底删除以后为空。
+  scriptId    String?   @map("script_id")
+  title       String
+  /// 没填的是空字符串。
+  place       String
+  /// 发到了哪几个平台：[{ platform, url, date }] 的 JSON。
+  posts       String
+  note        String
+  createdById String    @map("created_by_id")
+  createdAt   DateTime  @map("created_at")
+  updatedById String    @map("updated_by_id")
+  updatedAt   DateTime  @map("updated_at")
+  /// 最近一次是在哪个窗口里存的，编号由页面给。加的时候就是这一条自己的编号。
+  editId      String?   @map("edit_id")
+  deletedById String?   @map("deleted_by_id")
+  deletedAt   DateTime? @map("deleted_at")
+
+  script    Script? @relation(fields: [scriptId], references: [id], onDelete: SetNull)
+  createdBy User    @relation("workCreator", fields: [createdById], references: [id])
+  updatedBy User    @relation("workEditor", fields: [updatedById], references: [id])
+  deletedBy User?   @relation("workDeleter", fields: [deletedById], references: [id])
+
+  @@index([scriptId])
+  @@map("works")
 }
 
 /// 编号就是图片内容的 SHA-256，同一张图只存一份。

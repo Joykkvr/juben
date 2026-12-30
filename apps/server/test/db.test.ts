@@ -38,7 +38,15 @@ const tables = (file: string) => {
 
 it('第一次打开建好全部表，再打开不重复执行', () => {
   const { file, upgrade } = database()
-  expect(upgrade(MIGRATIONS)).toEqual(['0001_init', '0002_comments', '0003_versions', '0004_content_sha256'])
+  expect(upgrade(MIGRATIONS)).toEqual([
+    '0001_init',
+    '0002_comments',
+    '0003_versions',
+    '0004_content_sha256',
+    '0005_script_source',
+    '0006_works',
+    '0007_work_edit_id',
+  ])
   expect(tables(file)).toEqual(
     expect.arrayContaining(['users', 'devices', 'invites', 'projects', 'scripts', 'script_docs', 'assets', 'settings']),
   )

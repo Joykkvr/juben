@@ -20,19 +20,22 @@ export class Host {
   readonly problems: string[] = []
   private readonly browser: Browser
   private readonly dir: string
+  private readonly env: Record<string, string>
   private child: ChildProcess | null = null
   private ownerPage: Promise<Person> | null = null
   private readonly wires: Wire[] = []
 
-  constructor(browser: Browser, dir: string) {
+  constructor(browser: Browser, dir: string, env: Record<string, string>) {
     this.browser = browser
     this.dir = dir
+    this.env = env
   }
 
   /** 重启时沿用原来的端口，和真实情况一样。 */
   async start(): Promise<void> {
     const port = this.url ? new URL(this.url).port : '0'
-    const child = spawn(process.execPath, [MAIN, '--data', this.dir, '--port', port, '--owner-key', OWNER_KEY])
+    const args = [MAIN, '--data', this.dir, '--port', port, '--owner-key', OWNER_KEY]
+    const child = spawn(process.execPath, args, { env: { ...process.env, ...this.env } })
     this.child = child
     this.url = await new Promise<string>((done, fail) => {
       let output = ''
@@ -131,10 +134,17 @@ export interface Person {
   call: ReturnType<typeof createClient>
 }
 
-export const test = base.extend<{ host: Host }>({
-  host: async ({ browser }, use) => {
+interface Fixtures {
+  host: Host
+  /** 多给主机程序的环境变量。 */
+  env: Record<string, string>
+}
+
+export const test = base.extend<Fixtures>({
+  env: [{}, { option: true }],
+  host: async ({ browser, env }, use) => {
     const dir = await mkdtemp(join(tmpdir(), 'plume-e2e-'))
-    const host = new Host(browser, dir)
+    const host = new Host(browser, dir, env)
     try {
       await host.start()
       await use(host)

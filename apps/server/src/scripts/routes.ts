@@ -1,17 +1,8 @@
 import { api, idSchema, paths } from '@juben/contract'
-import type { Script as ScriptView } from '@juben/contract'
-import {
-  buildOutline,
-  createScriptDoc,
-  DEFAULT_TARGET_SECONDS,
-  FORMAT_VERSION,
-  importMarkdown,
-  newId,
-  readScriptDoc,
-} from '@juben/script'
+import type { AiState, Script as ScriptView } from '@juben/contract'
+import { buildOutline, DEFAULT_TARGET_SECONDS, importMarkdown, partsOf, readScriptDoc, textOf } from '@juben/script'
 import type { JSONContent } from '@juben/script'
-import * as Y from 'yjs'
-import { withSha256 } from '../db/content.ts'
+import { aiFor } from '../collab/collab.ts'
 import type { Script, User } from '../db/generated/client.ts'
 import type { Db } from '../db/open.ts'
 import { ApiError, notFound } from '../errors.ts'
@@ -19,12 +10,18 @@ import { mount, requireRole } from '../http.ts'
 import type { App } from '../http.ts'
 import { requireProject } from '../projects/routes.ts'
 import type { Services } from '../services.ts'
-import { isBlank, versionRow } from '../versions/versions.ts'
+import { createScript, withEditor, withoutIds } from './create.ts'
+import type { NewScript } from './create.ts'
 import { buildWorkbook } from './excel.ts'
 
 const ok = { ok: true } as const
 
-const toView = (script: Script & { updatedBy: User }): ScriptView => ({
+/** 还没有镜头，也没有批准。AI 没写成的，可以接着用这一份再写。 */
+export const lacksShots = ({ shotCount, status }: Pick<Script, 'shotCount' | 'status'>): boolean =>
+  shotCount === 0 && status !== 'approved'
+
+type Row = Script & { updatedBy: User }
+const toView = (script: Row, ai: AiState): ScriptView => ({
   id: script.id,
   projectId: script.projectId,
   title: script.title,
@@ -35,11 +32,12 @@ const toView = (script: Script & { updatedBy: User }): ScriptView => ({
   totalTenths: script.totalTenths,
   updatedAt: script.updatedAt.toISOString(),
   updatedBy: script.updatedBy.name,
+  // 有人接着写了，或者批准了，就不用再提 AI 没写成。
+  ai: ai.state === 'failed' && !lacksShots(script) ? 'idle' : ai.state,
 })
 
 /** 剧本和它所在的项目都不在回收站里。 */
 export const liveScript = { deletedAt: null, project: { deletedAt: null } }
-const withEditor = { updatedBy: true }
 
 export async function requireScript(db: Pick<Db, 'script'>, id: string) {
   const script = await db.script.findFirst({ where: { id, ...liveScript }, include: withEditor })
@@ -50,62 +48,28 @@ export async function requireScript(db: Pick<Db, 'script'>, id: string) {
 /** 已批准的都锁着。 */
 export const lockedError = (action: string) => new ApiError('conflict', `已批准的剧本要先退回草稿才能${action}`)
 
-/** 去掉原来的编号，写入时会重新生成。复制出来的镜是新的镜。 */
-const withoutIds = (node: JSONContent): JSONContent => ({
-  ...node,
-  ...(node.attrs ? { attrs: { ...node.attrs, ...('id' in node.attrs ? { id: null } : {}) } } : {}),
-  ...(node.content ? { content: node.content.map(withoutIds) } : {}),
-})
-
 export function scriptRoutes(app: App, { db, collab }: Services): void {
-  async function create(
-    user: User,
-    input: { projectId: string; title: string; defaultTarget: number; doc: JSONContent; versionName?: string },
-  ): Promise<ScriptView> {
-    const ydoc = createScriptDoc(input.doc)
-    const doc = readScriptDoc(ydoc)
-    const { segmentCount, shotCount, totalTenths } = buildOutline(doc, input.defaultTarget)
-    const id = newId()
-    const now = new Date()
-    const creating = db.script.create({
-      data: {
-        id,
-        projectId: input.projectId,
-        title: input.title,
-        defaultTarget: input.defaultTarget,
-        createdById: user.id,
-        createdAt: now,
-        updatedById: user.id,
-        updatedAt: now,
-        segmentCount,
-        shotCount,
-        totalTenths,
-        content: {
-          create: { ...withSha256(Y.encodeStateAsUpdate(ydoc)), format: FORMAT_VERSION, savedAt: now },
-        },
-      },
-      include: withEditor,
-    })
-    if (!input.versionName || isBlank(doc)) return toView(await creating)
-    const first = versionRow({ scriptId: id, kind: 'auto', name: input.versionName, doc, userId: user.id, at: now })
-    const [script] = await db.$transaction([creating, db.version.create({ data: first })])
-    return toView(script)
+  /** 给这个人看的。先叫它，再读数据库，见 aiNow。 */
+  const viewFor = (user: User) => {
+    const ai = collab.aiNow()
+    return (script: Row) => toView(script, aiFor(user, ai(script.id)))
   }
+  const create = async (user: User, input: NewScript) => viewFor(user)(await createScript(db, user, input))
 
-  mount(app, api.scripts, async ({ params }) => {
+  mount(app, api.scripts, async ({ params, session }) => {
     await requireProject(db, params.id)
+    const view = viewFor(session.user)
     const scripts = await db.script.findMany({
       where: { projectId: params.id, deletedAt: null },
       orderBy: { updatedAt: 'desc' },
       include: withEditor,
     })
-    return scripts.map(toView)
+    return scripts.map(view)
   })
 
-  mount(app, api.script, async ({ params }) => toView(await requireScript(db, params.id)))
+  mount(app, api.script, async ({ params, session }) => viewFor(session.user)(await requireScript(db, params.id)))
 
   mount(app, api.createScript, async ({ body, session }) => {
-    await requireProject(db, body.projectId)
     if (body.markdown === undefined) {
       const doc = { type: 'doc', content: [{ type: 'paragraph' }] }
       return create(session.user, { ...body, defaultTarget: DEFAULT_TARGET_SECONDS, doc })
@@ -124,7 +88,7 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
     })
     if (count === 0) throw lockedError('修改')
     await collab.refresh()
-    return toView(await requireScript(db, params.id))
+    return viewFor(session.user)(await requireScript(db, params.id))
   })
 
   mount(app, api.copyScript, async ({ params, session }) => {
@@ -135,6 +99,7 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
       title: `${source.title} 副本`,
       defaultTarget: source.defaultTarget,
       doc,
+      sourceKey: source.sourceKey,
       versionName: '复制时的内容',
     })
   })
@@ -156,58 +121,14 @@ export function scriptRoutes(app: App, { db, collab }: Services): void {
     return ok
   })
 
-  mount(app, api.trash, async () => {
-    const [projects, scripts] = await Promise.all([
-      db.project.findMany({ where: { deletedAt: { not: null } } }),
-      // 随项目一起删的剧本不单独列，恢复项目时一起回来。
-      db.script.findMany({
-        where: { deletedAt: { not: null }, project: { deletedAt: null } },
-        include: { project: true },
-      }),
-    ])
-    return [
-      ...projects.map((p) => ({
-        type: 'project' as const,
-        id: p.id,
-        name: p.name,
-        from: null,
-        deletedAt: p.deletedAt!.toISOString(),
-      })),
-      ...scripts.map((s) => ({
-        type: 'script' as const,
-        id: s.id,
-        name: s.title,
-        from: s.project.name,
-        deletedAt: s.deletedAt!.toISOString(),
-      })),
-    ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
-  })
-
-  mount(app, api.restore, async ({ body }) => {
-    const where = { id: body.id, deletedAt: { not: null } }
-    const restored =
-      body.type === 'project'
-        ? await db.project.updateMany({ where, data: { deletedAt: null } })
-        : await db.script.updateMany({ where, data: { deletedAt: null } })
-    if (restored.count === 0) throw notFound(body.type === 'project' ? '项目' : '剧本')
-    return ok
-  })
-
-  mount(app, api.purge, async ({ body }) => {
-    const where = { id: body.id, deletedAt: { not: null } }
-    const purged =
-      body.type === 'project' ? await db.project.deleteMany({ where }) : await db.script.deleteMany({ where })
-    if (purged.count === 0) throw notFound(body.type === 'project' ? '项目' : '剧本')
-    return ok
-  })
-
   app.get(paths.excel(':id'), async (c) => {
     requireRole(c.get('session'), 'viewer')
     const id = idSchema.safeParse(c.req.param('id'))
     if (!id.success) throw notFound('剧本')
     const script = await requireScript(db, id.data)
-    const outline = buildOutline(readScriptDoc(await collab.read(script.id)), script.defaultTarget)
-    const workbook = await buildWorkbook(script.title, outline)
+    const doc = readScriptDoc(await collab.read(script.id))
+    const post = partsOf(doc).post?.map((node) => textOf([node])) ?? []
+    const workbook = await buildWorkbook(script.title, buildOutline(doc, script.defaultTarget), post)
     return c.body(new Uint8Array(workbook), 200, {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${script.title}.xlsx`)}`,

@@ -9,6 +9,9 @@ const clock = new Intl.DateTimeFormat('zh-CN', CLOCK)
 export const formatDateTime = (iso: string): string => dateTime.format(new Date(iso))
 export const formatDate = (iso: string): string => date.format(new Date(iso))
 export const formatClock = (at: Date): string => clock.format(at)
+/** 「2026-12-30」，按这台电脑上的日子。 */
+export const isoDay = (at: Date): string =>
+  [at.getFullYear(), ...[at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, '0'))].join('-')
 
 /** 「860 MB」「3.4 GB」「431 GB」「1.2 TB」。 */
 export function formatBytes(bytes: number): string {

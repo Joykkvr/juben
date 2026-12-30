@@ -9,6 +9,8 @@ import { Icon } from './icon.tsx'
 
 interface DialogProps {
   onClose: () => void
+  /** 里面填过东西了：不小心点到外面时不关，要关就按 Esc 或者点「取消」。 */
+  isFilled?: boolean
   title: string
   description?: ReactNode
   className?: string
@@ -16,14 +18,18 @@ interface DialogProps {
 }
 
 /** 放到页面上就是打开的，要关掉就拿走。 */
-export function Dialog({ onClose, title, description, className, children }: DialogProps) {
+export function Dialog({ onClose, isFilled, title, description, className, children }: DialogProps) {
   const [opener] = useState(focusedElement)
   return (
     <Primitive.Root open onOpenChange={(next) => !next && onClose()}>
       <Primitive.Portal>
         <Primitive.Overlay className="fixed inset-0 z-50 bg-scrim data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Primitive.Content
-          aria-describedby={undefined}
+          onInteractOutside={(event) => {
+            // 点提示条不是要关掉弹窗。
+            const isToast = event.target instanceof Element && event.target.closest('[data-sonner-toaster]')
+            if (isFilled || isToast) event.preventDefault()
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             giveBack(opener)
@@ -35,7 +41,11 @@ export function Dialog({ onClose, title, description, className, children }: Dia
         >
           <div className="grid gap-1.5 pr-8">
             <Primitive.Title className="text-base font-semibold">{title}</Primitive.Title>
-            {description && <div className="text-[13px] leading-relaxed text-muted-foreground">{description}</div>}
+            {description && (
+              <Primitive.Description asChild>
+                <div className="text-[13px] leading-relaxed text-muted-foreground">{description}</div>
+              </Primitive.Description>
+            )}
           </div>
           {children}
           <Primitive.Close asChild>

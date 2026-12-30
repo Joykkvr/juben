@@ -1,6 +1,6 @@
 import { HocuspocusProviderWebsocket } from '@hocuspocus/provider'
 import { BEAT_TIMEOUT_MS, documentName, paths, presenceSchema, serverMessageSchema } from '@juben/contract'
-import type { Person, Presence, ScriptStatus, ServerMessage } from '@juben/contract'
+import type { AiState, Person, Presence, ScriptStatus, ServerMessage } from '@juben/contract'
 import {
   contentOf,
   DEFAULT_TARGET_SECONDS,
@@ -33,6 +33,8 @@ export interface SessionState {
   upgrade: 'none' | 'reload' | 'locked'
   title: string
   defaultTarget: number
+  /** AI 在这份剧本里怎么样了。没连上时不知道，是 null。 */
+  ai: AiState | null
   save: SaveState
   /** 自己写的内容里，还有没存进主机硬盘的。 */
   unsaved: boolean
@@ -74,6 +76,7 @@ export class ScriptSession {
     upgrade: 'none',
     title: '',
     defaultTarget: DEFAULT_TARGET_SECONDS,
+    ai: null,
     save: { state: 'saved', at: new Date() },
     unsaved: false,
     others: [],
@@ -124,6 +127,7 @@ export class ScriptSession {
         // 主机可能是重启了，断线前送到的内容不一定存进了硬盘。等连上后它重新说。
         this.toldSaved = false
         this.dirtyRev = this.savedRev = 0
+        this.store.setState({ ai: null })
         this.refresh()
         events.onDisconnect()
       },
@@ -204,12 +208,12 @@ export class ScriptSession {
         this.store.setState({ save: { state: 'failed', reason: message.reason } })
         return
       case 'state': {
-        const { canEdit, status, title, defaultTarget } = message
+        const { canEdit, status, title, defaultTarget, ai } = message
         const before = this.store.getState()
         this.hostVersion = message.version
         // 又能写了：把刚才没收下的重新送一遍。
         if (canEdit && before.save.state === 'refused') this.provider.forceSync()
-        this.store.setState({ canEdit, status, title, defaultTarget, upgrade: upgradeFor(message) })
+        this.store.setState({ canEdit, status, title, defaultTarget, ai, upgrade: upgradeFor(message) })
         if (before.status !== null && before.status !== status && !this.left) this.events.onStatus(status)
         this.events.onState()
         break

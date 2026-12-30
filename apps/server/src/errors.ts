@@ -11,3 +11,7 @@ export class ApiError extends Error {
 }
 
 export const notFound = (what: string) => new ApiError('not_found', `${what}不存在，可能已经被删除`)
+
+/** 没有重新填密钥，保存的时候发现存着的已经换了。 */
+export const changedMeanwhile = (what: string) =>
+  new ApiError('conflict', `刚才别人换了${what}，所以没有保存。请看一眼现在填的，再保存一次`)

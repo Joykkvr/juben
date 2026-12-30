@@ -40,8 +40,23 @@ export function rewriteContent(ydoc: Y.Doc, target: PMNode): void {
     for (let i = blocks.length - 1; i >= 0; i -= 1) if (!kept.has(i)) content.delete(i, 1)
     target.children.forEach((node, i) => {
       if (!staying.has(i)) content.insert(i, [new Y.XmlElement(node.type.name)])
-      updateYFragment(ydoc, content.get(i) as Y.XmlElement, node, { mapping: new Map(), isOMark: new Map() })
+      write(ydoc, i, node)
     })
+  })
+}
+
+/** 让第 i 个内容块变成 node 的样子，种类要一样。 */
+const write = (ydoc: Y.Doc, i: number, node: PMNode): void =>
+  updateYFragment(ydoc, contentOf(ydoc).get(i) as Y.XmlElement, node, { mapping: new Map(), isOMark: new Map() })
+
+/** 插到第 at 个内容块前面，已有的一个都不动。 */
+export function insertBlocks(ydoc: Y.Doc, at: number, nodes: readonly PMNode[]): void {
+  ydoc.transact(() => {
+    contentOf(ydoc).insert(
+      at,
+      nodes.map((node) => new Y.XmlElement(node.type.name)),
+    )
+    nodes.forEach((node, i) => write(ydoc, at + i, node))
   })
 }
 

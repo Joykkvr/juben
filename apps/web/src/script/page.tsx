@@ -31,6 +31,7 @@ import { leave } from './leave.ts'
 import { PasteDialog } from './paste-dialog.tsx'
 import { STATUS_NEWS } from './review.tsx'
 import { isEditable, ScriptSession } from './session.ts'
+import { AiNotice } from './storyboard.tsx'
 import { TableHead } from './table-head.tsx'
 import { BatchBar, BlockMenu, ColumnMenu, EditTools, SegmentTabs } from './tools.tsx'
 import { TopBar, VIEWS } from './top-bar.tsx'
@@ -261,6 +262,7 @@ function Chrome({ kinds, ...bar }: ChromeProps) {
     <>
       <TopBar {...bar} />
       <Banner opened={opened} />
+      <AiNotice opened={opened} onJump={bar.onJump} />
       <div className="flex h-11 shrink-0 items-center gap-2 border-b bg-panel px-3">
         <SegmentTabs outline={outline} onOpen={open} />
         {view === 'table' && <ColumnMenu kinds={kinds} />}

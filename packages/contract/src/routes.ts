@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { aiGuide, aiKey, aiModel, aiSettingsSchema, aiUrl, MAX_NOTE_LENGTH, segmentCount } from './ai.ts'
 import {
   commentBody,
   deviceName,
@@ -16,6 +17,16 @@ import {
   versionKindSchema,
   versionName,
 } from './common.ts'
+import {
+  feishuAppId,
+  feishuReadySchema,
+  feishuSecret,
+  feishuSettingsSchema,
+  feishuTable,
+  MAX_TOPICS,
+  topicSchema,
+} from './feishu.ts'
+import { MAX_WORKS, waitingSchema, workInput, workSchema } from './works.ts'
 
 /** 一个接口的全部约定。主机用它校验和注册，页面用它调用，两边不会对不上。 */
 export interface Route<P extends z.ZodType, B extends z.ZodType, R extends z.ZodType> {
@@ -89,6 +100,8 @@ export const scriptSchema = z.object({
   totalTenths: z.number(),
   updatedAt: timeSchema,
   updatedBy: z.string(),
+  /** AI 在不在写这一份。没写成的，只告诉能写的人。 */
+  ai: z.enum(['idle', 'writing', 'failed']),
 })
 export type Script = z.infer<typeof scriptSchema>
 
@@ -127,10 +140,10 @@ export const historyItemSchema = z.discriminatedUnion('type', [
 export type HistoryItem = z.infer<typeof historyItemSchema>
 
 export const trashItemSchema = z.object({
-  type: z.enum(['project', 'script']),
+  type: z.enum(['project', 'script', 'work']),
   id: idSchema,
   name: z.string(),
-  /** 剧本所在的项目名；项目自己为 null。 */
+  /** 剧本所在的项目名；项目和成品为 null。 */
   from: z.string().nullable(),
   deletedAt: timeSchema,
 })
@@ -455,6 +468,43 @@ export const api = {
     response: ok,
   }),
 
+  /** 成品清单：等着做的剧本，和做好的片子。 */
+  works: route({
+    method: 'GET',
+    path: '/api/works',
+    access: 'viewer',
+    response: z.object({ waiting: z.array(waitingSchema), works: z.array(workSchema) }),
+  }),
+  /** 编号由页面给：没等到回应时再发一次，不会多出一部。 */
+  addWorks: route({
+    method: 'POST',
+    path: '/api/works',
+    access: 'editor',
+    body: z.object({
+      works: z
+        .array(workInput.safeExtend({ id: idSchema, scriptId: idSchema.nullable() }))
+        .min(1)
+        .max(MAX_WORKS, `一次最多加 ${MAX_WORKS} 部，请分几次加`),
+    }),
+    response: ok,
+  }),
+  updateWork: route({
+    method: 'PATCH',
+    path: '/api/works/:id',
+    access: 'editor',
+    params: byId,
+    /** updatedAt 是填的时候看到的，用来发现刚才有没有别人改过。editId 是哪个窗口：同一个窗口接着存的不拦。 */
+    body: workInput.safeExtend({ updatedAt: timeSchema, editId: idSchema }),
+    response: ok,
+  }),
+  trashWork: route({
+    method: 'DELETE',
+    path: '/api/works/:id',
+    access: 'editor',
+    params: byId,
+    response: ok,
+  }),
+
   trash: route({
     method: 'GET',
     path: '/api/trash',
@@ -480,6 +530,89 @@ export const api = {
   upgrade: route({ method: 'GET', path: '/api/upgrade', access: 'viewer', response: upgradeSchema }),
   /** 主机装上放好的升级包，然后重新启动。 */
   installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: upgradeSchema }),
+
+  /** 接口填好了没有。没填好时，除了管理员都不显示「AI 写分镜」。 */
+  ai: route({
+    method: 'GET',
+    path: '/api/ai',
+    access: 'viewer',
+    response: z.object({ isReady: z.boolean() }),
+  }),
+  aiSettings: route({ method: 'GET', path: '/api/ai/settings', access: 'admin', response: aiSettingsSchema }),
+  /** 列出这个接口有哪些模型。不填密钥就用存着的那一把，地址要和存的时候一样。 */
+  aiModels: route({
+    method: 'POST',
+    path: '/api/ai/models',
+    access: 'admin',
+    body: z.object({ url: aiUrl, key: aiKey.optional() }),
+    response: z.object({ models: z.array(z.string()) }),
+  }),
+  /** 改接口时先试着问一句，通了才存。 */
+  updateAiSettings: route({
+    method: 'PATCH',
+    path: '/api/ai/settings',
+    access: 'admin',
+    body: z
+      .object({
+        connection: z.object({ url: aiUrl, key: aiKey.optional(), model: aiModel }),
+        /** null 表示恢复成默认的。 */
+        guide: aiGuide.nullable(),
+      })
+      .partial(),
+    response: aiSettingsSchema,
+  }),
+  /**
+   * 让 AI 把小故事写成分镜。不等它写完，写得怎么样看协作连接里的 state。
+   * 返回写在哪一份剧本里：已经有分镜的，会另建一份。
+   */
+  writeStoryboard: route({
+    method: 'POST',
+    path: '/api/scripts/:id/storyboard',
+    access: 'editor',
+    params: byId,
+    body: z.object({
+      segments: segmentCount,
+      note: z.string().trim().max(MAX_NOTE_LENGTH, `补充要求最多 ${MAX_NOTE_LENGTH} 个字`),
+    }),
+    response: z.object({ id: idSchema }),
+  }),
+
+  /** 能不能从飞书里挑选题来写。表格和文字 AI 接口都填好了才能。 */
+  feishu: route({
+    method: 'GET',
+    path: '/api/feishu',
+    access: 'editor',
+    response: feishuReadySchema,
+  }),
+  feishuSettings: route({
+    method: 'GET',
+    path: '/api/feishu/settings',
+    access: 'admin',
+    response: feishuSettingsSchema,
+  }),
+  /** 先从头到尾读一次，读到了才存。换了应用就要带上密钥。 */
+  updateFeishuSettings: route({
+    method: 'PATCH',
+    path: '/api/feishu/settings',
+    access: 'admin',
+    body: z.object({ appId: feishuAppId, secret: feishuSecret.optional(), table: feishuTable }),
+    /** found 是读到了几条选题。 */
+    response: feishuSettingsSchema.extend({ found: z.number() }),
+  }),
+  /** 热点机器人最近几天选的，新的一批在前面。 */
+  topics: route({ method: 'GET', path: '/api/topics', access: 'editor', response: z.array(topicSchema) }),
+  /** 每条建一份剧本，让 AI 接着写，不等它写完；以前没写成的，用原来那份。返回哪几份开始写了：别人刚写过的跳过。 */
+  writeTopics: route({
+    method: 'POST',
+    path: '/api/projects/:id/topics',
+    access: 'editor',
+    params: byId,
+    body: z.object({
+      topics: z.array(topicSchema.shape.id).min(1, '先勾上要写的选题').max(MAX_TOPICS, `一次最多写 ${MAX_TOPICS} 条`),
+      segments: segmentCount,
+    }),
+    response: z.object({ ids: z.array(idSchema) }),
+  }),
 
   hostStatus: route({ method: 'GET', path: '/api/host', access: 'admin', response: hostStatusSchema }),
   /** 马上备份一次。不等它做完，做得怎么样看 hostStatus。 */

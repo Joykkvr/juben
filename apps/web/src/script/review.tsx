@@ -51,7 +51,7 @@ const STEPS = {
 
 /** 顶栏上的提交批准、撤回、批准、退回草稿，按状态和身份显示。用状态当 key：别人先改了状态，开着的确认就关掉。 */
 export function Review({ scriptId, opened, outline, onJump }: ReviewProps) {
-  const { phase, online, canEdit, status } = useStore(opened.session.store)
+  const { phase, online, canEdit, status, ai } = useStore(opened.session.store)
   const isAdmin = useSignedIn().user.role === 'admin'
   const { run, isPending } = useAction()
   const [isAsking, setIsAsking] = useState(false)
@@ -90,6 +90,9 @@ export function Review({ scriptId, opened, outline, onJump }: ReviewProps) {
                 onJump(blockId)
               }}
             />
+          )}
+          {status === 'review' && ai?.state === 'writing' && (
+            <p className="text-[13px] text-warning">AI 正在写分镜，现在批准的话，写好的就放不进来了。最好等它写完。</p>
           )}
           <DialogActions>
             <Button onClick={close}>取消</Button>

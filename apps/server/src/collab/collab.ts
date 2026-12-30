@@ -3,26 +3,29 @@ import type { Duplex } from 'node:stream'
 import { Hocuspocus } from '@hocuspocus/server'
 import type { Connection, Document } from '@hocuspocus/server'
 import { BEAT_INTERVAL_MS, canEditScript, documentName, paths, scriptIdOf } from '@juben/contract'
-import type { Person, ServerMessage } from '@juben/contract'
+import type { AiState, Person, ServerMessage } from '@juben/contract'
 import {
   buildOutline,
   FORMAT_VERSION,
+  insertStoryboard,
   newId,
   noteRestored,
   readScriptDoc,
   repairScriptDoc,
   rewriteContent,
 } from '@juben/script'
-import type { PMNode } from '@juben/script'
+import type { PMNode, Storyboard } from '@juben/script'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import * as Y from 'yjs'
 import { isSameOrigin, sessionFrom } from '../auth/session.ts'
 import type { Session } from '../auth/session.ts'
 import { isAsSaved, withSha256 } from '../db/content.ts'
+import type { Script, User } from '../db/generated/client.ts'
 import type { Db } from '../db/open.ts'
 import { ApiError, notFound } from '../errors.ts'
-import { addAutoVersion, addVersion } from '../versions/versions.ts'
+import { Queue } from '../queue.ts'
+import { addAutoVersion, addVersion, unnamedTwin } from '../versions/versions.ts'
 
 /** 停手 1 秒后保存；一直在写时，最长 3 秒保存一次。 */
 const SAVE_DELAY_MS = 1_000
@@ -32,7 +35,7 @@ const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 /** 连续这么多次心跳都没有回应，就断开这个连接。 */
 const MAX_SILENT_BEATS = 5
 const VERSION_EVERY_MS = 30 * 60_000
-/** 恢复前先存一份。存的时候又有人写了就重存，最多这么多次。 */
+/** 改动之前先存一份。存的时候又有人写了就重存，最多这么多次。 */
 const MAX_BACKUPS = 20
 
 interface ConnectionContext {
@@ -59,6 +62,11 @@ interface Tracking {
 }
 
 const tell = (connection: Connection, message: ServerMessage): void => connection.sendStateless(JSON.stringify(message))
+const tooLate = () => new ApiError('conflict', '剧本已经批准了，AI 写的没有放进去。要用的话，退回草稿再写一次')
+
+/** 给这个人看的。没写成的原因里有接口的原话，只能看的人不用知道。 */
+export const aiFor = ({ role }: Pick<User, 'role'>, ai: AiState): AiState =>
+  ai.state === 'failed' && role === 'viewer' ? { state: 'idle' } : ai
 
 const originUser = (origin: unknown): string | null => {
   const from = origin as { connection?: { context?: ConnectionContext }; context?: ConnectionContext } | null
@@ -73,10 +81,12 @@ export class Collab {
   private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
   private readonly open = new Map<WebSocket, Session & { silentBeats: number }>()
   private readonly tracking = new WeakMap<Document, Tracking>()
+  /** AI 在写，或者上次没写成的剧本。 */
+  private readonly ai = new Map<string, AiState>()
   private readonly beat = setInterval(() => this.heartbeat(), BEAT_INTERVAL_MS)
   private retryTimer: NodeJS.Timeout | undefined
   /** 自动版本一个一个存：主机退出前要等它们存完；有人刚离开又回来，也不会把同样的内容存两次。 */
-  private keeping: Promise<void> = Promise.resolve()
+  private readonly keeping = new Queue()
 
   constructor(db: Db, version: string, versionEveryMs = VERSION_EVERY_MS) {
     this.db = db
@@ -178,7 +188,7 @@ export class Collab {
       this.db.script.findFirst({ where: { id: scriptId, deletedAt: null, project: { deletedAt: null } } }),
     ])
     if (!user || user.disabledAt || !script) return null
-    return { script, canEdit: !outdated && canEditScript(user.role, script.status) }
+    return { user, script, canEdit: !outdated && canEditScript(user.role, script.status) }
   }
 
   private async stored(scriptId: string) {
@@ -191,14 +201,16 @@ export class Collab {
   /** 重新判断这个连接能不能写，并把剧本的最新情况告诉页面。 */
   private async refreshConnection(connection: Connection): Promise<void> {
     const { document } = connection
-    const access = await this.accessOf(connection.context as ConnectionContext, scriptIdOf(document.name)!)
+    const scriptId = scriptIdOf(document.name)!
+    const access = await this.accessOf(connection.context as ConnectionContext, scriptId)
     // 查数据库时剧本可能刚好锁上，所以查完再看一次。
     const canEdit = (access?.canEdit ?? false) && !this.tracking.get(document)!.locked
     connection.readOnly = !canEdit
     if (!access) return tell(connection, { t: 'gone' })
     const { status, title, defaultTarget } = access.script
     const { version } = this
-    tell(connection, { t: 'state', canEdit, status, title, defaultTarget, version, format: FORMAT_VERSION })
+    const ai = aiFor(access.user, this.aiOf(scriptId))
+    tell(connection, { t: 'state', canEdit, status, title, defaultTarget, ai, version, format: FORMAT_VERSION })
   }
 
   private async welcome(connection: Connection): Promise<void> {
@@ -294,20 +306,21 @@ export class Collab {
     }
   }
 
-  /** 自动存一个版本。存不下不影响写字和保存，过一阵再存。 */
-  private async keepVersion(document: Document, at?: Date): Promise<void> {
+  /** 自动存一个版本。 */
+  private keepVersion(document: Document, at?: Date): Promise<void> {
+    const { editorId: userId } = this.tracking.get(document)!
+    const scriptId = scriptIdOf(document.name)!
+    return this.keep(document, (doc) => addAutoVersion(this.db, { scriptId, doc, userId, at }))
+  }
+
+  /** 把现在的内容存成版本，add 返回有没有存。存不下不影响写字和保存，过一阵再自动存。 */
+  private async keep(document: Document, add: (doc: PMNode) => Promise<boolean>): Promise<void> {
     const tracking = this.tracking.get(document)!
     tracking.changedAt = null
     try {
-      const { editorId: userId } = tracking
       // 马上读出来：排队的时候，内容可能又变了。
-      const version = { scriptId: scriptIdOf(document.name)!, doc: readScriptDoc(document), userId, at }
-      const adding = this.keeping.then(() => addAutoVersion(this.db, version))
-      this.keeping = adding.then(
-        () => {},
-        () => {},
-      )
-      if (await adding) this.send(document, { t: 'history' })
+      const doc = readScriptDoc(document)
+      if (await this.keeping.add(() => add(doc))) this.send(document, { t: 'history' })
     } catch (error) {
       console.error(`[存版本 ${document.name}]`, error)
       tracking.changedAt ??= Date.now()
@@ -400,18 +413,25 @@ export class Collab {
     })
   }
 
+  /** 改动之前，用 save 存下现在的内容。存的时候又有人写了就重存。大家写个不停，一直存不到最新的，返回 false。 */
+  private async backUp(document: Document, tracking: Tracking, save: (doc: PMNode) => Promise<void>): Promise<boolean> {
+    for (let tries = 0; tries < MAX_BACKUPS; tries += 1) {
+      repairScriptDoc(document)
+      const { rev } = tracking
+      await save(readScriptDoc(document))
+      if (rev === tracking.rev) return true
+    }
+    return false
+  }
+
   /** 把正文换成旧版本的样子，算这个人的一次编辑。换掉的内容先存成「恢复前」的版本。 */
   restore(scriptId: string, { id: userId, name }: Person, target: { id: string; doc: PMNode }): Promise<void> {
     return this.hold(scriptId, userId, async (document, tracking, edit) => {
       const id = newId()
-      let backedUp = -1
-      for (let tries = 0; backedUp !== tracking.rev; tries += 1) {
-        if (tries === MAX_BACKUPS) throw new ApiError('conflict', '大家正写个不停，没有恢复成。请等大家停一下再试')
-        repairScriptDoc(document)
-        backedUp = tracking.rev
-        const doc = readScriptDoc(document)
-        await addVersion(this.db, { id, scriptId, kind: 'before_restore', doc, userId }, target.id)
-      }
+      const isBackedUp = await this.backUp(document, tracking, (doc) =>
+        addVersion(this.db, { id, scriptId, kind: 'before_restore', doc, userId }, target.id),
+      )
+      if (!isBackedUp) throw new ApiError('conflict', '大家正写个不停，没有恢复成。请等大家停一下再试')
       if (tracking.locked) throw new ApiError('conflict', '剧本刚刚批准了，没有恢复成。要先退回草稿')
       // 从上面核对完到这里换完，中间没有等待，不会有人插进来写。
       const done = edit(() => {
@@ -423,14 +443,76 @@ export class Collab {
     })
   }
 
+  /** AI 写的能不能放进这份剧本。写的时候剧本可能批准了、删除了，点的人可能不能写了，都抛出原因。 */
+  async assertCanAdd(scriptId: string, userId: string): Promise<Script> {
+    const access = await this.accessOf({ userId, deviceId: '', outdated: false }, scriptId)
+    if (!access) {
+      throw new ApiError('not_found', '剧本已经删除，或者点「AI 写分镜」的人已经停用，写的没有放进去')
+    }
+    if (access.script.status === 'approved') throw tooLate()
+    if (!access.canEdit) throw new ApiError('forbidden', '点「AI 写分镜」的人现在只能看，写的没有放进去')
+    return access.script
+  }
+
+  /** 把 AI 写好的放进剧本，算这个人的一次编辑，前后各存一个版本。返回它写的第一格的编号。 */
+  async addStoryboard(scriptId: string, userId: string, storyboard: Storyboard): Promise<string> {
+    const { defaultTarget } = await this.assertCanAdd(scriptId, userId)
+    let first = ''
+    await this.hold(scriptId, userId, async (document, tracking, edit) => {
+      let id: string | undefined
+      // 大家写个不停时，可能差最后几个字，照样放进去：那几个字还在正文里。
+      await this.backUp(document, tracking, (doc) =>
+        this.keeping.add(async () => {
+          id ??= (await unnamedTwin(this.db, scriptId, doc)) ?? newId()
+          await addVersion(this.db, { id, scriptId, kind: 'auto', name: 'AI 写之前', doc, userId })
+        }),
+      )
+      // 可能刚好批准了。从这里核对完到放进去，中间没有等待。
+      if (tracking.locked) throw tooLate()
+      await edit(() => {
+        first = insertStoryboard(document, storyboard, defaultTarget)
+      })
+      await this.keep(document, async (doc) => {
+        await addVersion(this.db, { scriptId, kind: 'manual', name: 'AI 写的原稿', doc, userId })
+        return true
+      })
+    })
+    return first
+  }
+
+  aiOf(scriptId: string): AiState {
+    return this.ai.get(scriptId) ?? { state: 'idle' }
+  }
+
+  /**
+   * 现在各份剧本里 AI 怎么样，记下来不再变。要和数据库里的一起看时，先拿这个，再读数据库：
+   * 反过来的话，中间正好写好的那份，会变成「写完了，却是 0 格」。
+   */
+  aiNow(): (scriptId: string) => AiState {
+    const now = new Map(this.ai)
+    return (scriptId) => now.get(scriptId) ?? { state: 'idle' }
+  }
+
+  /** 马上记下 AI 在这份剧本里怎么样了，再告诉正开着它的每个窗口。没告诉成也接着写，不然会一直停在「正在写」。 */
+  async setAi(scriptId: string, ai: AiState): Promise<void> {
+    this.ai.set(scriptId, ai)
+    const document = this.hocuspocus.documents.get(documentName(scriptId))
+    if (!document) return
+    await this.refreshDocument(document).catch((error: unknown) => {
+      console.error(`[告诉窗口 AI 写得怎么样 ${scriptId}]`, error)
+    })
+  }
+
   /**
    * 身份、剧本名、状态或删除有变化后调用，正开着剧本的人立即生效。
    * 不能靠断开连接来实现：主机断开单个剧本的连接后，页面不会自动重新登录。
    */
   async refresh(): Promise<void> {
-    for (const document of this.hocuspocus.documents.values()) {
-      await Promise.all(document.getConnections().map((connection) => this.refreshConnection(connection)))
-    }
+    for (const document of this.hocuspocus.documents.values()) await this.refreshDocument(document)
+  }
+
+  private async refreshDocument(document: Document): Promise<void> {
+    await Promise.all(document.getConnections().map((connection) => this.refreshConnection(connection)))
   }
 
   /** 停用成员或让某台电脑退出时，断开它的全部连接。 */
@@ -443,7 +525,7 @@ export class Collab {
     clearInterval(this.beat)
     clearTimeout(this.retryTimer)
     await this.hocuspocus.destroy()
-    await this.keeping
+    await this.keeping.done()
     for (const ws of this.open.keys()) ws.terminate()
     this.sockets.close()
   }

@@ -10,25 +10,37 @@ import { newId } from '@juben/script'
 import { DATABASE_FILE } from '@juben/shell'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
+import { PATIENCE } from './ai/client.ts'
+import type { Patience } from './ai/client.ts'
+import { aiRoutes } from './ai/routes.ts'
+import { AiSettings } from './ai/settings.ts'
+import { Writer } from './ai/writer.ts'
 import { AssetStore, assetRoutes } from './assets.ts'
 import { authRoutes } from './auth/routes.ts'
 import { Backups } from './backup/backups.ts'
 import { Collab } from './collab/collab.ts'
 import { commentRoutes } from './comments/routes.ts'
 import { openDatabase } from './db/open.ts'
+import { FeishuClient } from './feishu/client.ts'
+import { feishuRoutes } from './feishu/routes.ts'
+import { FeishuSettings } from './feishu/settings.ts'
+import { Topics } from './feishu/topics.ts'
 import { guard, handleErrors } from './http.ts'
 import type { Env } from './http.ts'
 import { memberRoutes } from './members/routes.ts'
 import { projectRoutes } from './projects/routes.ts'
 import { reviewRoutes } from './scripts/review.ts'
 import { scriptRoutes } from './scripts/routes.ts'
+import { SecretsFile } from './secrets-file.ts'
 import { readSetting, SETTINGS, writeSetting } from './services.ts'
 import type { Services } from './services.ts'
 import { statusRoutes } from './status/routes.ts'
 import { Visitors } from './status/visitors.ts'
+import { trashRoutes } from './trash/routes.ts'
 import { upgradeRoutes } from './upgrade/routes.ts'
 import { Upgrades } from './upgrade/upgrades.ts'
 import { versionRoutes } from './versions/routes.ts'
+import { workRoutes } from './works/routes.ts'
 
 export interface ServerOptions {
   dataDir: string
@@ -49,7 +61,14 @@ export interface ServerOptions {
   backupDir?: string | undefined
   /** 隔多久看一次到没到备份的时候，测试时调短。 */
   backupCheckMs?: number | undefined
+  /** 调用 AI 时各种情况等多久，测试时调短。 */
+  aiPatience?: Partial<Patience> | undefined
+  /** 读一次飞书表格最多等多久，测试时调短。 */
+  feishuMs?: number | undefined
 }
+
+/** 页面等主机 15 秒，要赶在那之前说清楚飞书怎么了。 */
+const FEISHU_MS = 12_000
 
 /** 升级包有两百多 MB，无线网慢的时候要传很久。Node 默认一个请求最多收 5 分钟。 */
 const REQUEST_TIMEOUT_MS = 60 * 60_000
@@ -86,6 +105,13 @@ export async function startServer(options: ServerOptions) {
     await upgrades.open()
     await backups.open()
 
+    const patience = { ...PATIENCE, ...options.aiPatience }
+    const secrets = new SecretsFile(options.dataDir)
+    const ai = new AiSettings({ db, secrets, patience })
+    const writer = new Writer({ db, collab, settings: ai, patience })
+    const client = new FeishuClient(options.feishuMs ?? FEISHU_MS)
+    const feishu = new FeishuSettings({ db, secrets, client })
+
     let port = options.port
     const services: Services = {
       db,
@@ -94,6 +120,10 @@ export async function startServer(options: ServerOptions) {
       upgrades,
       visitors: new Visitors(),
       backups,
+      ai,
+      writer,
+      feishu,
+      topics: new Topics({ db, collab, settings: feishu, client, ai, writer }),
       dataDir: options.dataDir,
       ownerKey: options.ownerKey,
       hostId,
@@ -122,9 +152,13 @@ export async function startServer(options: ServerOptions) {
     reviewRoutes(app, services)
     commentRoutes(app, services)
     versionRoutes(app, services)
+    workRoutes(app, services)
+    trashRoutes(app, services)
     assetRoutes(app, services)
     upgradeRoutes(app, services)
     statusRoutes(app, services)
+    aiRoutes(app, services)
+    feishuRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 
     if (options.webDir && existsSync(join(options.webDir, 'index.html'))) {
@@ -160,6 +194,8 @@ export async function startServer(options: ServerOptions) {
       /** 有线程卡在没有反应的备份位置上，叫不停。 */
       isStuck: () => backups.isStuck,
       async close() {
+        // 先停下 AI：它可能正开着剧本往里放，没放完协作那边会一直等。
+        await writer.close()
         await collab.close()
         await backups.close()
         await new Promise((done) => {

@@ -17,21 +17,32 @@ export const Select = ({ className, ...props }: ComponentProps<'select'>) => (
   <select className={cn(control, 'h-9 px-2', className)} {...props} />
 )
 
+export const Checkbox = ({ className, ...props }: Omit<ComponentProps<'input'>, 'type'>) => (
+  <input type="checkbox" className={cn('size-4 shrink-0 accent-primary', className)} {...props} />
+)
+
 interface FieldProps {
   label: string
+  hint?: string
   error?: string | undefined
   children: (props: { id: string; 'aria-invalid': boolean; 'aria-describedby': string | undefined }) => ReactNode
 }
 
-/** 一个表单项：名称、控件、错误说明。 */
-export function Field({ label, error, children }: FieldProps) {
+/** 一个表单项：名称、控件、说明、错误。 */
+export function Field({ label, hint, error, children }: FieldProps) {
   const id = useId()
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
   return (
     <div className="grid gap-1.5">
       <label htmlFor={id} className="text-[13px] font-medium">
         {label}
       </label>
-      {children({ id, 'aria-invalid': Boolean(error), 'aria-describedby': error ? `${id}-error` : undefined })}
+      {children({ id, 'aria-invalid': Boolean(error), 'aria-describedby': describedBy || undefined })}
+      {hint && (
+        <p id={`${id}-hint`} className="text-[13px] text-muted-foreground wrap-anywhere">
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} role="alert" className="text-[13px] text-destructive">
           {error}

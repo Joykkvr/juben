@@ -1,4 +1,5 @@
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
+import { Queue } from '../queue.ts'
 
 /**
  * 一组写入（事务）没结束时，别的读写排队。
@@ -9,18 +10,13 @@ import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 export class QueuedSqlite extends PrismaBetterSqlite3 {
   override async connect() {
     const adapter = await super.connect()
-    let last: Promise<unknown> = Promise.resolve()
-    const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-      const result = last.then(work)
-      last = result.catch(() => {})
-      return result
-    }
+    const queue = new Queue()
 
     const query = adapter.queryRaw.bind(adapter)
     const execute = adapter.executeRaw.bind(adapter)
     const begin = adapter.startTransaction.bind(adapter)
-    adapter.queryRaw = (sql) => inTurn(() => query(sql))
-    adapter.executeRaw = (sql) => inTurn(() => execute(sql))
+    adapter.queryRaw = (sql) => queue.add(() => query(sql))
+    adapter.executeRaw = (sql) => queue.add(() => execute(sql))
     adapter.startTransaction = (level) =>
       new Promise((resolve, reject) => {
         const wholeGroup = async () => {
@@ -34,7 +30,7 @@ export class QueuedSqlite extends PrismaBetterSqlite3 {
           resolve(transaction)
           await isOver
         }
-        inTurn(wholeGroup).catch(reject)
+        queue.add(wholeGroup).catch(reject)
       })
     return adapter
   }

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useRoute } from 'wouter'
 import { useAction } from '@/lib/api.ts'
@@ -44,11 +44,17 @@ export function UserMenu() {
 
 function NavLink({ href, pattern, children }: { href: string; pattern: string; children: string }) {
   const [active] = useRoute(pattern)
+  const link = useRef<HTMLAnchorElement>(null)
+  // 手机上一行放不下，现在这一项可能在右边看不见的地方。
+  useEffect(() => {
+    if (active) link.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active])
   return (
     <Link
+      ref={link}
       href={href}
       className={cn(
-        'rounded-md px-3 py-1.5 text-sm hover:bg-secondary',
+        'shrink-0 rounded-md px-3 py-1.5 text-sm hover:bg-secondary',
         active ? 'font-medium' : 'text-muted-foreground',
       )}
     >
@@ -105,29 +111,40 @@ export function Shell({ title, actions, children }: ShellProps) {
     <div className="flex h-full flex-col">
       <header className="flex h-13 shrink-0 items-center gap-1 border-b bg-panel px-4">
         <Wordmark />
-        <span className="mr-3 max-w-60 truncate border-l pl-3 text-[13px] text-muted-foreground">{teamName}</span>
-        <NavLink href="/" pattern="/">
-          项目
-        </NavLink>
-        {user.role !== 'viewer' && (
-          <NavLink href="/trash" pattern="/trash">
-            回收站
+        <span className="mr-2 max-w-60 truncate border-l pl-3 text-[13px] text-muted-foreground max-sm:hidden">
+          {teamName}
+        </span>
+        {/* 窗口窄时左右滑。留一圈空，不然键盘选中的框会被切掉。 */}
+        <nav className="shade-more flex min-w-0 gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
+          <NavLink href="/" pattern="/">
+            项目
           </NavLink>
-        )}
-        {user.role === 'admin' && (
-          <>
-            <NavLink href="/members" pattern="/members">
-              成员
+          <NavLink href="/works" pattern="/works">
+            成品
+          </NavLink>
+          {user.role !== 'viewer' && (
+            <NavLink href="/trash" pattern="/trash">
+              回收站
             </NavLink>
-            <NavLink href="/host" pattern="/host">
-              主机
-            </NavLink>
-            <NavLink href="/upgrade" pattern="/upgrade">
-              升级
-            </NavLink>
-          </>
-        )}
-        <div className="ml-auto flex items-center gap-3">
+          )}
+          {user.role === 'admin' && (
+            <>
+              <NavLink href="/members" pattern="/members">
+                成员
+              </NavLink>
+              <NavLink href="/host" pattern="/host">
+                主机
+              </NavLink>
+              <NavLink href="/ai" pattern="/ai">
+                AI 写作
+              </NavLink>
+              <NavLink href="/upgrade" pattern="/upgrade">
+                升级
+              </NavLink>
+            </>
+          )}
+        </nav>
+        <div className="ml-auto flex shrink-0 items-center gap-3 pl-2">
           <UpgradeButton />
           <UserMenu />
         </div>
@@ -137,7 +154,7 @@ export function Shell({ title, actions, children }: ShellProps) {
         <div className="mx-auto max-w-5xl px-6 py-8">
           <div className="mb-6 flex min-h-9 flex-wrap items-center gap-3">
             <h1 className="flex min-w-0 items-center gap-2 text-xl font-semibold">{title}</h1>
-            <div className="ml-auto flex items-center gap-2">{actions}</div>
+            <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>
           </div>
           {children}
         </div>

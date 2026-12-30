@@ -1,4 +1,4 @@
-import { FIELD_KINDS, formatTotal, KIND_LABELS } from '@juben/script'
+import { FIELD_KINDS, formatTotal, KIND_LABELS, POST_TITLE } from '@juben/script'
 import type { Outline, OutlineSegment } from '@juben/script'
 
 const HEADER = ['镜号', '景别', '时长（秒）', ...FIELD_KINDS.map((kind) => KIND_LABELS[kind])]
@@ -10,21 +10,21 @@ function headline({ title, totalTenths, targetTenths, missing }: OutlineSegment)
   return `${title}    合计 ${formatTotal(totalTenths)} / ${formatTotal(targetTenths)} 秒${note}`
 }
 
-/** 分镜表：一镜一行，每格一行标题带合计。 */
-export async function buildWorkbook(title: string, outline: Outline): Promise<Uint8Array> {
+/** 不能含这些符号，不能超过 31 个字，不能和发布文案那张重名。History 是 Excel 留着自己用的。 */
+function sheetName(title: string): string {
+  const name = title
+    .replace(/[\\/?*[\]:']/g, ' ')
+    .slice(0, 31)
+    .trim()
+  return ['', 'history', POST_TITLE].includes(name.toLowerCase()) ? '分镜表' : name
+}
+
+/** 分镜表：一镜一行，每格一行标题带合计。有发布文案时再加一张表，一段一行。 */
+export async function buildWorkbook(title: string, outline: Outline, post: string[]): Promise<Uint8Array> {
   // 这个组件比较大，用到时再加载，不拖慢启动。
   const { default: ExcelJS } = await import('exceljs')
   const workbook = new ExcelJS.Workbook()
-  // 工作表名不能含这些符号，也不能超过 31 个字。
-  const sheet = workbook.addWorksheet(
-    title
-      .replace(/[\\/?*[\]:']/g, ' ')
-      .slice(0, 31)
-      .trim() || '分镜表',
-    {
-      views: [{ state: 'frozen', ySplit: 1 }],
-    },
-  )
+  const sheet = workbook.addWorksheet(sheetName(title), { views: [{ state: 'frozen', ySplit: 1 }] })
   sheet.columns = WIDTHS.map((width) => ({ width }))
   sheet.addRow(HEADER).font = { bold: true }
 
@@ -42,8 +42,15 @@ export async function buildWorkbook(title: string, outline: Outline): Promise<Ui
       ])
     }
   }
-  sheet.eachRow((row) => {
-    row.alignment = { vertical: 'top', wrapText: true }
-  })
+  if (post.some(Boolean)) {
+    const words = workbook.addWorksheet(POST_TITLE)
+    words.columns = [{ width: 80 }]
+    words.addRows(post.map((line) => [line]))
+  }
+  workbook.eachSheet((one) =>
+    one.eachRow((row) => {
+      row.alignment = { vertical: 'top', wrapText: true }
+    }),
+  )
   return new Uint8Array(await workbook.xlsx.writeBuffer())
 }
