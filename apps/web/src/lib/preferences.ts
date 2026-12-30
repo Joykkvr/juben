@@ -1,4 +1,5 @@
 import type { FieldKind } from '@juben/script'
+import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
@@ -18,3 +19,16 @@ const applyTheme = ({ theme }: Preferences) => {
 }
 applyTheme(usePreferences.getState())
 usePreferences.subscribe(applyTheme)
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const onSystemChange = (notify: () => void) => {
+  systemDark.addEventListener('change', notify)
+  return () => systemDark.removeEventListener('change', notify)
+}
+
+/** 现在看到的是不是深色。没有选过时跟着系统。 */
+export function useIsDark(): boolean {
+  const theme = usePreferences((state) => state.theme)
+  const isSystemDark = useSyncExternalStore(onSystemChange, () => systemDark.matches)
+  return theme === 'system' ? isSystemDark : theme === 'dark'
+}

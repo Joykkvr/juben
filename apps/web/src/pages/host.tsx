@@ -3,7 +3,8 @@ import type { HostStatus } from '@juben/contract'
 import type { ReactNode } from 'react'
 import { Avatar } from '@/components/avatar.tsx'
 import { CopyButton } from '@/components/copy-button.tsx'
-import { ListState, Shell } from '@/components/shell.tsx'
+import { SettingsShell } from '@/components/settings-shell.tsx'
+import { ListState } from '@/components/shell.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { call, useAction } from '@/lib/api.ts'
 import { formatBytes, formatMoment, formatTitles } from '@/lib/format.ts'
@@ -11,14 +12,14 @@ import { useHostStatus } from '@/lib/host.ts'
 import { plume, viaShell } from '@/lib/plume.ts'
 
 const REFRESH_MS = 5_000
-/** 剩得比这还少就提醒。放升级包、升级前留副本，一次就要一两个 GB。 */
+/** 剩得比这还少就提醒。放更新包、更新前留副本，一次就要一两个 GB。 */
 const LOW_DISK_BYTES = 5e9
 
 /** 管理员在这里看主机那台电脑现在怎么样。 */
 export function HostPage() {
   const status = useHostStatus(REFRESH_MS)
   return (
-    <Shell title="主机状态">
+    <SettingsShell title="主机状态">
       <ListState query={status} isEmpty={false} empty={null}>
         {status.data && (
           <>
@@ -27,7 +28,7 @@ export function HostPage() {
           </>
         )}
       </ListState>
-    </Shell>
+    </SettingsShell>
   )
 }
 

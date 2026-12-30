@@ -5,42 +5,58 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as wait } from 'node:timers/promises'
 import type { Upgrade } from '@juben/contract'
 import { newId } from '@juben/script'
 import { compareVersions, targetOf } from '@juben/shell'
+import type { Release } from '@juben/shell'
 import { BadPackageError, checkPackage, peekPackage } from '@juben/shell/upgrade'
 import type { Manifest } from '@juben/shell/upgrade'
 import { isWhole } from '../db/damaged.ts'
 import { ApiError } from '../errors.ts'
+import { MAX_PACKAGE_BYTES, Releases } from './releases.ts'
+import type { Fetch, ReleasePatience } from './releases.ts'
 
-const MAX_PACKAGE_BYTES = 1024 ** 3
-const tooLarge = () => new ApiError('too_large', '这个文件太大了，不是升级包')
+const tooLarge = () => new ApiError('too_large', '这个文件太大了，不是更新包')
 
 export interface UpgradeOptions {
-  /** 升级包存在哪个文件夹。 */
+  /** 更新包存在哪个文件夹。 */
   directory: string
-  /** 剧本数据的文件，升级之前检查一遍。 */
+  /** 剧本数据的文件，更新之前检查一遍。 */
   database: string
   /** 主机现在的版本。 */
   version: string
-  /** 核对升级包签名用的公钥。 */
+  /** 核对更新包签名用的公钥。 */
   publicKey: KeyObject
-  /** 请外壳装上这个升级包。主机不是由应用启动的就没有。 */
+  /** 请外壳装上这个更新包。主机不是由应用启动的就没有。 */
   install?: ((file: string) => void) | undefined
+  /** 去 GitHub 取新版时，几种上网的办法。 */
+  ways: readonly Fetch[]
+  patience: ReleasePatience
 }
 
-/** 管理员放在主机上的升级包。主机用它升级自己，其他人的应用也从这里取。 */
+/** 主机上的更新包，管理员自己放的，或者从 GitHub 下载的。主机用它更新自己，其他人的应用也从这里取。 */
 export class Upgrades {
   private readonly options: UpgradeOptions
+  private readonly releases: Releases
   private current: { file: string; manifest: Manifest } | null = null
   private isInstalling = false
   private failure: string | null = null
+  /** GitHub 上最新的那一版，不一定比主机新。 */
+  private release: Release | null = null
+  private checkedAt: string | null = null
+  private checkFailure: string | null = null
+  private checking: Promise<void> | null = null
+  private download: { done: number; stop: AbortController; work: Promise<void> } | null = null
+  /** 主机要退出时，停下所有等着外面的。 */
+  private readonly closing = new AbortController()
 
   constructor(options: UpgradeOptions) {
     this.options = options
+    this.releases = new Releases(options.ways, options.patience)
   }
 
-  /** 接着用上次放的升级包。比主机旧的、没传完的都清掉。 */
+  /** 接着用上次放的更新包。比主机旧的、没传完的都清掉。随后隔一阵去看一次有没有新版。 */
   async open(): Promise<void> {
     const { directory, publicKey } = this.options
     await mkdir(directory, { recursive: true })
@@ -50,13 +66,21 @@ export class Upgrades {
       if (manifest && !this.isOlder(manifest)) await this.use(file, manifest)
       else await rm(file, { force: true })
     }
+    if (this.options.install) void this.watch().catch(() => {})
+  }
+
+  /** 主机要退出了。下到一半的不要了。 */
+  async close(): Promise<void> {
+    this.closing.abort()
+    await this.checking
+    await this.download?.work
   }
 
   get file(): string | null {
     return this.current?.file ?? null
   }
 
-  get state(): Upgrade {
+  get state(): Omit<Upgrade, 'news'> {
     const { version } = this.options
     const { manifest } = this.current ?? {}
     const state = {
@@ -72,43 +96,77 @@ export class Upgrades {
       ? '主机不是用 Plume 应用打开的，请在那台电脑上手动换成新版。'
       : manifest.installers.some(({ target }) => target === targetOf(process))
         ? null
-        : '升级包里没有适合主机那台电脑的安装包。'
+        : '更新包里没有适合主机那台电脑的安装包。'
     return reason ? { ...state, status: 'blocked', reason } : { ...state, status: 'ready' }
   }
 
-  /** 收下一个升级包。先存到旁边，从头到尾核对过才换掉原来的。 */
-  async receive(body: ReadableStream<Uint8Array> | null): Promise<void> {
-    if (this.isInstalling) throw new ApiError('conflict', '主机正在升级，等升级完再换升级包')
-    const { directory, publicKey, version } = this.options
-    const file = join(directory, `${newId()}.upgrade`)
-    const part = `${file}.part`
-    try {
-      await pipeline(body ? Readable.fromWeb(body) : Readable.from([]), limited, createWriteStream(part))
-      const manifest = await checkPackage(part, publicKey)
-      if (this.isOlder(manifest)) {
-        throw new ApiError('invalid', `这个升级包是 ${manifest.version}，比主机现在的 ${version} 还旧`)
-      }
-      await rename(part, file)
-      await this.use(file, manifest)
-    } catch (error) {
-      await rm(part, { force: true })
-      throw error instanceof BadPackageError ? new ApiError('invalid', error.message) : error
+  get news(): Upgrade['news'] {
+    if (!this.options.install) return null
+    const { newer } = this
+    return {
+      release: newer && { version: newer.version, notes: newer.notes },
+      done: this.download?.done ?? null,
+      checkedAt: this.checkedAt,
+      failure: this.checkFailure,
     }
   }
 
-  /** 开始升级主机。换成新版以后这个进程就没了，回来的是新的主机。 */
+  /** 去 GitHub 看一次，看完才返回。正在看就一起等。 */
+  check(): Promise<void> {
+    if (!this.options.install) return Promise.resolve()
+    return (this.checking ??= this.look().finally(() => (this.checking = null)))
+  }
+
+  /** 收下管理员放的更新包。 */
+  async receive(body: ReadableStream<Uint8Array> | null): Promise<void> {
+    if (this.isInstalling) throw new ApiError('conflict', '主机正在更新，等更新完再换更新包')
+    await this.take((part) =>
+      pipeline(body ? Readable.fromWeb(body) : Readable.from([]), limited, createWriteStream(part)),
+    )
+    // 正从 GitHub 下载的，不用等了。
+    this.download?.stop.abort()
+  }
+
+  /** 更新主机。主机上还没有新版时，先在后台从 GitHub 下好，下好就自己装。 */
   install(): void {
-    const { status, reason } = this.state
-    if (status === 'installing') return
-    if (status !== 'ready') throw new ApiError('conflict', reason ?? '主机已经是最新的了')
-    // 坏的只是旧版本、评论时，现在的主机还能用。新版要改数据，碰到坏的会拒绝启动，那就连现在的内容也打不开了。
-    if (!isWhole(this.options.database)) {
-      const hint = '请先导出重要的剧本，再从以前的备份恢复。'
-      throw new ApiError('conflict', `剧本数据有损坏的地方，换成新版会启动不了，所以没有升级。${hint}`)
+    if (this.isInstalling || this.download) return
+    const { newer } = this
+    if (!newer) return this.installCurrent()
+    // 等下完了才说装不了，就白等了。
+    this.insistWhole()
+    this.failure = null
+    const stop = new AbortController()
+    const download = { done: 0, stop, work: Promise.resolve() }
+    this.download = download
+    download.work = this.fetchAndInstall(newer, download, AbortSignal.any([stop.signal, this.closing.signal]))
+  }
+
+  private async fetchAndInstall(release: Release, download: { done: number }, signal: AbortSignal): Promise<void> {
+    try {
+      await this.take((part) => this.releases.download(release, part, (done) => (download.done = done), signal), signal)
+      this.installCurrent()
+    } catch (error) {
+      if (!signal.aborted) this.failure = this.explain(error)
+    } finally {
+      this.download = null
     }
+  }
+
+  /** 换成新版以后这个进程就没了，回来的是新的主机。 */
+  private installCurrent(): void {
+    const { status, reason } = this.state
+    if (status !== 'ready') throw new ApiError('conflict', reason ?? '主机已经是最新的了')
+    this.insistWhole()
     this.isInstalling = true
     this.failure = null
     this.options.install!(this.current!.file)
+  }
+
+  /** 坏的只是旧版本、评论时，现在的主机还能用。新版要改数据，碰到坏的会拒绝启动，那就连现在的内容也打不开了。 */
+  private insistWhole(): void {
+    if (isWhole(this.options.database)) return
+    const hint = '请先导出重要的剧本，再从以前的备份恢复。'
+    throw new ApiError('conflict', `剧本数据有损坏的地方，换成新版会启动不了，所以没有更新。${hint}`)
   }
 
   /** 没有换成，还是原来的主机。 */
@@ -119,6 +177,57 @@ export class Upgrades {
 
   private isOlder({ version }: Manifest): boolean {
     return compareVersions(version, this.options.version) < 0
+  }
+
+  /** 还没有放到主机上的新版。放着的更新包不会比主机旧，所以和它比就行。 */
+  private get newer(): Release | null {
+    const { version } = this.current?.manifest ?? this.options
+    return this.release && compareVersions(this.release.version, version) > 0 ? this.release : null
+  }
+
+  private async watch(): Promise<void> {
+    const { checkMs, recheckMs } = this.options.patience
+    for (;;) {
+      await this.check()
+      await wait(this.checkFailure ? recheckMs : checkMs, undefined, { signal: this.closing.signal, ref: false })
+    }
+  }
+
+  private async look(): Promise<void> {
+    try {
+      this.release = await this.releases.latest(this.closing.signal)
+      this.checkedAt = new Date().toISOString()
+      this.checkFailure = null
+    } catch (error) {
+      this.checkFailure = this.explain(error)
+    }
+  }
+
+  /** 给用户看的原因。没有想到的错只写进日志。 */
+  private explain(error: unknown): string {
+    if (error instanceof ApiError) return error.message
+    console.error('取新版时出错：', error)
+    return '主机出错了，请稍后再试'
+  }
+
+  /** 收下一个更新包。先让 fill 写到旁边，从头到尾核对过才换掉原来的。 */
+  private async take(fill: (part: string) => Promise<void>, signal?: AbortSignal): Promise<void> {
+    const { directory, publicKey, version } = this.options
+    const file = join(directory, `${newId()}.upgrade`)
+    const part = `${file}.part`
+    try {
+      await fill(part)
+      const manifest = await checkPackage(part, publicKey)
+      if (this.isOlder(manifest)) {
+        throw new ApiError('invalid', `这个更新包是 ${manifest.version}，比主机现在的 ${version} 还旧`)
+      }
+      signal?.throwIfAborted()
+      await rename(part, file)
+      await this.use(file, manifest)
+    } catch (error) {
+      await rm(part, { force: true })
+      throw error instanceof BadPackageError ? new ApiError('invalid', error.message) : error
+    }
   }
 
   private async use(file: string, manifest: Manifest): Promise<void> {

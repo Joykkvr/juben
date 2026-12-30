@@ -29,7 +29,7 @@ export interface SessionState {
   canEdit: boolean
   /** 刚打开、主机还没说时是 null。 */
   status: ScriptStatus | null
-  /** 主机升级后：reload 可以直接刷新；locked 表示剧本格式变了，要先抄走没送到的内容。 */
+  /** 主机更新后：reload 可以直接刷新；locked 表示剧本格式变了，要先抄走没送到的内容。 */
   upgrade: 'none' | 'reload' | 'locked'
   title: string
   defaultTarget: number

@@ -9,6 +9,7 @@ import { newSecret } from './auth/secrets.ts'
 import { DamagedDataError } from './db/damaged.ts'
 import { UPGRADE_KEY_FILE, VERSION, WEB_DIR } from './files.ts'
 import { startServer } from './server.ts'
+import type { Fetch } from './upgrade/releases.ts'
 
 const { values } = parseArgs({
   options: {
@@ -30,6 +31,12 @@ const shell = (
   }
 ).parentPort
 
+/** 去 GitHub 取新版的几种办法。先按系统的网络设置：能上 GitHub 的电脑常常开着代理软件。代理坏了再直接连。 */
+async function waysOut(): Promise<Fetch[]> {
+  const { net } = await import('electron')
+  return [(url, init) => net.fetch(url, init), fetch]
+}
+
 try {
   const server = await startServer({
     dataDir: values.data,
@@ -39,6 +46,7 @@ try {
     webDir: WEB_DIR,
     upgradeKey: createPublicKey(readFileSync(UPGRADE_KEY_FILE)),
     install: shell && ((file) => shell.postMessage({ t: 'install', file })),
+    ways: shell && (await waysOut()),
     backupDir: values.backup && resolve(values.backup),
   })
   console.log(`主机已启动，数据在 ${values.data}`)

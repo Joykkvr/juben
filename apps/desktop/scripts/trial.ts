@@ -2,10 +2,10 @@
  * 安装试验：把安装包真的装上，走一遍用户会走的路。发新版之前，Mac 和 Windows 各跑一次。
  *
  *   pnpm package 0.3.0 && pnpm package
- *   node apps/desktop/scripts/trial.ts 0.3.0 [新版的升级包]
+ *   node apps/desktop/scripts/trial.ts 0.3.0 [新版的更新包]
  *
- * 新版就是根目录 package.json 里的版本。旧版的代码和它一样，只是版本号小一点，用来试升级。
- * 新版要后打，因为要用 dist/host 里的主机。不写升级包就用临时的钥匙现做一个。
+ * 新版就是根目录 package.json 里的版本。旧版的代码和它一样，只是版本号小一点，用来试更新。
+ * 新版要后打，因为要用 dist/host 里的主机。不写更新包就用临时的钥匙现做一个。
  *
  * 在自己的 Mac 上装到临时文件夹，什么都不登记。在 GitHub 的电脑上装到正式的位置，连开机启动一起核对。
  */
@@ -131,7 +131,7 @@ async function use(shellDir: string | null): Promise<Page> {
   return page
 }
 
-/** 开着的应用有没有露出窗口。升级以后它自己打开，那时没有接管它，只能问系统。 */
+/** 开着的应用有没有露出窗口。更新以后它自己打开，那时没有接管它，只能问系统。 */
 function hasWindow(): boolean {
   if (!isMac) return powershell('(Get-Process Plume).MainWindowHandle | Where { $_ -ne 0 }') !== ''
   const pid = commandsWith(executable).split('\n')[0]
@@ -186,12 +186,12 @@ const loginItemsOnMac = () =>
 const health = (port: number) =>
   fetch(`http://127.0.0.1:${port}/health`).then((reply) => reply.json() as Promise<{ version: string; hostId: string }>)
 
-// 升级包
+// 更新包
 
 const trialKeys = generateKeyPairSync('ed25519')
 const trialPublicKey = trialKeys.publicKey.export({ type: 'spki', format: 'pem' })
 
-/** 用临时的钥匙做一个升级包。外壳的标识和装着的不一样，成员那边才会出现「升级这台电脑」。 */
+/** 用临时的钥匙做一个更新包。外壳的标识和装着的不一样，成员那边才会出现「更新这台电脑」。 */
 async function makePackage(): Promise<string> {
   const file = join(directory, `Plume-${to}.upgrade`)
   const installers = installersOf(to).map((one) => ({ ...one, shell: 'trial' }))
@@ -199,7 +199,7 @@ async function makePackage(): Promise<string> {
   return file
 }
 
-/** 写了升级包就复制过来用。应用直接去读桌面上的文件，系统会弹出来问；真人自己选文件时不会问。 */
+/** 写了更新包就复制过来用。应用直接去读桌面上的文件，系统会弹出来问；真人自己选文件时不会问。 */
 async function upgradePackage(): Promise<string> {
   if (!readyPackage) return makePackage()
   const file = join(directory, basename(readyPackage))
@@ -208,7 +208,7 @@ async function upgradePackage(): Promise<string> {
 }
 
 /**
- * 不管成没成功，都收拾干净。升级到一半出错时，新版可能正要重新打开。
+ * 不管成没成功，都收拾干净。更新到一半出错时，新版可能正要重新打开。
  * 等它开好、退干净再删文件，不然它刚打开文件就没了，会崩溃，还会在屏幕上弹出问题报告。
  */
 async function cleanUp(): Promise<void> {
@@ -267,7 +267,7 @@ async function leaveEvidence(): Promise<void> {
   }
 }
 
-/** 当主机：装旧版、写剧本、在应用里升级、重新打开、备份、卸载。 */
+/** 当主机：装旧版、写剧本、在应用里更新、重新打开、备份、卸载。 */
 async function tryHost(): Promise<void> {
   const shellDir = isReal ? null : join(directory, '主机的 设置')
   const dataDir = isReal ? join(homedir(), 'plume') : join(directory, '剧本 数据')
@@ -303,21 +303,21 @@ async function tryHost(): Promise<void> {
     const markdown = '# 出游\n\n## A · 第1格\n\n### 1\n\n画面：柜门开了一条缝\n'
     return post('/api/scripts', { projectId, title: '出游', markdown })
   })
-  await page.getByRole('link', { name: '升级' }).click()
-  await page.getByLabel('升级包', { exact: true }).setInputFiles(await upgradePackage())
-  await page.getByText(`新版 ${to} 放好了，可以升级。`).waitFor({ timeout: 120_000 })
-  say('升级包放到了主机上')
+  await page.getByRole('link', { name: '更新' }).click()
+  await page.getByLabel('更新包', { exact: true }).setInputFiles(await upgradePackage())
+  await page.getByText(`新版 ${to} 放好了，可以更新。`).waitFor({ timeout: 120_000 })
+  say('更新包放到了主机上')
 
-  // 刚打完字就点升级。
+  // 刚打完字就点更新。
   await page.goto(`http://127.0.0.1:${port}/scripts/${scriptId}`)
   await page.getByText('柜门开了一条缝').click()
   await page.keyboard.press('End')
-  await page.keyboard.type('，升级前最后写的')
-  await page.getByRole('button', { name: `升级到 ${to}` }).click()
-  await page.getByRole('dialog').getByRole('button', { name: '升级' }).click()
-  await page.getByRole('heading', { name: '正在升级主机' }).waitFor()
+  await page.keyboard.type('，更新前最后写的')
+  await page.getByRole('button', { name: `更新到 ${to}` }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '更新' }).click()
+  await page.getByRole('heading', { name: '正在更新主机' }).waitFor()
   const clicked = Date.now()
-  const failure = page.getByRole('alertdialog').filter({ hasText: '没有升级成' })
+  const failure = page.getByRole('alertdialog').filter({ hasText: '没有更新成' })
   const after = await until(
     '换成新版',
     async () => {
@@ -330,7 +330,7 @@ async function tryHost(): Promise<void> {
   if (after.reason !== null) throw new Error(after.reason)
   assert.equal(after.hostId, before.hostId)
   assert.equal(installedVersion(), to)
-  say(`升级到了 ${to}，从点下去到主机回来 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
+  say(`更新到了 ${to}，从点下去到主机回来 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
   await until('自己重新露出窗口', hasWindow)
   if (isReal) assert.notEqual(loginItem(), '')
   if (isMac) run('codesign', ['--verify', '--deep', '--strict', place])
@@ -341,7 +341,7 @@ async function tryHost(): Promise<void> {
   page = await use(shellDir)
   await page.getByText('线上出游').first().waitFor()
   await page.goto(`http://127.0.0.1:${port}/scripts/${scriptId}`)
-  await page.getByText('柜门开了一条缝，升级前最后写的').waitFor()
+  await page.getByText('柜门开了一条缝，更新前最后写的').waitFor()
   assert.equal(await page.evaluate(() => (window as unknown as { plume: ShellBridge }).plume.version), to)
   say('退出再打开，剧本一字不少')
 
@@ -390,20 +390,20 @@ async function tryMember(): Promise<void> {
     await page.getByRole('button', { name: '加入', exact: true }).click()
     await page.getByRole('heading', { name: '加入「青禾」' }).waitFor()
     await page.getByRole('button', { name: '加入' }).click()
-    await page.getByRole('button', { name: '升级这台电脑' }).click()
-    say(`${from} 的应用加入了 ${to} 的主机，出现了「升级这台电脑」`)
+    await page.getByRole('button', { name: '更新这台电脑' }).click()
+    say(`${from} 的应用加入了 ${to} 的主机，出现了「更新这台电脑」`)
     const clicked = Date.now()
-    await page.getByRole('dialog').getByRole('button', { name: '升级' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '更新' }).click()
     await until('换成新版', () => installedVersion() === to, 180)
     await until('自己重新露出窗口', hasWindow)
-    say(`升级到了 ${to}，从点下去到重新打开 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
+    say(`更新到了 ${to}，从点下去到重新打开 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
 
     quit(shellDir)
     page = await use(shellDir)
     await page.getByRole('button', { name: /小林/ }).waitFor()
     await wait(1000)
-    assert.equal(await page.getByRole('button', { name: '升级这台电脑' }).count(), 0)
-    say('退出再打开，不用重新加入，也不再提示升级')
+    assert.equal(await page.getByRole('button', { name: '更新这台电脑' }).count(), 0)
+    say('退出再打开，不用重新加入，也不再提示更新')
     await uninstall(shellDir)
   } finally {
     child.kill()

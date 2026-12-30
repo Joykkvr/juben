@@ -447,7 +447,7 @@ describe('不能写的时候当场说明，不去问 AI', () => {
     const bare = await startTeam()
     const { id } = await bare.write('没填接口', STORY)
     await expect(bare.owner.call(api.writeStoryboard, { ...on(id), body: { segments: 2, note: '' } })).rejects.toThrow(
-      '还没有填文字 AI 接口，请管理员在「AI 写作」页填好',
+      '还没有填文字 AI 接口，请管理员到「设置」的「AI 写作」里填好',
     )
   })
 

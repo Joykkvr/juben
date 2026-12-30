@@ -4,7 +4,7 @@ import { SaveProblem } from './save-problem.tsx'
 import { Button } from './ui/button.tsx'
 
 interface TriedFormProps {
-  /** 填到一半，主机升级时先不刷新页面。 */
+  /** 填到一半，主机更新时先不刷新页面。 */
   isDirty: boolean
   /** 正在试，先不让改，不然会被存好的换掉。 */
   isBusy: boolean

@@ -18,7 +18,7 @@ export interface Settings {
   opensAtLogin?: boolean
   /** 已经说过「关掉窗口后主机还在运行」。 */
   knowsBackground?: boolean
-  /** 升级前窗口是关着的，装好重新打开时也不要弹出来。 */
+  /** 更新前窗口是关着的，装好重新打开时也不要弹出来。 */
   openHidden?: boolean
   /** 退出时正要换成这一版。再打开时还不是它，就是没有装成。 */
   upgradingTo?: string | undefined

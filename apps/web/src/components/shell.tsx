@@ -1,46 +1,15 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useRoute } from 'wouter'
-import { useAction } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
 import { formatMoment, formatTitles } from '@/lib/format.ts'
 import { useHostStatus } from '@/lib/host.ts'
+import { HOST_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
-import { plume, viaShell } from '@/lib/plume.ts'
-import { usePreferences } from '@/lib/preferences.ts'
 import { isHalfDone, isOutdated, reloadFor } from '@/lib/version.ts'
-import { UpgradeButton } from '@/upgrade/button.tsx'
 import { useUpgrade } from '@/upgrade/upgrade.ts'
-import { Avatar } from './avatar.tsx'
+import { BarEnd } from './bar-end.tsx'
 import { Wordmark } from './brand.tsx'
-import { Menu, MenuCheck, MenuItem, MenuLabel, MenuSeparator } from './ui/menu.tsx'
-
-const THEMES = { system: '跟随系统', light: '浅色', dark: '深色' } as const
-
-export function UserMenu() {
-  const { user } = useSignedIn()
-  const theme = usePreferences((state) => state.theme)
-  const { run } = useAction()
-  return (
-    <Menu
-      trigger={
-        <button type="button" aria-label={`${user.name}，外观设置`} className="rounded-full">
-          <Avatar person={user} />
-        </button>
-      }
-    >
-      <MenuLabel>{user.name} · 外观</MenuLabel>
-      {(Object.keys(THEMES) as (keyof typeof THEMES)[]).map((name) => (
-        <MenuCheck key={name} checked={theme === name} onCheckedChange={() => usePreferences.setState({ theme: name })}>
-          {THEMES[name]}
-        </MenuCheck>
-      ))}
-      <MenuSeparator />
-      {plume && <MenuItem onSelect={() => run(() => viaShell(plume!.chooseAgain()))}>重新选择这台电脑的用途…</MenuItem>}
-      <MenuLabel>Plume {__APP_VERSION__}</MenuLabel>
-    </Menu>
-  )
-}
 
 function NavLink({ href, pattern, children }: { href: string; pattern: string; children: string }) {
   const [active] = useRoute(pattern)
@@ -66,10 +35,12 @@ function NavLink({ href, pattern, children }: { href: string; pattern: string; c
 interface ShellProps {
   title: ReactNode
   actions?: ReactNode
+  /** 放在内容左边，窗口窄时放在上面。 */
+  aside?: ReactNode
   children: ReactNode
 }
 
-/** 主机升级以后，这里的页面也换成新的。剧本页要先看内容存好没有，由它自己决定。 */
+/** 主机更新以后，这里的页面也换成新的。剧本页要先看内容存好没有，由它自己决定。 */
 function useFreshPage(): void {
   const { data, dataUpdatedAt } = useUpgrade()
   const version = data?.version
@@ -81,7 +52,7 @@ function useFreshPage(): void {
 /** 备份没有做成、备份时发现有剧本坏了，管理员除了剧本页，在每一页都看得到。「主机」页上写得更全，不用再说一遍。 */
 function BackupNotice() {
   const { data } = useHostStatus(60_000)
-  const [isHostPage] = useRoute('/host')
+  const [isHostPage] = useRoute(HOST_HREF)
   if (!data || isHostPage) return null
   const { failure, last } = data.backup
   const damaged = last?.damagedScripts ?? []
@@ -96,7 +67,7 @@ function BackupNotice() {
       ) : (
         <span className="text-destructive">{formatTitles(damaged)}的内容坏了，打不开。</span>
       )}
-      <Link href="/host" className="ml-1 underline">
+      <Link href={HOST_HREF} className="ml-1 underline">
         去看看
       </Link>
     </p>
@@ -104,7 +75,7 @@ function BackupNotice() {
 }
 
 /** 除剧本页以外共用的外框。剧本页自己排版，不用它。 */
-export function Shell({ title, actions, children }: ShellProps) {
+export function Shell({ title, actions, aside, children }: ShellProps) {
   const { user, teamName } = useSignedIn()
   useFreshPage()
   return (
@@ -128,35 +99,26 @@ export function Shell({ title, actions, children }: ShellProps) {
             </NavLink>
           )}
           {user.role === 'admin' && (
-            <>
-              <NavLink href="/members" pattern="/members">
-                成员
-              </NavLink>
-              <NavLink href="/host" pattern="/host">
-                主机
-              </NavLink>
-              <NavLink href="/ai" pattern="/ai">
-                AI 写作
-              </NavLink>
-              <NavLink href="/upgrade" pattern="/upgrade">
-                升级
-              </NavLink>
-            </>
+            <NavLink href="/members" pattern="/members">
+              成员
+            </NavLink>
           )}
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-3 pl-2">
-          <UpgradeButton />
-          <UserMenu />
+        <div className="ml-auto pl-2">
+          <BarEnd />
         </div>
       </header>
       {user.role === 'admin' && <BackupNotice />}
       <main className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-5xl px-6 py-8">
-          <div className="mb-6 flex min-h-9 flex-wrap items-center gap-3">
-            <h1 className="flex min-w-0 items-center gap-2 text-xl font-semibold">{title}</h1>
-            <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="mx-auto flex max-w-5xl gap-x-10 gap-y-6 px-6 py-8 max-md:flex-col">
+          {aside}
+          <div className="min-w-0 flex-1">
+            <div className="mb-6 flex min-h-9 flex-wrap items-center gap-3">
+              <h1 className="flex min-w-0 items-center gap-2 text-xl font-semibold">{title}</h1>
+              <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>
+            </div>
+            {children}
           </div>
-          {children}
         </div>
       </main>
     </div>

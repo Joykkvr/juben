@@ -81,7 +81,7 @@ export function guard(app: App, { db, visitors }: Pick<Services, 'db' | 'visitor
   const tooLarge = () => {
     throw new ApiError('too_large', '内容太大了，图片不能超过 20 MB')
   }
-  // 升级包不进内存，先核对身份再边收边写硬盘，大小由它自己限制。
+  // 更新包不进内存，先核对身份再边收边写硬盘，大小由它自己限制。
   app.use('/api/*', except(UPGRADE_PACKAGE_PATH, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge })))
   app.use('/api/*', async (c, next) => {
     if (c.req.method !== 'GET' && !isSameOrigin(c.req.header('origin'), c.req.header('host'))) {

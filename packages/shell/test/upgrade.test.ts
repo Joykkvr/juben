@@ -35,7 +35,7 @@ function broken(name: string, change: (bytes: Buffer) => Buffer | void): string 
 const extract = (file: string, target: string, onProgress?: (done: number) => void) =>
   extractInstaller(createReadStream(file), publicKey, target, at('out'), onProgress)
 
-it('打好的升级包能通过核对，两个系统各取出自己的安装包，一个字节都不差', async () => {
+it('打好的更新包能通过核对，两个系统各取出自己的安装包，一个字节都不差', async () => {
   expect(await checkPackage(at('good'), publicKey)).toEqual(await peekPackage(at('good'), publicKey))
   const manifest = await extract(at('good'), 'darwin-arm64')
   expect(manifest.version).toBe('0.4.0')
@@ -52,10 +52,10 @@ it('打好的升级包能通过核对，两个系统各取出自己的安装包�
   expect(progress.at(-1)).toBe(1)
 })
 
-it('不是升级包、签名不对、改过、不完整的都不收，也不留下半截文件', async () => {
+it('不是更新包、签名不对、改过、不完整的都不收，也不留下半截文件', async () => {
   const version = good.indexOf('0.4.0')
   const cases: [string, RegExp][] = [
-    [at('mac'), /不是 Plume 的升级包/],
+    [at('mac'), /不是 Plume 的更新包/],
     // 有人把清单里的版本号改了。
     [broken('version', (bytes) => void bytes.write('9.9.9', version)), /签名不对/],
     // 清单没动，把安装包换掉了。

@@ -26,7 +26,7 @@ export const rootVersion = () => versionOf(root)
 /** 只在打包时用到、但是会影响装出来的应用的。 */
 const PACKAGING = ['electron-builder.yml', 'scripts/installer.nsh', 'icons/app.icns', 'icons/app.ico']
 
-/** 外壳的标识：代码、界面、Electron 或打包设置变了才变，和版本号无关。成员的应用靠它知道自己要不要升级。 */
+/** 外壳的标识：代码、界面、Electron 或打包设置变了才变，和版本号无关。成员的应用靠它知道自己要不要更新。 */
 function identify(): string {
   const hash = createHash('sha256').update(`${targetOf(process)} ${versionOf(join(desktop, 'node_modules/electron'))}`)
   for (const name of PACKAGING) hash.update(readFileSync(join(desktop, name)))
@@ -74,6 +74,8 @@ async function bundleNode(entry: string, name: string): Promise<void> {
   const bundle = await rolldown({
     input: join(root, 'apps/server/src', entry),
     platform: 'node',
+    // 在应用里运行时由 Electron 给。
+    external: ['electron'],
     // 数据库组件自带各个系统编译好的文件，平时在运行时挑。打包时直接指定这台电脑的，文件复制到旁边。
     resolve: { alias: { 'better-sqlite3': `better-sqlite3/${targetOf(process)}` } },
     plugins: [

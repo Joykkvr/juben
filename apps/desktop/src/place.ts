@@ -13,7 +13,7 @@ export interface Place {
 
 const SYNCED =
   /^(onedrive|dropbox|google ?drive|icloud|mobile documents|cloudstorage|nutstore|坚果云|baidu(sync|net)disk|百度(网盘|云)|wps ?(云盘|drive|cloud)|creative cloud files)/i
-/** macOS 对这几个文件夹单独问权限，而且应用每次升级后都要重新问。没人在旁边点「允许」，主机就打不开。 */
+/** macOS 对这几个文件夹单独问权限，而且应用每次更新后都要重新问。没人在旁边点「允许」，主机就打不开。 */
 const GUARDED_ON_MAC = ['Desktop', 'Documents', 'Downloads']
 
 /** 文件夹可能还没建，就看它上面已经有的那一层实际在哪。映射成盘符的网络盘，在这里会变回 \\服务器\共享。 */

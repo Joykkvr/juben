@@ -11,7 +11,7 @@ import { installWindows } from './windows.ts'
 const isMac = process.platform === 'darwin'
 const directory = () => join(app.getPath('userData'), 'upgrade')
 
-/** 清掉上次升级留下的安装包。Windows 上安装程序可能还没退完，删不掉就下次再删。 */
+/** 清掉上次更新留下的安装包。Windows 上安装程序可能还没退完，删不掉就下次再删。 */
 export function cleanUpgrade(): void {
   try {
     rmSync(directory(), { recursive: true, force: true })
@@ -26,7 +26,7 @@ interface Prepared {
   install: () => void | Promise<void>
 }
 
-/** 从升级包里取出给这台电脑用的安装包，检查好，放在一边。做这些的时候应用照常使用，出错也没有影响。 */
+/** 从更新包里取出给这台电脑用的安装包，检查好，放在一边。做这些的时候应用照常使用，出错也没有影响。 */
 export async function prepareUpgrade(
   source: AsyncIterable<Uint8Array>,
   onProgress?: (done: number) => void,
@@ -41,7 +41,7 @@ export async function prepareUpgrade(
   const { version } = await extractInstaller(source, key, targetOf(process), file, onProgress)
   // 旧版的签名也是对的。不拦的话，别人可以拿有漏洞的旧版来顶替。
   if (compareVersions(version, app.getVersion()) < 0) {
-    throw new Error(`升级包是 ${version}，比现在的 ${app.getVersion()} 还旧，不能安装。`)
+    throw new Error(`更新包是 ${version}，比现在的 ${app.getVersion()} 还旧，不能安装。`)
   }
   return { version, install: isMac ? await prepareMac(file, version) : () => installWindows(file) }
 }

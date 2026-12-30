@@ -16,6 +16,7 @@ import { Icon } from '@/components/ui/icon.tsx'
 import { Field, Select, Textarea } from '@/components/ui/input.tsx'
 import { call, useAction } from '@/lib/api.ts'
 import { formatMoment } from '@/lib/format.ts'
+import { AI_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import type { Opened } from './editor/editor.ts'
 import { isEditable } from './session.ts'
@@ -50,7 +51,7 @@ export function StoryboardButton({ scriptId, opened }: { scriptId: string; opene
     return (
       role === 'admin' && (
         <Button asChild size="sm">
-          <Link href="/ai" aria-label={NAME} title="先填好文字 AI 接口">
+          <Link href={AI_HREF} aria-label={NAME} title="先填好文字 AI 接口">
             {face}
           </Link>
         </Button>

@@ -9,7 +9,8 @@ import { z } from 'zod'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { ask } from '@/components/ask.tsx'
-import { ListState, Shell } from '@/components/shell.tsx'
+import { SettingsShell } from '@/components/settings-shell.tsx'
+import { ListState } from '@/components/shell.tsx'
 import { TriedForm } from '@/components/tried-form.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Field, Input, Select, Textarea } from '@/components/ui/input.tsx'
@@ -22,7 +23,7 @@ const settingsKey = ['ai', 'settings']
 export function AiPage() {
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => call(api.aiSettings) })
   return (
-    <Shell title="AI 写作">
+    <SettingsShell title="AI 写作">
       <ListState query={settings} isEmpty={false} empty={null}>
         {settings.data && (
           <>
@@ -32,7 +33,7 @@ export function AiPage() {
           </>
         )}
       </ListState>
-    </Shell>
+    </SettingsShell>
   )
 }
 
@@ -142,7 +143,7 @@ interface Draft {
   from: string
 }
 
-/** 改了还没保存的写作要求。去别的页面再回来、主机升级后页面自己刷新，都还在。 */
+/** 改了还没保存的写作要求。去别的页面再回来、主机更新后页面自己刷新，都还在。 */
 const useDraft = create(
   persist<{ draft: Draft | null }>(() => ({ draft: null }), {
     name: 'juben:guide-draft',

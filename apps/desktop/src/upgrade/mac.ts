@@ -6,7 +6,7 @@ import { app } from 'electron'
 
 const run = (command: string, args: string[]) =>
   promisify(execFile)(command, args).catch((cause: unknown) => {
-    throw new Error('安装包打不开，或者里面的应用不完整。请重新拿一份升级包。', { cause })
+    throw new Error('安装包打不开，或者里面的应用不完整。请重新拿一份更新包。', { cause })
   })
 
 /** 应用本身，一般是 /Applications/Plume.app。 */
@@ -14,7 +14,7 @@ const appPath = () => join(app.getPath('exe'), '../../..')
 /** 新版先用这个开头的隐藏名字放在旧应用旁边。在同一个文件夹里，最后的替换就只是改个名字。 */
 const BESIDE = '.Plume-'
 
-/** 放在别处不行：在安装包里直接打开的不能就地升级；放在别的文件夹里，挪走以后开机启动就失效了。 */
+/** 放在别处不行：在安装包里直接打开的不能就地更新；放在别的文件夹里，挪走以后开机启动就失效了。 */
 export const isInPlace = () => app.isInApplicationsFolder()
 
 /** 应用所在的位置能不能换成新版，不能就抛出原因。 */
@@ -30,7 +30,7 @@ export function checkReplaceable(): void {
 /** 取出新版，放到旧应用旁边，检查好。返回的函数把它换上去。 */
 export async function prepareMac(dmg: string, version: string): Promise<() => void> {
   const folder = dirname(appPath())
-  // 上次升级到一半留下的。
+  // 上次更新到一半留下的。
   for (const name of readdirSync(folder)) {
     if (name.startsWith(BESIDE)) rmSync(join(folder, name), { recursive: true, force: true })
   }
@@ -46,7 +46,7 @@ export async function prepareMac(dmg: string, version: string): Promise<() => vo
   await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', next])
   const info = join(next, 'Contents/Info.plist')
   const { stdout } = await run('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', info])
-  if (stdout.trim() !== version) throw new Error('升级包里的应用和说明的版本对不上，不能安装。')
+  if (stdout.trim() !== version) throw new Error('更新包里的应用和说明的版本对不上，不能安装。')
 
   return () => {
     const old = join(folder, `${BESIDE}old.app`)

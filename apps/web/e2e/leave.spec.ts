@@ -150,7 +150,7 @@ test('刚写完就被停用：送到了的不再提醒，没送到的如实说',
   await expect(chen.page.getByText('《出游》刚写的内容没有存进去：这台电脑已经退出')).toBeVisible()
 })
 
-test('主机升级后页面自己刷新：评论没写完先等着，刷新以后接着写', async ({ host }) => {
+test('主机更新后页面自己刷新：评论没写完先等着，刷新以后接着写', async ({ host }) => {
   const id = await host.script(small('甲乙'))
   const { page, call } = await host.owner()
   let isUpgraded = false

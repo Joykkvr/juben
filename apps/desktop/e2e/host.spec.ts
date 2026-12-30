@@ -1,5 +1,9 @@
+import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { startGithub } from '../../server/test/fake-github.ts'
 import { expect, test } from './shell.ts'
 
 test('第一次打开选「当主机」；关了窗口还在运行，再打开直接进去', async ({ computer }) => {
@@ -29,6 +33,8 @@ test('数据位置有问题时说明原因，不会开始', async ({ computer, d
   mkdirSync(join(directory, 'OneDrive'))
   await computer.pick(join(directory, 'OneDrive'))
   const before = await page.getByLabel('剧本存在哪里').inputValue()
+  // 默认的位置也要在临时文件夹里，不然测试会找到这台电脑上真的剧本和备份。
+  expect(before).toBe(join(computer.directory, 'shell/plume'))
   await page.getByRole('button', { name: '换个位置' }).click()
   await expect(page.getByRole('alert').filter({ visible: true })).toContainText('自动同步')
   await expect(page.getByLabel('剧本存在哪里')).toHaveValue(before)
@@ -171,4 +177,40 @@ test('只在应用里打开主机的页面，别的网址交给浏览器', async
   expect(
     await page.evaluate(() => [typeof (globalThis as Record<string, unknown>).require, 'local' in window]),
   ).toEqual(['undefined', false])
+})
+
+test('主机按系统的网络设置去 GitHub 看新版，代理不通就直接连；下载到的不对就不装，还能接着用', async ({
+  computer,
+  later,
+}) => {
+  const github = await startGithub()
+  later(() => github.close())
+  github.publish('99.0.0', Buffer.from('随便什么，没有签名'), ['能换外观了。'])
+  const proxied: string[] = []
+  const proxy = createServer().listen(0, '127.0.0.1')
+  later(() => proxy.close())
+  proxy.on('connect', (request, socket) => {
+    proxied.push(request.url!)
+    socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')
+  })
+  await once(proxy, 'listening')
+  computer.extra.FAKE_PROXY = `127.0.0.1:${(proxy.address() as AddressInfo).port}`
+  computer.extra.FAKE_GITHUB = github.url
+
+  const page = await computer.becomeHost()
+  const arrow = page.getByRole('button', { name: '更新到 99.0.0' })
+  // 页面隔一分钟才问一次主机，这里不等它。
+  await expect(async () => {
+    await page.reload()
+    await expect(arrow).toBeVisible({ timeout: 1_000 })
+  }).toPass()
+  // 先按系统的代理走，只有主机去 GitHub 时走，页面访问主机不走。
+  expect(new Set(proxied)).toEqual(new Set(['github.com:443']))
+  await arrow.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('listitem')).toHaveText(['能换外观了。'])
+  await dialog.getByRole('button', { name: '更新' }).click()
+  await expect(page.getByText('没有更新成：这个文件不是 Plume 的更新包')).toBeVisible()
+  await expect(arrow).toBeVisible()
+  await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
 })

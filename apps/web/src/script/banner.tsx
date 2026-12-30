@@ -9,7 +9,7 @@ export function Banner({ opened }: { opened: Opened }) {
   const { phase, online, upgrade, save } = useStore(opened.session.store)
   const message =
     upgrade === 'locked'
-      ? '应用升级了，这个页面现在只能看。有没送到的内容请先复制，再刷新页面。'
+      ? '应用更新了，这个页面现在只能看。有没送到的内容请先复制，再刷新页面。'
       : phase === 'ready' && !online
         ? '和主机断开了，正在重连。写过的内容都还在，连上后会自动合并。'
         : save.state === 'refused'

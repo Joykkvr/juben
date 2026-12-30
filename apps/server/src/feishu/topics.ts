@@ -87,7 +87,7 @@ export class Topics {
   /** 最近读成的那一次还能用就用它，不能用再去读。 */
   private async read(isUsable: (at: number, rows: TopicRow[]) => boolean): Promise<TopicRow[]> {
     const connection = await this.settings.connection()
-    if (!connection) throw new ApiError('invalid', '还没有填飞书表格，请管理员在「AI 写作」页填好')
+    if (!connection) throw new ApiError('invalid', '还没有填飞书表格，请管理员到「设置」的「AI 写作」里填好')
     if (this.last && isUsable(this.last.at, this.last.rows)) return this.last.rows
     if (this.reading) return this.reading
     const at = Date.now()

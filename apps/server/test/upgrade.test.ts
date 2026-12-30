@@ -25,10 +25,11 @@ const upload = async (computer: Computer, body: Buffer<ArrayBuffer>, headers = {
 }
 const stored = (dataDir: string) => readdirSync(join(dataDir, 'updates'))
 
-it('管理员放上升级包，大家都能看到、能下载，内容一字不差', async () => {
+it('管理员放上更新包，大家都能看到、能下载，内容一字不差', async () => {
   const { owner, invite, computer } = await startTeam({ install: () => {} })
   const viewer = await invite('观众', 'viewer')
-  expect(await viewer.call(api.upgrade)).toEqual({ version: '1.0.0', package: null, status: 'current', reason: null })
+  const before = { version: '1.0.0', package: null, status: 'current', reason: null, news: null }
+  expect(await viewer.call(api.upgrade)).toEqual(before)
   expect((await viewer.fetch(UPGRADE_PACKAGE_PATH)).status).toBe(404)
 
   // 比其他接口的上限大。
@@ -39,6 +40,7 @@ it('管理员放上升级包，大家都能看到、能下载，内容一字不�
     package: { version: '1.1.0', installers: [{ target: HERE, shell: 'abcd' }] },
     status: 'ready',
     reason: null,
+    news: null,
   })
   const response = await viewer.fetch(UPGRADE_PACKAGE_PATH)
   expect(response.headers.get('content-length')).toBe(String(file.length))
@@ -46,7 +48,7 @@ it('管理员放上升级包，大家都能看到、能下载，内容一字不�
   expect((await computer().fetch(UPGRADE_PACKAGE_PATH)).status).toBe(401)
 })
 
-it('只有管理员能放升级包、能点升级，从别的网页发来的不收', async () => {
+it('只有管理员能放更新包、能点更新，从别的网页发来的不收', async () => {
   const { owner, invite, computer, dataDir } = await startTeam({ install: () => {} })
   const editor = await invite('小林', 'editor')
   const file = await makePackage('1.1.0')
@@ -57,14 +59,14 @@ it('只有管理员能放升级包、能点升级，从别的网页发来的不�
   await expect(editor.call(api.installUpgrade)).rejects.toThrow('你的身份不能做这个操作')
 })
 
-it('有问题的升级包不收，原来放好的还在', async () => {
+it('有问题的更新包不收，原来放好的还在', async () => {
   const { owner, dataDir } = await startTeam({ install: () => {} })
   await upload(owner, await makePackage('1.1.0'))
   const changed = await makePackage('1.2.0')
   changed[changed.length - 1]! ^= 1
-  expect(await upload(owner, changed)).toEqual([400, '升级包里的安装包和清单对不上，不能安装'])
-  expect(await upload(owner, Buffer.from('随便一个文件，不是升级包'))).toEqual([400, '这个文件不是 Plume 的升级包'])
-  expect(await upload(owner, await makePackage('0.9.0'))).toEqual([400, '这个升级包是 0.9.0，比主机现在的 1.0.0 还旧'])
+  expect(await upload(owner, changed)).toEqual([400, '更新包里的安装包和清单对不上，不能安装'])
+  expect(await upload(owner, Buffer.from('随便一个文件，不是更新包'))).toEqual([400, '这个文件不是 Plume 的更新包'])
+  expect(await upload(owner, await makePackage('0.9.0'))).toEqual([400, '这个更新包是 0.9.0，比主机现在的 1.0.0 还旧'])
   expect((await owner.call(api.upgrade)).package?.version).toBe('1.1.0')
   expect(stored(dataDir)).toHaveLength(1)
 
@@ -73,7 +75,7 @@ it('有问题的升级包不收，原来放好的还在', async () => {
   expect(stored(dataDir)).toHaveLength(1)
 })
 
-it('剧本数据有损坏的地方时先不升级：现在还能用，换成新版会启动不了', async () => {
+it('剧本数据有损坏的地方时先不更新：现在还能用，换成新版会启动不了', async () => {
   const { dataDir, write, close } = await startTeam()
   await write('第一集')
   await close()
@@ -87,7 +89,7 @@ it('剧本数据有损坏的地方时先不升级：现在还能用，换成新�
   expect((await owner.call(api.upgrade)).status).toBe('ready')
 })
 
-it('点升级就交给外壳去装；没装成时说明原因，可以再试', async () => {
+it('点更新就交给外壳去装；没装成时说明原因，可以再试', async () => {
   const install = vi.fn()
   const { owner, installFailed, dataDir } = await startTeam({ install })
   await expect(owner.call(api.installUpgrade)).rejects.toThrow('主机已经是最新的了')
@@ -115,11 +117,11 @@ it('自己装不了时说明原因：不是由应用启动的，或者没有适�
   await upload(app.owner, await makePackage('1.1.0', 'other-computer'))
   expect(await app.owner.call(api.upgrade)).toMatchObject({
     status: 'blocked',
-    reason: '升级包里没有适合主机那台电脑的安装包。',
+    reason: '更新包里没有适合主机那台电脑的安装包。',
   })
 })
 
-it('升级以后升级包还在，留给其他人的应用；比主机旧了就清掉，没传完的也清掉', async () => {
+it('更新以后更新包还在，留给其他人的应用；比主机旧了就清掉，没传完的也清掉', async () => {
   const { owner, dataDir, close } = await startTeam({ install: () => {} })
   await upload(owner, await makePackage('1.1.0'))
   await close()

@@ -39,7 +39,7 @@ test('换到 NAS 上备份；换一台电脑从备份恢复，同事填新地址
   const place = join(nas, 'Plume 备份')
   mkdirSync(nas)
   writeFileSync(join(nas, '合同.docx'), '')
-  await page.getByRole('link', { name: '主机' }).click()
+  await page.getByRole('link', { name: '设置' }).click()
   await expect(backup(page)).toContainText(join(old.dataDir, 'backups'))
   await old.pick(join(directory, 'OneDrive'))
   await page.getByRole('button', { name: '换个位置…' }).click()
@@ -91,7 +91,7 @@ test('换到 NAS 上备份；换一台电脑从备份恢复，同事填新地址
 test('剧本数据坏了时，主机说明原因，可以恢复到旁边的文件夹，原来的不动', async ({ computer, directory }) => {
   const page = await computer.becomeHost()
   await addProject(page, '线上出游')
-  await page.getByRole('link', { name: '主机' }).click()
+  await page.getByRole('link', { name: '设置' }).click()
   await page.getByRole('button', { name: '立即备份' }).click()
   await expect(backup(page)).toContainText(/今天 \d\d:\d\d/)
   await addProject(page, '备份以后写的')
@@ -136,7 +136,7 @@ test('从移动硬盘恢复的，问过才接着往那里备份：只是试一�
 }) => {
   test.skip(process.platform !== 'darwin', '用磁盘映像当移动硬盘')
   const page = await computer.becomeHost()
-  await page.getByRole('link', { name: '主机' }).click()
+  await page.getByRole('link', { name: '设置' }).click()
   await page.getByRole('button', { name: '立即备份' }).click()
   await expect(backup(page)).toContainText(/今天 \d\d:\d\d/)
   await computer.leaveBy(() => computer.quit())
@@ -161,7 +161,7 @@ test('从移动硬盘恢复的，问过才接着往那里备份：只是试一�
     await restored.getByRole('button', { name: '换个位置' }).click()
     await expect(restored.getByLabel('剧本恢复到哪里')).toHaveValue(next.dataDir)
     await restored.getByRole('button', { name: '恢复', exact: true }).click()
-    await restored.getByRole('link', { name: '主机' }).click()
+    await restored.getByRole('link', { name: '设置' }).click()
     return restored
   }
 

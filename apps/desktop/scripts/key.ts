@@ -4,13 +4,13 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /**
- * 签升级包的私钥。它不进仓库，也不传到 GitHub，只在打升级包的电脑上有，要另外备份一份。
+ * 签更新包的私钥。它不进仓库，也不传到 GitHub，只在打更新包的电脑上有，要另外备份一份。
  * 丢了就要换一对钥匙，每台电脑都得手动装一次带新公钥的应用。
  */
 const PRIVATE_KEY = process.env.PLUME_UPGRADE_KEY ?? join(homedir(), '.config', 'plume', 'upgrade-key.pem')
 
 export function readPrivateKey() {
-  if (!existsSync(PRIVATE_KEY)) throw new Error(`没有找到签升级包的私钥：${PRIVATE_KEY}`)
+  if (!existsSync(PRIVATE_KEY)) throw new Error(`没有找到签更新包的私钥：${PRIVATE_KEY}`)
   return createPrivateKey(readFileSync(PRIVATE_KEY))
 }
 

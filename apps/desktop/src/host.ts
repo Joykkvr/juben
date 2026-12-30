@@ -20,7 +20,7 @@ interface HostEvents {
   onReady(): void
   /** 启动不了，或者反复出错停下了。原因在 failure 里。 */
   onFailed(): void
-  /** 管理员点了升级。 */
+  /** 管理员点了更新。 */
   onInstall(file: string): void
 }
 

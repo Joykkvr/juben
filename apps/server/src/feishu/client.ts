@@ -15,7 +15,7 @@ export interface FeishuApp {
   secret: string
 }
 
-const REFILL = '请管理员在「AI 写作」页重新填'
+const REFILL = '请管理员到「设置」的「AI 写作」里重新填'
 const CONSOLE = '请管理员在飞书开放平台的'
 const WRONG_SECRET = `App Secret 不对，${REFILL}。在飞书里重置过的话，要填新的`
 const NOT_PUBLISHED = `这个飞书应用还不能用，${CONSOLE}「版本管理与发布」里发布它`

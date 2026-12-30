@@ -10,10 +10,11 @@ import { ListState } from '@/components/shell.tsx'
 import { TriedForm } from '@/components/tried-form.tsx'
 import { Field, Input } from '@/components/ui/input.tsx'
 import { call, useAction } from '@/lib/api.ts'
+import { AI_HREF } from '@/lib/hrefs.ts'
 
 /** 从项目页点「飞书选题」过来填的，直接到这一段。 */
 const ID = 'feishu'
-export const FEISHU_HREF = `/ai#${ID}`
+export const FEISHU_HREF = `${AI_HREF}#${ID}`
 
 const NOTHING = `已经保存，但最近 ${TOPIC_DAYS} 天一条选题都没有读到`
 /** 开了高级权限的表格，只给「可阅读」时不报错，只是一行都读不到。 */

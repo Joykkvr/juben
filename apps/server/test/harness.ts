@@ -14,7 +14,7 @@ import type { ServerOptions } from '../src/server.ts'
 import { later, temporaryDirectory } from './temporary.ts'
 
 export const OWNER_KEY = 'test-owner-key'
-/** 测试用的升级包签名钥匙。 */
+/** 测试用的更新包签名钥匙。 */
 export const upgradeKeys = generateKeyPairSync('ed25519')
 
 /** 直接改数据库文件，用来造出正常操作做不出来的情况：过期、已批准、硬盘故障、数据损坏。 */
@@ -141,7 +141,15 @@ export function upload(computer: Computer, image: BlobPart, thumbnail: BlobPart 
 type HostOptions = Partial<
   Pick<
     ServerOptions,
-    'versionEveryMs' | 'version' | 'install' | 'backupDir' | 'backupCheckMs' | 'aiPatience' | 'feishuMs'
+    | 'versionEveryMs'
+    | 'version'
+    | 'install'
+    | 'ways'
+    | 'releasePatience'
+    | 'backupDir'
+    | 'backupCheckMs'
+    | 'aiPatience'
+    | 'feishuMs'
   >
 >
 

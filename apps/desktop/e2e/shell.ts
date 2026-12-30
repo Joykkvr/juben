@@ -31,6 +31,8 @@ export class Computer {
   readonly directory: string
   readonly dataDir: string
   readonly port: number
+  /** 打开应用时另外带上的环境变量。 */
+  readonly extra: Record<string, string> = {}
   private readonly later: Later
   private app: ElectronApplication | null = null
   /** 应用退出以后就没法再问它要进程了，所以一打开就记下来。 */
@@ -46,7 +48,8 @@ export class Computer {
   }
 
   private get env(): Record<string, string> {
-    return { ...(process.env as Record<string, string>), PLUME_SHELL_DIR: join(this.directory, 'shell') }
+    const shellDir = join(this.directory, 'shell')
+    return { ...(process.env as Record<string, string>), ...this.extra, PLUME_SHELL_DIR: shellDir }
   }
 
   get settings(): Record<string, unknown> {

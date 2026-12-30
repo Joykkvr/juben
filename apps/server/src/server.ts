@@ -37,6 +37,8 @@ import type { Services } from './services.ts'
 import { statusRoutes } from './status/routes.ts'
 import { Visitors } from './status/visitors.ts'
 import { trashRoutes } from './trash/routes.ts'
+import { RELEASE_PATIENCE } from './upgrade/releases.ts'
+import type { Fetch, ReleasePatience } from './upgrade/releases.ts'
 import { upgradeRoutes } from './upgrade/routes.ts'
 import { Upgrades } from './upgrade/upgrades.ts'
 import { versionRoutes } from './versions/routes.ts'
@@ -53,10 +55,14 @@ export interface ServerOptions {
   versionEveryMs?: number | undefined
   /** 页面文件所在的文件夹，开发时可以不填。 */
   webDir?: string
-  /** 核对升级包签名用的公钥。 */
+  /** 核对更新包签名用的公钥。 */
   upgradeKey: KeyObject
-  /** 请外壳装上这个升级包。主机不是由应用启动的就没有。 */
+  /** 请外壳装上这个更新包。主机不是由应用启动的就没有。 */
   install?: ((file: string) => void) | undefined
+  /** 去 GitHub 取新版时，几种上网的办法，前面的连不上就用后面的。 */
+  ways?: readonly Fetch[] | undefined
+  /** 去 GitHub 取新版时各种情况等多久，测试时调短。 */
+  releasePatience?: Partial<ReleasePatience> | undefined
   /** 备份到哪个文件夹，没说就放在数据文件夹里。 */
   backupDir?: string | undefined
   /** 隔多久看一次到没到备份的时候，测试时调短。 */
@@ -70,7 +76,7 @@ export interface ServerOptions {
 /** 页面等主机 15 秒，要赶在那之前说清楚飞书怎么了。 */
 const FEISHU_MS = 12_000
 
-/** 升级包有两百多 MB，无线网慢的时候要传很久。Node 默认一个请求最多收 5 分钟。 */
+/** 更新包有两百多 MB，无线网慢的时候要传很久。Node 默认一个请求最多收 5 分钟。 */
 const REQUEST_TIMEOUT_MS = 60 * 60_000
 
 const CONTENT_POLICY = [
@@ -91,17 +97,19 @@ export async function startServer(options: ServerOptions) {
     directory: options.backupDir,
     checkMs: options.backupCheckMs,
   })
+  const upgrades = new Upgrades({
+    directory: join(options.dataDir, 'updates'),
+    database: join(options.dataDir, DATABASE_FILE),
+    version: options.version,
+    publicKey: options.upgradeKey,
+    install: options.install,
+    ways: options.ways ?? [],
+    patience: { ...RELEASE_PATIENCE, ...options.releasePatience },
+  })
   try {
     const hostId = (await readSetting(db, SETTINGS.hostId)) ?? newId()
     await writeSetting(db, SETTINGS.hostId, hostId)
 
-    const upgrades = new Upgrades({
-      directory: join(options.dataDir, 'updates'),
-      database: join(options.dataDir, DATABASE_FILE),
-      version: options.version,
-      publicKey: options.upgradeKey,
-      install: options.install,
-    })
     await upgrades.open()
     await backups.open()
 
@@ -167,7 +175,7 @@ export async function startServer(options: ServerOptions) {
       // 这些文件的名字里带内容摘要，内容变了名字就变，可以一直缓存。找不到就是 404，不能拿页面顶替。
       app.use('/assets/*', serveStatic({ root, onFound: cache('public, max-age=31536000, immutable') }))
       app.get('/assets/*', (c) => c.notFound())
-      // 其他文件每次都要问主机有没有变，主机升级后刷新就是新版。
+      // 其他文件每次都要问主机有没有变，主机更新后刷新就是新版。
       app.use(serveStatic({ root, onFound: cache('no-cache') }))
       // 其他地址都交给页面自己处理。
       app.get('*', async (c) =>
@@ -197,7 +205,7 @@ export async function startServer(options: ServerOptions) {
         // 先停下 AI：它可能正开着剧本往里放，没放完协作那边会一直等。
         await writer.close()
         await collab.close()
-        await backups.close()
+        await Promise.all([backups.close(), upgrades.close()])
         await new Promise((done) => {
           server.close(done)
           server.closeAllConnections()
@@ -207,7 +215,7 @@ export async function startServer(options: ServerOptions) {
     }
   } catch (error) {
     await collab.close()
-    await backups.close()
+    await Promise.all([backups.close(), upgrades.close()])
     await database.close()
     throw error
   }

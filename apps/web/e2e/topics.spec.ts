@@ -86,7 +86,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
   test('填错了看得到原因，也不会存；改对以后说出读到几条，密钥再也看不到', async ({ host, feishu }) => {
     feishu.state.rows = rows()
     const { page, call } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { part, appId, secret, table, save, problem } = formOn(page)
     await expect(part).toContainText('还没有填')
     await save.click()
@@ -132,7 +132,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
 
   test('连得上但一条选题都没有，也存下，说清楚可能是为什么', async ({ host }) => {
     const { page, call } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { part, appId, secret, table, save } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -148,7 +148,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
 
   test('保存时去了别的页面，也说一声存好了没有、读到几条', async ({ host }) => {
     const { page } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { appId, secret, table, save } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -163,7 +163,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
   test('没收到主机的回话，不说没有存；再点一次「保存」就知道了', async ({ host, feishu }) => {
     feishu.state.rows = rows()
     const { page, call } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { part, appId, secret, table, save, problem } = formOn(page)
     await appId.fill(FEISHU.appId)
     await secret.fill(FEISHU.secret)
@@ -182,7 +182,7 @@ test.describe('「AI 写作」页上填飞书表格', () => {
   test('怎么弄到这三样，一步一步写着；窗口最窄时也放得下', async ({ host }) => {
     const { page } = await host.owner()
     await page.setViewportSize({ width: 960, height: 760 })
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { part } = formOn(page)
     // 还没填的时候是展开的。
     await expect(part.getByRole('listitem')).toHaveCount(5)

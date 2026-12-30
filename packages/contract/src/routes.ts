@@ -150,7 +150,7 @@ export const trashItemSchema = z.object({
 export type TrashItem = z.infer<typeof trashItemSchema>
 const trashRef = z.object({ type: trashItemSchema.shape.type, id: idSchema })
 
-/** 主机的版本，和管理员放在主机上的升级包。 */
+/** 主机的版本，和管理员放在主机上的更新包。 */
 export const upgradeSchema = z.object({
   /** 主机现在的版本。 */
   version: z.string(),
@@ -161,10 +161,23 @@ export const upgradeSchema = z.object({
       installers: z.array(z.object({ target: z.string(), shell: z.string() })),
     })
     .nullable(),
-  /** 主机自己：不用升、可以升、有新版但自己装不了、正在装。 */
+  /** 主机自己：不用更新、可以更新、有新版但自己装不了、正在装。 */
   status: z.enum(['current', 'ready', 'blocked', 'installing']),
-  /** 装不了，或者上次没有装成的原因。 */
+  /** 装不了，或者上次没有更新成的原因。 */
   reason: z.string().nullable(),
+  /** GitHub 上有没有新版。只告诉管理员；主机不是用应用打开的，自己更新不了，也是 null。 */
+  news: z
+    .object({
+      /** 比主机新、也还没有放到主机上的那一版。没有就是 null。 */
+      release: z.object({ version: z.string(), notes: z.array(z.string()) }).nullable(),
+      /** 正在下载时，下了多少，从 0 到 1。下好就自己装。 */
+      done: z.number().nullable(),
+      /** 最近一次看成是什么时候。 */
+      checkedAt: timeSchema.nullable(),
+      /** 最近一次没有看成的原因。 */
+      failure: z.string().nullable(),
+    })
+    .nullable(),
 })
 export type Upgrade = z.infer<typeof upgradeSchema>
 
@@ -526,9 +539,11 @@ export const api = {
     response: ok,
   }),
 
-  /** 只读的人也要看：他们的应用也要升级。 */
+  /** 只读的人也要看：他们的应用也要更新。 */
   upgrade: route({ method: 'GET', path: '/api/upgrade', access: 'viewer', response: upgradeSchema }),
-  /** 主机装上放好的升级包，然后重新启动。 */
+  /** 去 GitHub 看看有没有新版，看完才回答。 */
+  checkUpgrade: route({ method: 'POST', path: '/api/upgrade/check', access: 'admin', response: upgradeSchema }),
+  /** 主机换成最新的那一版，然后重新启动。更新包还没有放在主机上时，先从 GitHub 下载。 */
   installUpgrade: route({ method: 'POST', path: '/api/upgrade/install', access: 'admin', response: upgradeSchema }),
 
   /** 接口填好了没有。没填好时，除了管理员都不显示「AI 写分镜」。 */

@@ -49,7 +49,7 @@ export class AiSettings {
   /** 填好的接口，没填好就说清楚。 */
   async require(): Promise<Connection> {
     const connection = await this.connection()
-    if (!connection) throw new ApiError('invalid', '还没有填文字 AI 接口，请管理员在「AI 写作」页填好')
+    if (!connection) throw new ApiError('invalid', '还没有填文字 AI 接口，请管理员到「设置」的「AI 写作」里填好')
     return connection
   }
 

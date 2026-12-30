@@ -81,6 +81,6 @@ test('窗口窄、一起写的人多，顶栏也放得下', async ({ host }) => 
   const bar = page.getByRole('banner')
   expect(await bar.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0)
   expect((await bar.getByRole('heading').boundingBox())!.width).toBeGreaterThan(120)
-  for (const name of ['评论', '版本', '导出', '提交批准', '升级到 99.10.10'])
+  for (const name of ['评论', '版本', '导出', '提交批准', '更新到 99.10.10'])
     await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
 })

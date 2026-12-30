@@ -6,6 +6,7 @@ import { pretendApp } from './app.ts'
 import { caret, cell, openScript } from './editor.ts'
 import { expect, test } from './host.ts'
 import { small } from './samples.ts'
+import { openSettings } from './settings.ts'
 
 const row = (page: Page, label: string) => page.locator('dl > div').filter({ hasText: label })
 /** 每次快进到下一回刷新，直到页面上有这段文字。 */
@@ -24,7 +25,7 @@ test('管理员能看到主机现在怎么样，别人那边有变化，这里�
   const { page, call } = await host.owner()
   await page.clock.install()
   await page.goto('/')
-  await page.getByRole('link', { name: '主机' }).click()
+  await openSettings(page, '主机')
   await expect(page.getByRole('heading', { name: '主机状态' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '在线 2 人' })).toBeVisible()
   await expect(person(page, '老张')).toContainText('没有打开剧本')
@@ -48,7 +49,7 @@ test('同事连不上时要用的地址能复制；有几个地址、没连上�
     addresses: ['http://192.168.1.10:5190', 'http://10.0.0.3:5190'],
   }
   await page.route('**/api/host', (route) => route.fulfill({ json: answer }))
-  await page.goto('/host')
+  await page.goto('/settings/host')
   await expect(row(page, '地址')).toContainText('http://192.168.1.10:5190')
   await expect(row(page, '地址')).toContainText('第一个打不开就换下一个')
   await row(page, '地址').getByRole('button', { name: '复制' }).nth(1).click()
@@ -71,7 +72,7 @@ test('存不进硬盘、空间快满时写明白；连不上主机时也说一�
   await page.route('**/api/host', (route) => route.fulfill({ json: answer }))
   // 桌面窗口最窄只能拉到这么宽。
   await page.setViewportSize({ width: 960, height: 760 })
-  await page.goto('/host')
+  await page.goto('/settings/host')
   await expect(page.getByText('「第一集」现在存不进去：主机硬盘写满了')).toHaveCount(2)
   await expect(row(page, '剩余空间')).toContainText('还剩 860 MB，共 995 GB')
   await expect(row(page, '剩余空间')).toContainText('快满了')
@@ -89,7 +90,7 @@ test('存不进硬盘、空间快满时写明白；连不上主机时也说一�
 
 test('能马上备份一次，和剧本在同一块硬盘上时一直提醒', async ({ host }) => {
   const { page, call } = await host.owner()
-  await page.goto('/host')
+  await page.goto('/settings/host')
   const backup = row(page, '最近一次备份')
   await expect(backup).toContainText('备份和剧本在同一块硬盘上')
   await expect(backup).toContainText('要换位置，请在主机那台电脑上的 Plume 里打开这一页')
@@ -176,7 +177,7 @@ test('有剧本坏了时，管理员在别的页面也看得到是哪几份；�
 test('在主机那台电脑的应用里能换备份的位置，选的地方不行时说明原因', async ({ host }) => {
   const { page } = await host.owner()
   await pretendApp(page, { isHost: true })
-  await page.goto('/host')
+  await page.goto('/settings/host')
   const change = row(page, '最近一次备份').getByRole('button', { name: '换个位置…' })
   await change.click()
   await expect.poll(() => page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toEqual(['换备份位置'])
@@ -188,17 +189,8 @@ test('在主机那台电脑的应用里能换备份的位置，选的地方不�
 
   const { page: elsewhere } = await host.owner()
   await pretendApp(elsewhere, { isHost: false })
-  await elsewhere.goto('/host')
+  await elsewhere.goto('/settings/host')
   const backup = row(elsewhere, '最近一次备份')
   await expect(backup).toContainText('要换位置，请在主机那台电脑上的 Plume 里打开这一页')
   await expect(backup.getByRole('button', { name: '换个位置…' })).toBeHidden()
-})
-
-test('编辑和只读的人看不到「主机」', async ({ host }) => {
-  for (const role of ['editor', 'viewer'] as const) {
-    const { page } = await host.member('小林', role)
-    await page.goto('/host')
-    await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
-    await expect(page.getByRole('link', { name: '主机' })).toBeHidden()
-  }
 })

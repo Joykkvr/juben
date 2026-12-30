@@ -1,5 +1,5 @@
 /**
- * 把一版的安装包合成一个升级包，签上名，也放进 dist/installers：
+ * 把一版的安装包合成一个更新包，签上名，也放进 dist/installers：
  *
  *   pnpm package:upgrade 0.3.1
  *

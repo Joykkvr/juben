@@ -39,10 +39,10 @@ if (shellDir) {
   mkdirSync(shellDir, { recursive: true })
   app.setPath('userData', shellDir)
 }
+/** 没有选过时，剧本放在这里。设置放到别处时也跟着走，不然测试和开发会找到这台电脑上真的剧本和备份。 */
+const DEFAULT_DATA_DIR = join(shellDir ?? homedir(), 'plume')
 app.setAppUserModelId('app.plume.desktop')
 registerLocalPages()
-// 访问主机不走系统代理，电脑上开着代理软件时也连得上。
-app.commandLine.appendSwitch('no-proxy-server')
 
 const host = new Host({
   onReady() {
@@ -123,7 +123,7 @@ function open(): void {
 function present(): void {
   clearTimeout(retrying)
   const { use } = settings()
-  if (!use) window.show({ t: 'choose', place: placeIn(join(homedir(), 'plume')) })
+  if (!use) window.show({ t: 'choose', place: placeIn(DEFAULT_DATA_DIR) })
   else if (use.as === 'member') void connect(use)
   else if (host.address) window.load(`${hostUrl()}/owner#${host.address.ownerKey}`)
   else if (host.failure) window.show({ t: 'failed', ...host.failure })
@@ -149,7 +149,7 @@ function startHosting(): void {
   const { use, port, backupTo } = settings()
   if (use?.as !== 'host') return
   host.start({ dataDir: use.dataDir, port, backupTo: backupTo?.[use.dataDir] })
-  // 覆盖升级或者换过位置以后，系统不一定还认原来登记的，所以每次都核对。
+  // 覆盖更新或者换过位置以后，系统不一定还认原来登记的，所以每次都核对。
   if (settings().opensAtLogin !== false && !isOpenAtLogin()) setOpenAtLogin(true)
   awake ??= powerSaveBlocker.start('prevent-app-suspension')
   tray ??= createTray({ open, quit: () => void askToQuit(), isOpenAtLogin, setOpenAtLogin })
@@ -300,7 +300,7 @@ async function firstWithBackups(directories: string[]): Promise<BackupPlace | nu
 
 async function suggestRestore() {
   const { use, backupTo } = settings()
-  const dataDir = use?.as === 'host' ? use.dataDir : join(homedir(), 'plume')
+  const dataDir = use?.as === 'host' ? use.dataDir : DEFAULT_DATA_DIR
   const chosen = backupTo?.[dataDir]
   const known = [...(chosen ? [chosen] : []), join(dataDir, NEARBY_BACKUPS)]
   // NAS 没有连上、没有权限时，让用户自己选。
@@ -345,7 +345,7 @@ async function restore({ sender }: IpcMainInvokeEvent, { from, name, to }: Resto
   const notes = [
     '那次备份以后写的内容不在里面。',
     !wasHost &&
-      '同事连不上时，把「主机」页上的地址发给他们，在 Plume 里填进去就能接着用，不用重新加入。用浏览器打开的人，要重新发一次邀请。',
+      '同事连不上时，把「设置」里「主机」那一页上的地址发给他们，在 Plume 里填进去就能接着用，不用重新加入。用浏览器打开的人，要重新发一次邀请。',
     !wasHost && '原来的主机别再打开，不然会有两份不一样的剧本。',
     damagedImages > 0 && `有 ${damagedImages} 张图片在备份里也坏了，没有恢复。`,
     canStay && `以后也备份到 ${from} 吗？只是试一试，或者只想取回几份剧本，就先不要，免得和真正的主机混在一起。`,
@@ -361,9 +361,9 @@ async function restore({ sender }: IpcMainInvokeEvent, { from, name, to }: Resto
   })
 }
 
-// 升级
+// 更新
 
-/** 主机升级自己。先把新版准备好再停主机，准备的时候大家照常写。 */
+/** 主机更新自己。先把新版准备好再停主机，准备的时候大家照常写。 */
 async function upgradeHost(file: string): Promise<void> {
   const wasOpen = window.browserWindow !== null
   try {
@@ -389,7 +389,7 @@ async function upgradeHost(file: string): Promise<void> {
   }
 }
 
-/** 成员的外壳旧了，从主机取安装包来升级。 */
+/** 成员的外壳旧了，从主机取安装包来更新。 */
 async function upgradeMember({ sender }: IpcMainInvokeEvent): Promise<void> {
   const url = hostUrl()!
   const [key] = await session.defaultSession.cookies.get({ url, name: LOGIN_COOKIE })
@@ -498,7 +498,7 @@ async function moveIntoPlace(): Promise<boolean> {
   if (!app.isPackaged || !isMac || isInPlace()) return true
   const { response } = await dialog.showMessageBox({
     message: '把 Plume 放进「应用程序」文件夹',
-    detail: '放进去才能正常使用和升级。如果那里已经有旧版，会换成这一个，剧本不受影响。',
+    detail: '放进去才能正常使用和更新。如果那里已经有旧版，会换成这一个，剧本不受影响。',
     buttons: ['放进去并打开', '退出'],
     cancelId: 1,
   })
@@ -521,6 +521,8 @@ async function start(): Promise<void> {
   serveLocalPages()
 
   const { defaultSession } = session
+  // 窗口访问主机不走系统代理，电脑上开着代理软件时也连得上。主机去 GitHub 取新版要走，所以不能整个关掉。
+  await defaultSession.setProxy({ mode: 'direct' })
   // 只允许复制和全屏，其他权限这个应用都用不到。
   const isPermitted = (name: string) => name === 'clipboard-sanitized-write' || name === 'fullscreen'
   defaultSession.setPermissionRequestHandler((_contents, name, done) => done(isPermitted(name)))
@@ -548,9 +550,9 @@ async function start(): Promise<void> {
   save({ openHidden: false, upgradingTo: undefined })
   if (upgradingTo && upgradingTo !== app.getVersion()) {
     const reason = '安装程序没有换成新版。请再试一次，还不行就手动运行新版的安装包。'
-    // 主机的原因显示在页面上，点升级的人不一定在这台电脑前。
+    // 主机的原因显示在页面上，点更新的人不一定在这台电脑前。
     if (use?.as === 'host') failedUpgrade = reason
-    else void tell({ type: 'error', message: `没有升级到 ${upgradingTo}`, detail: reason })
+    else void tell({ type: 'error', message: `没有更新到 ${upgradingTo}`, detail: reason })
   }
   startHosting()
   const isHidden = openHidden || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin

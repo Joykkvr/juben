@@ -122,7 +122,7 @@ export class Backups {
     }
   }
 
-  /** 上次做成以后又过了凌晨 3 点。换了位置、升级了也要做：升级后系统可能不让访问备份位置，早点知道。 */
+  /** 上次做成以后又过了凌晨 3 点。换了位置、更新了也要做：更新后系统可能不让访问备份位置，早点知道。 */
   private isDue(now: Date): boolean {
     const { last, failure } = this
     if (failure) return Math.abs(now.getTime() - Date.parse(failure.at)) >= RETRY_MS

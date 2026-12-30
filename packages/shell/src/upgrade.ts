@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import { UPGRADE_MARK as MARK } from './index.ts'
 
 /**
- * 升级包是一个文件：
+ * 更新包是一个文件：
  *
  *   8 字节   固定的标记
  *   4 字节   清单长度，小端
@@ -35,9 +35,9 @@ export interface Manifest {
 
 type Chunks = AsyncIterable<Uint8Array>
 
-/** 升级包有问题，message 可以直接给用户看。 */
+/** 更新包有问题，message 可以直接给用户看。 */
 export class BadPackageError extends Error {}
-const incomplete = () => new BadPackageError('升级包不完整，请重新拿一份')
+const incomplete = () => new BadPackageError('更新包不完整，请重新拿一份')
 
 /** 从一股数据里按字节数取。 */
 class Reader {
@@ -82,13 +82,13 @@ class Reader {
 
 async function readManifest(reader: Reader, publicKey: KeyObject): Promise<Manifest> {
   const start = await reader.take(MARK.length + 4)
-  if (start.toString('latin1', 0, MARK.length) !== MARK) throw new BadPackageError('这个文件不是 Plume 的升级包')
+  if (start.toString('latin1', 0, MARK.length) !== MARK) throw new BadPackageError('这个文件不是 Plume 的更新包')
   const length = start.readUInt32LE(MARK.length)
   if (length > MAX_MANIFEST_BYTES) throw incomplete()
   const manifest = await reader.take(length)
   const signature = await reader.take(SIGNATURE_BYTES)
   if (!verify(null, Buffer.concat([start, manifest]), publicKey, signature)) {
-    throw new BadPackageError('升级包的签名不对，不能安装')
+    throw new BadPackageError('更新包的签名不对，不能安装')
   }
   return JSON.parse(manifest.toString()) as Manifest
 }
@@ -101,7 +101,7 @@ async function* checked(chunks: Chunks, sha256: string, onChunk: (size: number) 
     onChunk(chunk.length)
     yield chunk
   }
-  if (hash.digest('hex') !== sha256) throw new BadPackageError('升级包里的安装包和清单对不上，不能安装')
+  if (hash.digest('hex') !== sha256) throw new BadPackageError('更新包里的安装包和清单对不上，不能安装')
 }
 
 async function drain(chunks: Chunks): Promise<void> {
@@ -124,14 +124,14 @@ export async function checkPackage(file: string, publicKey: KeyObject): Promise<
   try {
     const manifest = await readManifest(reader, publicKey)
     for (const { size, sha256 } of manifest.installers) await drain(checked(reader.stream(size), sha256, () => {}))
-    if (!(await reader.isAtEnd())) throw new BadPackageError('升级包后面多出了内容，不能安装')
+    if (!(await reader.isAtEnd())) throw new BadPackageError('更新包后面多出了内容，不能安装')
     return manifest
   } finally {
     await reader.close()
   }
 }
 
-/** 取出给 target 用的安装包，存到 file。source 是整个升级包，从头开始读，读到需要的地方就停。 */
+/** 取出给 target 用的安装包，存到 file。source 是整个更新包，从头开始读，读到需要的地方就停。 */
 export async function extractInstaller(
   source: Chunks,
   publicKey: KeyObject,
@@ -144,7 +144,7 @@ export async function extractInstaller(
     const manifest = await readManifest(reader, publicKey)
     const index = manifest.installers.findIndex((installer) => installer.target === target)
     const installer = manifest.installers[index]
-    if (!installer) throw new BadPackageError('升级包里没有适合这台电脑的安装包')
+    if (!installer) throw new BadPackageError('更新包里没有适合这台电脑的安装包')
 
     const needed = manifest.installers.slice(0, index + 1)
     const total = needed.reduce((sum, { size }) => sum + size, 0)
@@ -161,7 +161,7 @@ export async function extractInstaller(
   }
 }
 
-/** 把几个安装包打成一个升级包。 */
+/** 把几个安装包打成一个更新包。 */
 export async function buildPackage(
   version: string,
   installers: { target: string; shell: string; file: string }[],

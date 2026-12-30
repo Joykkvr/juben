@@ -13,6 +13,7 @@ import { Icon } from '@/components/ui/icon.tsx'
 import { Checkbox, Select } from '@/components/ui/input.tsx'
 import { call, isUnanswered, messageOf, useAction } from '@/lib/api.ts'
 import { formatDay } from '@/lib/format.ts'
+import { AI_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { FEISHU_HREF, WHY_NOTHING } from './feishu-source.tsx'
 
@@ -20,7 +21,7 @@ const NAME = '飞书选题'
 /** 还差哪一样没填，点了去哪里填。 */
 const TO_FILL = {
   table: { href: FEISHU_HREF, title: '先填好热点机器人的飞书表格' },
-  ai: { href: '/ai', title: '先填好文字 AI 接口' },
+  ai: { href: AI_HREF, title: '先填好文字 AI 接口' },
 }
 
 /** 项目页上的「飞书选题」。没填好时只有管理员看得到，点了去填。 */

@@ -156,7 +156,7 @@ it('每天过了凌晨 3 点做一次；那时没开着，打开以后补做；�
   await settled(next.owner)
   await next.close()
 
-  // 重新打开不用再做；升级以后马上做一次。
+  // 重新打开不用再做；更新以后马上做一次。
   const reopened = await startHost(empty.dataDir, { backupCheckMs: 20 })
   await wait(150)
   await reopened.close()

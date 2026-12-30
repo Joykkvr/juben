@@ -5,6 +5,7 @@ import { Asker } from './components/ask.tsx'
 import { Notice } from './components/notice.tsx'
 import { Button } from './components/ui/button.tsx'
 import { messageOf, queryClient, useMe } from './lib/api.ts'
+import { AI_HREF, HOST_HREF, VERSION_HREF } from './lib/hrefs.ts'
 import { MeContext } from './lib/me.ts'
 import { usePreferences } from './lib/preferences.ts'
 import { AiPage } from './pages/ai.tsx'
@@ -16,7 +17,7 @@ import { ScriptsPage } from './pages/scripts.tsx'
 import { TrashPage } from './pages/trash.tsx'
 import { WorksPage } from './pages/works.tsx'
 import { ScriptPage } from './script/page.tsx'
-import { UpgradePage } from './upgrade/page.tsx'
+import { VersionPage } from './upgrade/page.tsx'
 import { UpgradeProgress } from './upgrade/waiting.tsx'
 
 export function App() {
@@ -39,11 +40,15 @@ function Entry() {
   return <SignedIn />
 }
 
+/** 0.4 以前这几页的地址。主机更新以后，开着的旧页面会在原来的地址刷新，所以还要认得。 */
+const MOVED = { '/host': HOST_HREF, '/ai': AI_HREF, '/upgrade': VERSION_HREF }
+
 function SignedIn() {
   const me = useMe()
   // 曾经登录成功过就继续显示，中途连不上由各个页面自己提示。
   if (me.data) {
     const { role } = me.data.user
+    const isAdmin = role === 'admin'
     return (
       <MeContext value={me.data}>
         <Switch>
@@ -51,11 +56,20 @@ function SignedIn() {
           <Route path="/projects/:id">{({ id }) => <ScriptsPage key={id} projectId={id} />}</Route>
           <Route path="/scripts/:id">{({ id }) => <ScriptPage key={id} scriptId={id} />}</Route>
           <Route path="/works" component={WorksPage} />
-          {role === 'admin' && <Route path="/members" component={MembersPage} />}
-          {role === 'admin' && <Route path="/host" component={HostPage} />}
-          {role === 'admin' && <Route path="/ai" component={AiPage} />}
-          {role === 'admin' && <Route path="/upgrade" component={UpgradePage} />}
           {role !== 'viewer' && <Route path="/trash" component={TrashPage} />}
+          {isAdmin && <Route path="/members" component={MembersPage} />}
+          {isAdmin && <Route path={HOST_HREF} component={HostPage} />}
+          {isAdmin && <Route path={AI_HREF} component={AiPage} />}
+          <Route path={VERSION_HREF} component={VersionPage} />
+          <Route path="/settings">
+            <Redirect to={isAdmin ? HOST_HREF : VERSION_HREF} replace />
+          </Route>
+          {isAdmin &&
+            Object.entries(MOVED).map(([from, to]) => (
+              <Route key={from} path={from}>
+                <Redirect to={to + location.hash} replace />
+              </Route>
+            ))}
           <Route>
             <Redirect to="/" replace />
           </Route>

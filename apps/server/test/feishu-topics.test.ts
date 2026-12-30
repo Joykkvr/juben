@@ -191,7 +191,9 @@ describe('填飞书表格', () => {
     tamper(dataDir, "UPDATE settings SET value = 'cli_old' WHERE key = 'feishu_app'")
     expect(await again.owner.call(api.feishuSettings)).toMatchObject({ appId: 'cli_old', hasSecret: false })
     expect(await again.owner.call(api.feishu)).toEqual({ missing: 'table' })
-    await expect(again.owner.call(api.topics)).rejects.toThrow('还没有填飞书表格，请管理员在「AI 写作」页填好')
+    await expect(again.owner.call(api.topics)).rejects.toThrow(
+      '还没有填飞书表格，请管理员到「设置」的「AI 写作」里填好',
+    )
   })
 
   it('只有管理员能看、能改；选题编辑也能看、能写，只读的人不行', async () => {
@@ -450,7 +452,7 @@ describe('勾上就写', () => {
     const { ready, fill, owner, feishu, topics, pick, scripts, project } = await setUp()
     await expect(topics()).rejects.toThrow('还没有填飞书表格')
     await fill()
-    await expect(pick(['rec1'])).rejects.toThrow('还没有填文字 AI 接口，请管理员在「AI 写作」页填好')
+    await expect(pick(['rec1'])).rejects.toThrow('还没有填文字 AI 接口，请管理员到「设置」的「AI 写作」里填好')
     await ready()
     await expect(pick(['rec1', '没有的'])).rejects.toMatchObject({
       code: 'conflict',

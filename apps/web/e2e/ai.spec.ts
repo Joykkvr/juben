@@ -9,6 +9,7 @@ import type { FakeAi } from './fakes.ts'
 import { expect } from './host.ts'
 import type { Host } from './host.ts'
 import { small } from './samples.ts'
+import { openSettings } from './settings.ts'
 
 const STORY = '小兔子在台面上拆快递，掉出一个小汤圆。'
 
@@ -65,7 +66,7 @@ test.describe('「AI 写作」页', () => {
       return asked.path.endsWith('/models') ? lists('便宜的', '写得好的')(response, asked) : says('好')(response, asked)
     })
     await page.goto('/')
-    await page.getByRole('link', { name: 'AI 写作' }).click()
+    await openSettings(page, 'AI 写作')
     const { url, key, model, save, problem } = formOn(page)
     await save.click()
     for (const what of ['接口地址', '密钥', '模型']) await expect(page.getByText(`${what}不能为空`)).toBeVisible()
@@ -114,7 +115,7 @@ test.describe('「AI 写作」页', () => {
   test('列出来的模型里没有现在用的，也还能选它；换了地址或密钥，就不再是那家的模型', async ({ host, ai }) => {
     await ready(host, ai)
     const { page } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { url, key, model } = formOn(page)
     const list = async () => {
       ai.next(lists('甲', '乙'))
@@ -136,10 +137,10 @@ test.describe('「AI 写作」页', () => {
   test('保存时去了别的页面，没存成也看得到原因；存成了，回来就是新的', async ({ host, ai }) => {
     await ready(host, ai)
     const { page } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { url, key, model, save } = formOn(page)
     const leave = () => page.getByRole('link', { name: '项目' }).click()
-    const come = () => page.getByRole('link', { name: 'AI 写作' }).click()
+    const come = () => openSettings(page, 'AI 写作')
 
     const bad = held(refuses(404, { error: { message: '没有这个模型' } }))
     ai.next(bad.answer)
@@ -174,7 +175,7 @@ test.describe('「AI 写作」页', () => {
       call(api.updateAiSettings, { body: { connection: { url, key: KEY, model } } })
     ai.always(says('好'))
     await page.clock.install()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { url, model } = formOn(page)
     await expect(url).toHaveValue(ai.url)
     /** 过一会儿再切回这一页，它会重新读一遍。 */
@@ -199,7 +200,7 @@ test.describe('「AI 写作」页', () => {
   test('改写作要求：离开或刷新页面，没保存的还在；下一次写就用上；能恢复默认', async ({ host, ai }) => {
     const id = await ready(host, ai)
     const { page, call } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { guide, saveGuide: save } = formOn(page)
     await expect(guide).toHaveValue(/小故事里有谁就写谁/)
     await expect(save).toBeDisabled()
@@ -207,7 +208,7 @@ test.describe('「AI 写作」页', () => {
 
     await guide.fill('每一格都要下雪')
     await page.getByRole('link', { name: '项目' }).click()
-    await page.getByRole('link', { name: 'AI 写作' }).click()
+    await openSettings(page, 'AI 写作')
     await expect(guide).toHaveValue('每一格都要下雪')
     await page.reload()
     await expect(guide).toHaveValue('每一格都要下雪')
@@ -232,7 +233,7 @@ test.describe('「AI 写作」页', () => {
     const lao = await host.member('老李', 'admin')
     const change = (guide: string) => lao.call(api.updateAiSettings, { body: { guide } })
     await change('第一版')
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { guide, saveGuide: save, problem } = formOn(page)
     await guide.press('x')
     await guide.press('Backspace')
@@ -256,7 +257,7 @@ test.describe('「AI 写作」页', () => {
   test('保存写作要求时接着打的字还在；太长时说清楚，不会悄悄少一截', async ({ host, ai }) => {
     await ready(host, ai)
     const { page, call } = await host.owner()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { guide, saveGuide: save } = formOn(page)
     let release = () => {}
     const isReleased = new Promise<void>((done) => (release = done))
@@ -282,14 +283,14 @@ test.describe('「AI 写作」页', () => {
     expect(await guide.inputValue()).toBe(long)
   })
 
-  test('主机升级以后，这一页也自己换成新的；接口填到一半时先不动', async ({ host, ai }) => {
+  test('主机更新以后，这一页也自己换成新的；接口填到一半时先不动', async ({ host, ai }) => {
     await ready(host, ai)
     const { page, call } = await host.owner()
     const now = await call(api.upgrade)
     let version = now.version
     await page.route('**/api/upgrade', (route) => route.fulfill({ json: { ...now, version } }))
     await page.clock.install()
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     const { model, guide } = formOn(page)
     await guide.fill('每一格都要下雪')
     await model.fill('填到一半')
@@ -314,13 +315,12 @@ test.describe('「AI 写作」页', () => {
   test('编辑打不开这一页；窗口最窄时也放得下', async ({ host, ai }) => {
     await ready(host, ai)
     const { page: lin } = await host.member('小林')
-    await lin.goto('/ai')
+    await lin.goto('/settings/ai')
     await expect(lin).toHaveURL(host.url + '/')
-    await expect(lin.getByRole('link', { name: 'AI 写作' })).toHaveCount(0)
 
     const { page } = await host.owner()
     await page.setViewportSize({ width: 960, height: 760 })
-    await page.goto('/ai')
+    await page.goto('/settings/ai')
     await expect(page.getByLabel('写作要求')).toBeVisible()
     for (const part of [page.getByRole('main'), page.getByRole('banner')])
       expect(await part.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0)
@@ -588,7 +588,7 @@ test.describe('在剧本里写', () => {
     await page.setViewportSize({ width: 960, height: 760 })
     await Promise.all([page, ...others.map((other) => other.page)].map((one) => openScript(one, id)))
     await expect(page.getByLabel(/^在线/).locator('> *')).toHaveCount(4)
-    await expect(page.getByRole('button', { name: '升级到 99.10.10' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '更新到 99.10.10' })).toBeVisible()
     await expect(page.getByRole('status').first()).toContainText('已保存')
     expect((await page.getByRole('banner').getByRole('heading').boundingBox())!.width).toBeGreaterThan(40)
     await expect(button(page)).toBeVisible()
