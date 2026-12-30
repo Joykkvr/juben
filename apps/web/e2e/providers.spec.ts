@@ -93,6 +93,7 @@ test('加公司的 Atelier：只抄了 IP 和端口也行，后面那一截自�
   await page.getByRole('main').getByRole('button', { name: 'Atelier 网关' }).click()
   const { url, key, list, model, save } = formOn(page)
   const { host: machine } = new URL(ai.url)
+  await expect(key).toHaveAttribute('placeholder', '管理 Atelier 的人给你的那一把')
   await url.fill(machine)
   await key.fill(KEY)
   await expect(url).toHaveValue(`http://${machine}/gateway/v1/openai`)

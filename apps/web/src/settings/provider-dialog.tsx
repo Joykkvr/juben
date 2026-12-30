@@ -165,7 +165,13 @@ export function ProviderDialog({ provider, preset, onClose, onAdded }: ProviderD
               <SecretInput
                 id="provider-key"
                 aria-invalid={Boolean(errors.key)}
-                placeholder={provider?.hasKey ? '已经填好，要换才重新填' : '从供应商网站复制过来'}
+                placeholder={
+                  provider?.hasKey
+                    ? '已经填好，要换才重新填'
+                    : known?.kind === 'team'
+                      ? '管理 Atelier 的人给你的那一把'
+                      : '从供应商网站复制过来'
+                }
                 className="flex-1"
                 {...form.register('key')}
               />
