@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { agentAppSchema, agentSchema } from './agent.ts'
 import { aiGuide, aiModel, aiSettingsSchema, MAX_NOTE_LENGTH, segmentCount } from './ai.ts'
 import {
   commentBody,
@@ -727,6 +728,25 @@ export const api = {
       model: aiModel.optional(),
     }),
     response: z.object({ ids: z.array(idSchema) }),
+  }),
+
+  /** 让主机那台电脑上的 Claude Code、Codex 这些读写剧本。 */
+  agent: route({ method: 'GET', path: '/api/agent', access: 'admin', response: agentSchema }),
+  /** 只能在主机那台电脑上改。谁打开的，Agent 改的就算谁的。projects 是 null 表示全部。 */
+  updateAgent: route({
+    method: 'PATCH',
+    path: '/api/agent',
+    access: 'admin',
+    body: z.object({ isOn: z.boolean(), projects: z.array(idSchema).max(1000).nullable() }).partial(),
+    response: agentSchema,
+  }),
+  /** 替这个应用写好它的配置文件，只动 Plume 自己的那一条。 */
+  connectAgentApp: route({
+    method: 'POST',
+    path: '/api/agent/apps/:app',
+    access: 'admin',
+    params: z.object({ app: agentAppSchema }),
+    response: agentSchema,
   }),
 
   hostStatus: route({ method: 'GET', path: '/api/host', access: 'admin', response: hostStatusSchema }),

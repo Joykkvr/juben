@@ -5,7 +5,7 @@ import type { JSONContent } from '@juben/script'
 import { aiFor } from '../collab/collab.ts'
 import type { Script, User } from '../db/generated/client.ts'
 import type { Db } from '../db/open.ts'
-import { ApiError, notFound } from '../errors.ts'
+import { lockedError, notFound } from '../errors.ts'
 import { mount, requireRole } from '../http.ts'
 import type { App } from '../http.ts'
 import { requireProject } from '../projects/routes.ts'
@@ -44,9 +44,6 @@ export async function requireScript(db: Pick<Db, 'script'>, id: string) {
   if (!script) throw notFound('剧本')
   return script
 }
-
-/** 已批准的都锁着。 */
-export const lockedError = (action: string) => new ApiError('conflict', `已批准的剧本要先退回草稿才能${action}`)
 
 export function scriptRoutes(app: App, { db, collab }: Services): void {
   /** 给这个人看的。先叫它，再读数据库，见 aiNow。 */

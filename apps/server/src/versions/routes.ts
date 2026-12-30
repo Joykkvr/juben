@@ -1,9 +1,9 @@
 import { api } from '@juben/contract'
 import { newId, scriptSchema } from '@juben/script'
-import { notFound } from '../errors.ts'
+import { lockedError, notFound } from '../errors.ts'
 import { mount } from '../http.ts'
 import type { App } from '../http.ts'
-import { liveScript, lockedError, requireScript } from '../scripts/routes.ts'
+import { liveScript, requireScript } from '../scripts/routes.ts'
 import type { Services } from '../services.ts'
 import { addVersion } from './versions.ts'
 

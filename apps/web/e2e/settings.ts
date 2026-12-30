@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-type Place = '供应商' | '智能路由' | '写作要求' | '用量' | '主机' | '插件' | '设置'
+type Place = '供应商' | '智能路由' | '写作要求' | '用量' | '主机' | 'Agent 连接' | '插件' | '设置'
 
 /** 点齿轮，再点左边的那一页。 */
 export async function openSettings(page: Page, name: Place) {

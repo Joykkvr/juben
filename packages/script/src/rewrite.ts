@@ -5,7 +5,7 @@ import { longestRun } from './order.ts'
 import { contentOf } from './ydoc.ts'
 
 /** 列表、表格自己没有编号，用里面第一段的。 */
-function idOf(node: PMNode): string {
+export function idOf(node: PMNode): string {
   let id = String(node.attrs.id ?? '')
   node.descendants((child) => {
     id ||= String(child.attrs.id ?? '')
@@ -14,7 +14,7 @@ function idOf(node: PMNode): string {
   return id
 }
 
-function idIn(element: Y.XmlElement): string {
+export function idIn(element: Y.XmlElement): string {
   const own = element.getAttribute('id')
   if (own) return own
   for (const child of element.toArray()) {
@@ -40,13 +40,13 @@ export function rewriteContent(ydoc: Y.Doc, target: PMNode): void {
     for (let i = blocks.length - 1; i >= 0; i -= 1) if (!kept.has(i)) content.delete(i, 1)
     target.children.forEach((node, i) => {
       if (!staying.has(i)) content.insert(i, [new Y.XmlElement(node.type.name)])
-      write(ydoc, i, node)
+      writeBlock(ydoc, i, node)
     })
   })
 }
 
 /** 让第 i 个内容块变成 node 的样子，种类要一样。 */
-const write = (ydoc: Y.Doc, i: number, node: PMNode): void =>
+export const writeBlock = (ydoc: Y.Doc, i: number, node: PMNode): void =>
   updateYFragment(ydoc, contentOf(ydoc).get(i) as Y.XmlElement, node, { mapping: new Map(), isOMark: new Map() })
 
 /** 插到第 at 个内容块前面，已有的一个都不动。 */
@@ -56,7 +56,7 @@ export function insertBlocks(ydoc: Y.Doc, at: number, nodes: readonly PMNode[]):
       at,
       nodes.map((node) => new Y.XmlElement(node.type.name)),
     )
-    nodes.forEach((node, i) => write(ydoc, at + i, node))
+    nodes.forEach((node, i) => writeBlock(ydoc, at + i, node))
   })
 }
 

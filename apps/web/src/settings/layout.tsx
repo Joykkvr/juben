@@ -1,6 +1,7 @@
 import {
   Analytics01Icon,
   ArrowLeft02Icon,
+  BotIcon,
   Key01Icon,
   Plug01Icon,
   QuillWrite01Icon,
@@ -9,7 +10,7 @@ import {
   Settings02Icon,
 } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useSearch } from 'wouter'
 import { Frame } from '@/components/shell.tsx'
@@ -47,7 +48,13 @@ const GROUPS: { label: string; items: Item[] }[] = [
       { href: hrefs.HOST_HREF, label: '主机', icon: ServerStack01Icon },
     ],
   },
-  { label: '扩展', items: [{ href: hrefs.PLUGINS_HREF, label: '插件', icon: Plug01Icon }] },
+  {
+    label: '扩展',
+    items: [
+      { href: hrefs.AGENT_HREF, label: 'Agent 连接', icon: BotIcon },
+      { href: hrefs.PLUGINS_HREF, label: '插件', icon: Plug01Icon },
+    ],
+  },
 ]
 
 /** 进来以前在哪一页，点「返回创作」回到那里。 */
@@ -60,31 +67,40 @@ export function useLastPlace(): void {
   }, [path, search])
 }
 
-const NavItem = ({ href, label, icon, isOpen }: Item & { isOpen: boolean }) => (
-  <Link
-    href={href}
-    aria-current={isOpen ? 'page' : undefined}
-    className={cn(
-      'flex h-[34px] shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap',
-      isOpen ? 'bg-popover font-medium' : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
-    )}
-  >
-    <span
+function NavItem({ href, label, icon, isOpen }: Item & { isOpen: boolean }) {
+  const link = useRef<HTMLAnchorElement>(null)
+  // 窗口窄时排成一行，放不下的要左右划才看得到。打开的那一项要露出来。
+  useEffect(() => {
+    if (isOpen) link.current!.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [isOpen])
+  return (
+    <Link
+      ref={link}
+      href={href}
+      aria-current={isOpen ? 'page' : undefined}
       className={cn(
-        'flex size-6 shrink-0 items-center justify-center rounded-sm',
-        isOpen && 'bg-primary text-primary-foreground',
+        'flex h-[34px] shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap',
+        isOpen ? 'bg-popover font-medium' : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
       )}
     >
-      <Icon icon={icon} stroke={1.75} />
-    </span>
-    {label}
-  </Link>
-)
+      <span
+        className={cn(
+          'flex size-6 shrink-0 items-center justify-center rounded-sm',
+          isOpen && 'bg-primary text-primary-foreground',
+        )}
+      >
+        <Icon icon={icon} stroke={1.75} />
+      </span>
+      {label}
+    </Link>
+  )
+}
 
 /** 主机现在好不好，一直在左下角看得到。 */
 function HostState() {
   const { data, isError } = useHostStatus(60_000)
-  if (!data) return null
+  // 还没读到时先占着地方，不然读到以后下面的会挪一下。
+  if (!data) return <div className="mb-1 h-7 max-md:hidden" />
   const isUp = !isError && data.addresses.length > 0
   return (
     <Link

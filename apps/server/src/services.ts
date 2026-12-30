@@ -1,6 +1,8 @@
 import type { Providers } from './ai/providers.ts'
 import type { AiSettings } from './ai/settings.ts'
 import type { Writer } from './ai/writer.ts'
+import type { AgentApps } from './agent/apps.ts'
+import type { AgentConnection } from './agent/connection.ts'
 import type { AssetStore } from './assets.ts'
 import type { Backups } from './backup/backups.ts'
 import type { Collab } from './collab/collab.ts'
@@ -25,6 +27,8 @@ export interface Services {
   writer: Writer
   feishu: FeishuSettings
   topics: Topics
+  agent: AgentConnection
+  agentApps: AgentApps
   dataDir: string
   /** 只有本机知道的钥匙，用来首次设置和以第一位管理员的身份进入。 */
   ownerKey: string
@@ -48,6 +52,10 @@ export const SETTINGS = {
   feishuSwitch: 'feishu_switch',
   feishuApp: 'feishu_app',
   feishuTable: 'feishu_table',
+  /** 谁打开了 Agent 连接，Agent 改的都算这个人的。关着时是空的。 */
+  agentOwner: 'agent_owner',
+  /** Agent 能读写哪几个项目，是一串编号。null 或者没有这一项，都是全部。 */
+  agentProjects: 'agent_projects',
 } as const
 
 export async function readSetting(db: Db, key: string): Promise<string | null> {

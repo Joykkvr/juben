@@ -217,7 +217,7 @@ function parse(markdown: string): Parsed {
 }
 
 /** 每段文字、每个标题带上编号。里面空着的（表格的空格子、空的一项）照原样留着，再塞东西就不合结构了。 */
-const withBlockIds = (content: JSONContent[]): JSONContent[] =>
+export const withBlockIds = (content: JSONContent[]): JSONContent[] =>
   content.map((node) => {
     if (node.type === 'paragraph' || node.type === 'heading') return { ...node, attrs: { ...node.attrs, id: newId() } }
     if (!node.content || node.type === 'shot' || node.type === 'segment') return node

@@ -17,7 +17,7 @@ test('点齿轮进设置：供应商、写作要求、用量、主机、版本�
     await expect(bar(page).getByRole('link', { name, exact: true })).toHaveCount(0)
   await bar(page).getByRole('link', { name: '设置' }).click()
   await expect(page.getByRole('heading', { name: '供应商', level: 1 })).toBeVisible()
-  const places = ['供应商', '智能路由', '写作要求', '用量', '主机', '插件']
+  const places = ['供应商', '智能路由', '写作要求', '用量', '主机', 'Agent 连接', '插件']
   await expect(pages(page).getByRole('link')).toHaveText([...places, '主机 · 运行中', '设置'])
   for (const name of places) {
     await pages(page).getByRole('link', { name, exact: true }).click()
@@ -44,7 +44,7 @@ test('编辑看得到用量和自己的设置，只读的人只有自己的设�
     await expect(pages(page).getByRole('link')).toHaveText([...seen[role], '外观', '个人', '版本更新'])
     await expect(page.getByText('由管理员来更新')).toBeVisible()
     await expect(page.getByText('放更新包')).toHaveCount(0)
-    const closed = ['providers', 'providers/new', 'routes', 'guide', 'plugins', 'topics', 'host']
+    const closed = ['providers', 'providers/new', 'routes', 'guide', 'agent', 'plugins', 'topics', 'host']
     for (const path of ['/host', '/ai', ...closed.map((name) => `/settings/${name}`)]) {
       await page.goto(path)
       await expect(page).toHaveURL(host.url + '/')
@@ -167,23 +167,34 @@ test('主题色：选一个马上变；改颜色先看着，离开没保存就�
 })
 
 test('窗口最窄时、在手机上，设置的每一页都放得下', async ({ host }) => {
-  const { page } = await host.owner()
+  const { page, call } = await host.owner()
+  await call(api.updateAgent, { body: { isOn: true } })
   for (const [width, height] of [
     [960, 600],
     [375, 700],
   ] as const) {
     await page.setViewportSize({ width, height })
-    for (const path of ['providers', 'providers/new', 'routes', 'guide', 'topics', 'usage', 'host', 'preferences']) {
+    for (const path of [
+      'providers',
+      'providers/new',
+      'routes',
+      'guide',
+      'agent',
+      'plugins',
+      'usage',
+      'host',
+      'preferences',
+    ]) {
       await page.goto(`/settings/${path}`)
       await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
       await expect(page.getByText('正在打开…')).toHaveCount(0)
       for (const part of [page.getByRole('main'), bar(page)])
         expect(await part.evaluate((one) => one.scrollWidth - one.clientWidth), `${width} ${path}`).toBe(0)
       await expect(bar(page).getByRole('link', { name: '设置' })).toBeInViewport({ ratio: 1 })
-      // 手机上左边那一排挪到上面，可以左右划。
-      const here = pages(page).locator('[aria-current="page"]')
-      await here.scrollIntoViewIfNeeded()
-      await expect(here).toBeInViewport({ ratio: 1 })
+      // 手机上左边那一排挪到上面，可以左右划。打开的那一项不用划就看得到。
+      await expect(pages(page).locator('[aria-current="page"]')).toBeInViewport({ ratio: 1 })
     }
+    await page.goto('/settings/preferences#updates')
+    await expect(page.getByRole('main').getByRole('heading', { name: '版本更新' })).toBeInViewport()
   }
 })

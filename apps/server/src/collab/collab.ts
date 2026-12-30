@@ -23,9 +23,9 @@ import type { Session } from '../auth/session.ts'
 import { isAsSaved, withSha256 } from '../db/content.ts'
 import type { Script, User } from '../db/generated/client.ts'
 import type { Db } from '../db/open.ts'
-import { ApiError, notFound } from '../errors.ts'
+import { ApiError, lockedError, notFound } from '../errors.ts'
 import { Queue } from '../queue.ts'
-import { addAutoVersion, addVersion, unnamedTwin } from '../versions/versions.ts'
+import { addAutoVersion, addVersion, latestVersion, unnamedTwin } from '../versions/versions.ts'
 
 /** 停手 1 秒后保存；一直在写时，最长 3 秒保存一次。 */
 const SAVE_DELAY_MS = 1_000
@@ -478,6 +478,45 @@ export class Collab {
       })
     })
     return first
+  }
+
+  /**
+   * 让 Agent 改剧本，算这个人的一次编辑，前后各存一个版本，by 是哪个应用。接着它自己上次改的，还算同一次，不多存。
+   * change 先在副本上试一遍，它抛错就什么都没动，也不存版本。返回刚改完的正文。
+   */
+  async edit(scriptId: string, userId: string, by: string, change: (ydoc: Y.Doc) => void): Promise<PMNode> {
+    let result: PMNode | undefined
+    await this.hold(scriptId, userId, async (document, tracking, edit) => {
+      const trial = new Y.Doc()
+      Y.applyUpdate(trial, Y.encodeStateAsUpdate(document))
+      change(trial)
+
+      const name = `${by} 改的`
+      let backup: string | undefined
+      let own: string | undefined
+      await this.backUp(document, tracking, (doc) =>
+        this.keeping.add(async () => {
+          const last = await latestVersion(this.db, scriptId)
+          const isKept = last?.content === JSON.stringify(doc)
+          own = isKept && last.name === name ? last.id : undefined
+          // 存过一样的，又有名字，历史里看得出来，不用再存。没有名字的补上名字。
+          if (isKept && (last.kind !== 'auto' || last.name !== null)) return
+          backup ??= isKept ? last.id : newId()
+          await addVersion(this.db, { id: backup, scriptId, kind: 'auto', name: `${by} 改之前`, doc, userId })
+        }),
+      )
+      // 可能刚好批准了，或者别人又写了。从这里到改完，中间没有等待。
+      if (tracking.locked) throw lockedError('修改')
+      await edit(() => {
+        change(document)
+        result = readScriptDoc(document)
+      })
+      await this.keep(document, async (doc) => {
+        await addVersion(this.db, { id: own, scriptId, kind: 'auto', name, doc, userId })
+        return true
+      })
+    })
+    return result!
   }
 
   aiOf(scriptId: string): AiState {

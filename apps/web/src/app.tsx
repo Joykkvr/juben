@@ -17,6 +17,7 @@ import { TrashPage } from './pages/trash.tsx'
 import { WorksPage } from './pages/works.tsx'
 import { ScriptPage } from './script/page.tsx'
 import { AddProviderPage } from './settings/add-provider.tsx'
+import { AgentPage } from './settings/agent.tsx'
 import { GuidePage } from './settings/guide.tsx'
 import { HostPage } from './settings/host.tsx'
 import { useLastPlace } from './settings/layout.tsx'
@@ -80,6 +81,7 @@ function SignedIn() {
             {isAdmin && <Route path={hrefs.GUIDE_HREF} component={GuidePage} />}
             {role !== 'viewer' && <Route path={hrefs.USAGE_HREF} component={UsagePage} />}
             {isAdmin && <Route path={hrefs.HOST_HREF} component={HostPage} />}
+            {isAdmin && <Route path={hrefs.AGENT_HREF} component={AgentPage} />}
             {isAdmin && <Route path={hrefs.PLUGINS_HREF} component={PluginsPage} />}
             <Route path={hrefs.PREFERENCES_HREF} component={PreferencesPage} />
             <Route path="/settings">

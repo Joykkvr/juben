@@ -150,12 +150,15 @@ type HostOptions = Partial<
     | 'backupCheckMs'
     | 'aiPatience'
     | 'feishuMs'
+    | 'homeDir'
   >
 >
 
 export async function startHost(dataDir = temporaryDirectory(), options: HostOptions = {}) {
   const server = await startServer({
     version: '1.0.0',
+    // 一定不能碰到这台电脑上真的配置。
+    homeDir: temporaryDirectory(),
     ...options,
     dataDir,
     port: 0,

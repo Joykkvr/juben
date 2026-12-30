@@ -2,6 +2,7 @@ import type { KeyObject } from 'node:crypto'
 import type { Server } from 'node:http'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -10,6 +11,9 @@ import { newId } from '@juben/script'
 import { DATABASE_FILE } from '@juben/shell'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
+import { AgentApps } from './agent/apps.ts'
+import { AgentConnection } from './agent/connection.ts'
+import { agentRoutes } from './agent/routes.ts'
 import { PATIENCE } from './ai/client.ts'
 import type { Patience } from './ai/client.ts'
 import { Providers } from './ai/providers.ts'
@@ -74,6 +78,8 @@ export interface ServerOptions {
   aiPatience?: Partial<Patience> | undefined
   /** 读一次飞书表格最多等多久，测试时调短。 */
   feishuMs?: number | undefined
+  /** Codex 这些应用的配置文件在哪个文件夹里。没说就是这台电脑的用户文件夹，测试时换成临时的。 */
+  homeDir?: string | undefined
 }
 
 /** 页面等主机 15 秒，要赶在那之前说清楚飞书怎么了。 */
@@ -140,6 +146,8 @@ export async function startServer(options: ServerOptions) {
       writer,
       feishu,
       topics: new Topics({ db, collab, settings: feishu, client, ai, writer }),
+      agent: new AgentConnection({ db, secrets }),
+      agentApps: new AgentApps(options.homeDir ?? homedir()),
       dataDir: options.dataDir,
       ownerKey: options.ownerKey,
       hostId,
@@ -176,6 +184,7 @@ export async function startServer(options: ServerOptions) {
     aiRoutes(app, services)
     usageRoutes(app, services)
     feishuRoutes(app, services)
+    const agentHandler = agentRoutes(app, services)
     app.all('/api/*', (c) => c.json({ error: { code: 'not_found', message: '没有这个接口' } }, 404))
 
     if (options.webDir && existsSync(join(options.webDir, 'index.html'))) {
@@ -211,8 +220,8 @@ export async function startServer(options: ServerOptions) {
       /** 有线程卡在没有反应的备份位置上，叫不停。 */
       isStuck: () => backups.isStuck,
       async close() {
-        // 先停下 AI：它可能正开着剧本往里放，没放完协作那边会一直等。
-        await writer.close()
+        // 先停下 AI 和 Agent：可能正开着剧本往里放，没放完协作那边会一直等。
+        await Promise.all([writer.close(), agentHandler.close()])
         await collab.close()
         await Promise.all([backups.close(), upgrades.close()])
         await new Promise((done) => {

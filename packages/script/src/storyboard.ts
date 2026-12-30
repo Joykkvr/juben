@@ -6,6 +6,7 @@ import type { FieldKind, ShotSize } from './kinds.ts'
 import { scriptSchema } from './nodes.ts'
 import { insertBlocks } from './rewrite.ts'
 import { toTenths } from './seconds.ts'
+import { linesOf, oneLine } from './text.ts'
 import { contentOf } from './ydoc.ts'
 
 /** AI 写好的分镜和发布文案，已经核对过格式。 */
@@ -97,14 +98,6 @@ export function fitSeconds(seconds: readonly number[], target: number): number[]
     return own / 10
   })
 }
-
-/** 换行变成空格。看不见的控制符、残缺的字也去掉，它们会弄坏导出的 Excel。 */
-const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF\s]+/gu, ' ').trim()
-const linesOf = (text: string): string[] =>
-  text
-    .split(/[\n\r]+/)
-    .map(oneLine)
-    .filter(Boolean)
 
 /** 都当普通文字放进去，里面的 Markdown 和网页代码不起作用。 */
 const plain = (text: string): JSONContent[] => (text ? [{ type: 'text', text }] : [])

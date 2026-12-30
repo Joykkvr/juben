@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,8 @@ export class Host {
   url = ''
   /** 页面里没有处理的错误，包括被安全策略拦下的脚本。测试结束时必须是空的。 */
   readonly problems: string[] = []
+  /** 主机眼里的用户文件夹。也是临时的，不然会改到这台电脑上真的 Codex、Cursor 配置。 */
+  readonly home: string
   private readonly browser: Browser
   private readonly dir: string
   private readonly env: Record<string, string>
@@ -28,13 +30,15 @@ export class Host {
   constructor(browser: Browser, dir: string, env: Record<string, string>) {
     this.browser = browser
     this.dir = dir
-    this.env = env
+    this.home = join(dir, 'home')
+    this.env = { HOME: this.home, USERPROFILE: this.home, ...env }
   }
 
   /** 重启时沿用原来的端口，和真实情况一样。 */
   async start(): Promise<void> {
     const port = this.url ? new URL(this.url).port : '0'
-    const args = [MAIN, '--data', this.dir, '--port', port, '--owner-key', OWNER_KEY]
+    await mkdir(this.home, { recursive: true })
+    const args = [MAIN, '--data', join(this.dir, 'data'), '--port', port, '--owner-key', OWNER_KEY]
     const child = spawn(process.execPath, args, { env: { ...process.env, ...this.env } })
     this.child = child
     this.url = await new Promise<string>((done, fail) => {

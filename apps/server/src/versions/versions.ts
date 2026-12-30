@@ -58,12 +58,14 @@ async function removeExpired(db: Db, scriptId: string, keep = ''): Promise<void>
   })
 }
 
+export const latestVersion = (db: Db, scriptId: string) => db.version.findFirst({ where: { scriptId }, ...newestFirst })
+
 /**
  * 最近的一个版本内容一样，又是自动存的、没有名字时，返回它的编号。
  * 用这个编号再存，就是给它补上名字，不会多出一个一样的。
  */
 export async function unnamedTwin(db: Db, scriptId: string, doc: PMNode): Promise<string | undefined> {
-  const last = await db.version.findFirst({ where: { scriptId }, ...newestFirst })
+  const last = await latestVersion(db, scriptId)
   const isTwin = last?.kind === 'auto' && last.name === null && last.content === JSON.stringify(doc)
   return isTwin ? last.id : undefined
 }

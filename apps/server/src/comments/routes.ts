@@ -18,7 +18,7 @@ const toView = ({ id, author, body, createdAt, deletedAt }: Comment & { author: 
 
 const notDeleted = { deletedAt: null }
 /** 开头那条删掉后，下面还有回复就留着位置，没有了就整条不显示。 */
-const shownThread = { parentId: null, OR: [notDeleted, { replies: { some: notDeleted } }] }
+export const shownThread = { parentId: null, OR: [notDeleted, { replies: { some: notDeleted } }] }
 
 interface NewComment {
   id: string
