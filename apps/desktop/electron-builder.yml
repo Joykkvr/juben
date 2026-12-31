@@ -10,6 +10,7 @@ electronLanguages: [zh_CN, zh-CN, en, en-US]
 asar: true
 extraResources: [{ from: dist/host, to: host }]
 afterPack: scripts/after-pack.cjs
+afterSign: scripts/align.ts
 # 不让人用环境变量或启动参数把应用变成一个普通的 Node 来跑别的代码，也不加载被改过的外壳代码。
 electronFuses:
   runAsNode: false
@@ -35,6 +36,11 @@ mac:
 dmg:
   writeUpdateInfo: false
   title: Plume
+  contents:
+    # 看不见的，为什么要垫它写在 scripts/align.ts 里。它要排在最前面。
+    - { x: 130, y: 600, path: dist/packing/.align }
+    - { x: 130, y: 220 }
+    - { x: 410, y: 220, type: link, path: /Applications }
 
 win:
   target: { target: nsis, arch: x64 }

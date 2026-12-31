@@ -40,7 +40,7 @@ export class BadPackageError extends Error {}
 const incomplete = () => new BadPackageError('更新包不完整，请重新拿一份')
 
 /** 从一股数据里按字节数取。 */
-class Reader {
+export class Reader {
   private readonly source: AsyncIterator<Uint8Array>
   private rest: Uint8Array = new Uint8Array()
 
