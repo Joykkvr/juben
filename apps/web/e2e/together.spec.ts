@@ -120,10 +120,20 @@ test('主机就是这台电脑时，没有网络也能打开和编辑', async ({
   // 浏览器说这台电脑没有网络。
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }))
   await openScript(page, id)
-  // 用着的时候网络断了：先锁住，又收到主机的消息就放开。
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')))
-  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'false')
-  await expect(editorOf(page)).toHaveAttribute('contenteditable', 'true', { timeout: 6_000 })
+  // 用着的时候网络断了：先锁住，又收到主机的消息就放开。消息可能紧跟着就到，所以把变化都记下来，不靠来得及看见。
+  const changes = await editorOf(page).evaluate(
+    (editor) =>
+      new Promise<string[]>((done) => {
+        const seen: string[] = []
+        new MutationObserver(() => {
+          const now = editor.getAttribute('contenteditable')!
+          if (now !== (seen.at(-1) ?? 'true')) seen.push(now)
+          if (seen.length === 2) done(seen)
+        }).observe(editor, { attributeFilter: ['contenteditable'] })
+        window.dispatchEvent(new Event('offline'))
+      }),
+  )
+  expect(changes).toEqual(['false', 'true'])
 })
 
 for (const order of ['先选字再恢复', '先恢复再选字'] as const) {
