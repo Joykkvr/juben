@@ -1,4 +1,5 @@
 import { request } from 'node:http'
+import { setTimeout as wait } from 'node:timers/promises'
 import { AGENT_TOOLS, api } from '@juben/contract'
 import type { HistoryItem } from '@juben/contract'
 import type { NewPiece, Piece } from '@juben/script'
@@ -212,8 +213,9 @@ describe('谁能连上', () => {
     await use('list_projects')
     await knock(port, { key: `${key}x` })
     await owner.call(api.backUp)
-    await until(() => filesHolding(dataDir, 'SQLite format 3').length > 1, '备份做完')
+    while ((await owner.call(api.hostStatus)).backup.last === null) await wait(10)
     await close()
+    expect(filesHolding(dataDir, 'SQLite format 3').some((file) => file.endsWith('.db.gz'))).toBe(true)
     expect(filesHolding(dataDir, key).map((file) => file.slice(dataDir.length + 1))).toEqual(['secrets.json'])
     expect(inLogs(logs.mock.calls)).not.toContain(key)
 
