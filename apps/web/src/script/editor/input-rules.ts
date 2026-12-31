@@ -1,11 +1,11 @@
-import { FIELD_KINDS, KIND_LABELS, matchShotMarker } from '@juben/script'
+import { KIND_NAMES, matchShotMarker } from '@juben/script'
 import { InputRule } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { createShot, shotAround } from './commands.ts'
 import type { Layout } from './commands.ts'
 
 const MARKER = /^\s*\d+\s*[（(][^（()）]*[）)]$/
-const LABEL = new RegExp(`^(${FIELD_KINDS.map((kind) => KIND_LABELS[kind]).join('|')})[：:]$`)
+const LABEL = new RegExp(`^(${Object.keys(KIND_NAMES).join('|')})[：:]$`)
 
 /** 输入「1（2.5s）」新建一镜，时长填 2.5。数字只是写法，镜号由系统算。 */
 export const shotMarkerRule = () =>
@@ -51,8 +51,7 @@ export const kindLabelRule = (layout: () => Layout) =>
     handler: ({ state, range, match }) => {
       const $from = state.tr.doc.resolve(range.from)
       if (layout() !== 'script' || $from.parent.type.name !== 'field') return null
-      const kind = FIELD_KINDS.find((name) => KIND_LABELS[name] === match[1])!
-      state.tr.delete(range.from, range.to).setNodeAttribute($from.before(), 'kind', kind)
+      state.tr.delete(range.from, range.to).setNodeAttribute($from.before(), 'kind', KIND_NAMES[match[1]!]!)
       return undefined
     },
   })

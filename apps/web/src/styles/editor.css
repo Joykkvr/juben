@@ -320,6 +320,12 @@
     & p[data-kind='camera']::before {
       content: '镜头';
     }
+    & p[data-kind='angle']::before {
+      content: '镜头角度';
+    }
+    & p[data-kind='look']::before {
+      content: '光影/滤镜/风格';
+    }
     & p[data-kind='sound']::before {
       content: '音效';
     }
@@ -341,7 +347,7 @@
   font-size: 14px;
   line-height: 1.7;
   padding-bottom: 40vh;
-  min-width: 900px;
+  min-width: var(--table-width);
   /* 跳到某一镜时，给盖在上面的表头留位置。 */
   & > * {
     scroll-margin-top: 2.25rem;
@@ -472,6 +478,12 @@
   & :is(p[data-kind='camera'], [data-cell='camera']) {
     grid-column: camera;
   }
+  & :is(p[data-kind='angle'], [data-cell='angle']) {
+    grid-column: angle;
+  }
+  & :is(p[data-kind='look'], [data-cell='look']) {
+    grid-column: look;
+  }
   & :is(p[data-kind='sound'], [data-cell='sound']) {
     grid-column: sound;
   }
@@ -483,6 +495,8 @@
   }
   &:not([data-kinds~='visual']) :is(p[data-kind='visual'], [data-cell='visual']),
   &:not([data-kinds~='camera']) :is(p[data-kind='camera'], [data-cell='camera']),
+  &:not([data-kinds~='angle']) :is(p[data-kind='angle'], [data-cell='angle']),
+  &:not([data-kinds~='look']) :is(p[data-kind='look'], [data-cell='look']),
   &:not([data-kinds~='sound']) :is(p[data-kind='sound'], [data-cell='sound']),
   &:not([data-kinds~='dialogue']) :is(p[data-kind='dialogue'], [data-cell='dialogue']),
   &:not([data-kinds~='note']) :is(p[data-kind='note'], [data-cell='note']) {

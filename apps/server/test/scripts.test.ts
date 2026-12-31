@@ -136,21 +136,26 @@ it('Excel 一镜一行，每格一行标题带合计', async () => {
   const { owner, write } = await startTeam()
   const script = await write(
     '出门/回家',
-    '每格 5s\n\n## A · 出门\n\n**1（2.0s · 特写）** 门开了。\n\n镜头：推近\n\n镜头：停住\n\n**2（未定）** 他走出来。',
+    '每格 5s\n\n## A · 出门\n\n**1（2.0s · 特写）** 门开了。\n\n镜头：推近\n\n镜头：停住\n\n镜头角度：俯拍\n\n光影：暖光\n\n备注：补拍\n\n**2（未定）** 他走出来。',
   )
   const response = await owner.fetch(paths.excel(script.id))
   expect(response.headers.get('content-disposition')).toContain(encodeURIComponent('出门/回家.xlsx'))
   const [sheet, ...rest] = await sheetsOf(response)
-  const rows = [1, 2, 3, 4].map((row) => [1, 2, 3, 4, 5].map((column) => sheet!.getCell(row, column).value ?? ''))
+  const columns = Array.from({ length: 10 }, (_, i) => i + 1)
+  const rows = [1, 2, 3, 4].map((row) => columns.map((column) => sheet!.getCell(row, column).value ?? ''))
   expect(sheet!.name).toBe('出门 回家')
   // 没有发布文案，就只有分镜表。
   expect(rest).toEqual([])
   expect(rows).toEqual([
-    ['镜号', '景别', '时长（秒）', '画面', '镜头'],
-    Array(5).fill('A · 出门    合计 2.0 / 5.0 秒，1 镜没填时长'),
-    [1, '特写', 2, '门开了。', '推近\n停住'],
-    [2, '', '', '他走出来。', ''],
+    ['镜号', '景别', '时长（秒）', '画面', '镜头', '镜头角度', '光影/滤镜/风格', '音效', '对白', '备注'],
+    Array(10).fill('A · 出门    合计 2.0 / 5.0 秒，1 镜没填时长'),
+    [1, '特写', 2, '门开了。', '推近\n停住', '俯拍', '暖光', '', '', '补拍'],
+    [2, '', '', '他走出来。', '', '', '', '', '', ''],
   ])
+  // 每一列都设过宽度，画面最宽。没设过的，Excel 里只有 8 个字宽。
+  const widths = columns.map((column) => sheet!.getColumn(column).width ?? 0)
+  expect(Math.min(...widths.slice(3))).toBeGreaterThan(12)
+  expect(Math.max(...widths)).toBe(widths[3])
 })
 
 it('有发布文案时，Excel 多一张表，一段一行；剧本名和它重名、是 Excel 不让用的名字，也能导出', async () => {

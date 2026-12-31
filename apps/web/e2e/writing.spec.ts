@@ -51,10 +51,19 @@ test('直接打标记也能建镜、改类型', async ({ host }) => {
   await page.keyboard.type('门打开。')
   await page.keyboard.press('Enter')
   await page.keyboard.type('对白：走吧')
+  // 列名太长的，写其中一个词也认。
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('光影：清晨侧光')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('镜头角度：俯拍')
   await expect(page.locator('.shot')).toHaveCount(1)
   await expect(page.getByLabel('时长，秒')).toHaveValue('2.5')
   expect(await textOf(cell(page, 1))).toBe('门打开。')
   expect(await textOf(cell(page, 1, 'dialogue'))).toBe('走吧')
+  expect(await textOf(cell(page, 1, 'look'))).toBe('清晨侧光')
+  expect(await textOf(cell(page, 1, 'angle'))).toBe('俯拍')
+  const label = (kind: string) => cell(page, 1, kind).evaluate((line) => getComputedStyle(line, '::before').content)
+  expect(await Promise.all(['look', 'angle'].map(label))).toEqual(['"光影/滤镜/风格"', '"镜头角度"'])
 })
 
 test('一整段、一个词地删，也不会把两类文字并到一起', async ({ host }) => {

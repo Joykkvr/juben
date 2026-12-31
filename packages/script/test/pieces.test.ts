@@ -127,6 +127,19 @@ describe('让 Agent 改', () => {
     ])
   })
 
+  it('以前的镜补上镜头角度和光影：排在镜头后面、音效前面；清空就去掉', () => {
+    const doc = board()
+    const kinds = () =>
+      readScriptDoc(doc)
+        .child(3)
+        .children.map((child) => child.attrs.kind ?? 'image')
+    patch(doc, { update: [{ id: 's1', angle: '俯拍', look: '清晨侧光\n胶片颗粒' }] })
+    expect(find(doc, 's1')).toMatchObject({ camera: '固定', angle: '俯拍', look: '清晨侧光\n胶片颗粒' })
+    expect(kinds()).toEqual(['visual', 'image', 'camera', 'angle', 'look', 'look', 'sound', 'dialogue', 'dialogue'])
+    patch(doc, { update: [{ id: 's1', angle: '', look: '' }] })
+    expect(kinds()).toEqual(['visual', 'image', 'camera', 'sound', 'dialogue', 'dialogue'])
+  })
+
   it('文字换成几段：第一段还是原来的编号，挂在上面的评论还在', () => {
     const doc = board()
     patch(doc, { update: [{ id: 'p1', markdown: '- 小熊\n- 小兔\n\n在**拆**快递。' }] })

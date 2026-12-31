@@ -24,7 +24,16 @@ const written = (segments: number, words = '拆纸箱') =>
     segments: Array.from({ length: segments }, (_, i) => ({
       title: `厨房 · 第${i + 1}段`,
       shots: [
-        { size: '中景', seconds: 2, visual: `小兔子${words}`, camera: '平视', sound: '撕胶带', dialogue: [] },
+        {
+          size: '中景',
+          seconds: 2,
+          visual: `小兔子${words}`,
+          camera: '推近',
+          angle: '平视',
+          look: '侧光',
+          sound: '撕胶带',
+          dialogue: [],
+        },
         {
           size: '近景',
           seconds: 2,
@@ -114,10 +123,10 @@ describe('正常写完', () => {
       ['paragraph', '明年请多关照。'],
       ['paragraph', '#清河小馆 #小汤圆'],
       ['segment', 'A · 厨房 · 第1段'],
-      ['shot', '小兔子拆纸箱平视撕胶带'],
+      ['shot', '小兔子拆纸箱推近平视侧光撕胶带'],
       ['shot', '小汤圆滚出来固定噗小汤圆：到了叫我。'],
       ['segment', 'B · 厨房 · 第2段'],
-      ['shot', '小兔子拆纸箱平视撕胶带'],
+      ['shot', '小兔子拆纸箱推近平视侧光撕胶带'],
       ['shot', '小汤圆滚出来固定噗小汤圆：到了叫我。'],
     ])
     expect(buildOutline(readScriptDoc(a.doc), 15).segments.map(({ totalTenths }) => totalTenths)).toEqual([150, 150])

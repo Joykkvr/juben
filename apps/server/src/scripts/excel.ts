@@ -1,8 +1,17 @@
 import { FIELD_KINDS, formatTotal, KIND_LABELS, POST_TITLE } from '@juben/script'
-import type { Outline, OutlineSegment } from '@juben/script'
+import type { FieldKind, Outline, OutlineSegment } from '@juben/script'
 
 const HEADER = ['镜号', '景别', '时长（秒）', ...FIELD_KINDS.map((kind) => KIND_LABELS[kind])]
-const WIDTHS = [8, 10, 12, 60, 36, 36, 30, 30]
+const TEXT_WIDTHS: Record<FieldKind, number> = {
+  visual: 60,
+  camera: 36,
+  angle: 18,
+  look: 36,
+  sound: 36,
+  dialogue: 30,
+  note: 30,
+}
+const WIDTHS = [8, 10, 12, ...FIELD_KINDS.map((kind) => TEXT_WIDTHS[kind])]
 
 /** 「A · 出门    合计 13.5 / 15.0 秒，1 镜没填时长」 */
 function headline({ title, totalTenths, targetTenths, missing }: OutlineSegment): string {

@@ -80,6 +80,7 @@ describe('按镜对比', () => {
       image('图2'),
       field('visual', '它站着'),
       field('camera', '固定'),
+      field('angle', '平视'),
       field('sound', '风声'),
       field('sound', '脚步'),
     )
@@ -90,12 +91,14 @@ describe('按镜对比', () => {
       image('图4'),
       field('visual', '它站着'),
       field('camera', '缓慢推近'),
+      field('angle', '俯拍'),
+      field('look', '暖光'),
       field('sound', '风声'),
       field('dialogue', '喂'),
     )
     expect(compare([before], [after]).lines).toEqual([
       '# 开头',
-      '第 1 镜 改动 时长：[-3 秒][+没填] 景别：[-中景][+特写] 参考图：加了 2 张，去掉 1 张 镜头：[-固定][+缓慢推近] 音效：风声[-\n脚步] 对白：[+喂]',
+      '第 1 镜 改动 时长：[-3 秒][+没填] 景别：[-中景][+特写] 参考图：加了 2 张，去掉 1 张 镜头：[-固定][+缓慢推近] 镜头角度：[-平视][+俯拍] 光影/滤镜/风格：[+暖光] 音效：风声[-\n脚步] 对白：[+喂]',
     ])
     const swapped = shot({ id: '甲', seconds: 3, size: '中景' }, image('图2'), image('图1'), field('visual', '它站着'))
     const original = shot({ id: '甲', seconds: 3, size: '中景' }, image('图1'), image('图2'), field('visual', '它站着'))

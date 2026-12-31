@@ -65,6 +65,34 @@ describe('识别', () => {
     expect(doc.content![0]!.content!.map((node) => node.attrs!.kind)).toEqual(['sound', 'visual', 'camera'])
   })
 
+  it('镜头角度和光影/滤镜/风格各是一类，行首写列名、只写其中一个词都认', () => {
+    const lines = [
+      '它站着',
+      '镜头：推近',
+      '镜头角度：平视',
+      '角度：俯拍',
+      '光影/滤镜/风格：暖光',
+      '**光影：**侧光',
+      '滤镜: 胶片',
+      '风格：写实',
+      '风格化的光影：这一行还是画面',
+    ]
+    const { doc } = importMarkdown(`**1（2s）**\n${lines.join('\n')}`)
+    const fields = scriptSchema.nodeFromJSON(doc).child(0).children
+    expect(fields.map((node) => [node.attrs.kind, node.textContent])).toEqual([
+      ['visual', '它站着'],
+      ['camera', '推近'],
+      ['angle', '平视'],
+      ['angle', '俯拍'],
+      ['look', '暖光'],
+      ['look', '侧光'],
+      ['look', '胶片'],
+      ['look', '写实'],
+      ['visual', '风格化的光影：这一行还是画面'],
+      ['sound', ''],
+    ])
+  })
+
   it('没有一级标题时标题为空；规格行里的每格时长当默认值', () => {
     const imported = importMarkdown('每格 12s / 竖屏\n\n**1（2s）**\n甲')
     expect([imported.title, imported.defaultTarget]).toEqual([null, 12])

@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type * as Y from 'yjs'
 import { newId } from './ids.ts'
+import { DEFAULT_KINDS } from './kinds.ts'
 import type { FieldKind, ShotSize } from './kinds.ts'
 import { scriptSchema } from './nodes.ts'
 import { insertBlocks } from './rewrite.ts'
@@ -21,6 +22,8 @@ export interface StoryboardShot {
   seconds: number
   visual: string
   camera: string
+  angle: string
+  look: string
   sound: string
   /** 「谁：说什么」，一句一条。 */
   dialogue: string[]
@@ -114,19 +117,22 @@ function postBlocks({ title, body, tags }: Storyboard['post']): JSONContent[] {
   ]
 }
 
-function shotBlock({ size, visual, camera, sound, dialogue }: StoryboardShot, seconds: number): JSONContent {
+function shotBlock(shot: StoryboardShot, seconds: number): JSONContent {
   const texts: [FieldKind, string][] = [
-    ...linesOf(visual).map((line): [FieldKind, string] => ['visual', line]),
-    ['camera', oneLine(camera)],
-    ['sound', oneLine(sound)],
-    ...dialogue.flatMap(linesOf).map((line): [FieldKind, string] => ['dialogue', line]),
+    ...linesOf(shot.visual).map((line): [FieldKind, string] => ['visual', line]),
+    ['camera', oneLine(shot.camera)],
+    ['angle', oneLine(shot.angle)],
+    ['look', oneLine(shot.look)],
+    ['sound', oneLine(shot.sound)],
+    ...shot.dialogue.flatMap(linesOf).map((line): [FieldKind, string] => ['dialogue', line]),
   ]
   const field = ([kind, text]: [FieldKind, string]) => ({ type: 'field', attrs: { kind }, content: plain(text) })
   // 没写的镜头和音效留空位在最后，和导入、新建一镜时一样。
-  const [filled, empty] = [texts.filter(([, text]) => text), texts.filter(([, text]) => !text)]
+  const filled = texts.filter(([, text]) => text)
+  const empty = texts.filter(([kind, text]) => !text && DEFAULT_KINDS.includes(kind))
   return {
     type: 'shot',
-    attrs: { id: newId(), size, seconds },
+    attrs: { id: newId(), size: shot.size, seconds },
     content: [...filled, ...empty].map(field),
   }
 }

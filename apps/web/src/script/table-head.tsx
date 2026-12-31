@@ -1,6 +1,6 @@
 import { FIELD_KINDS, KIND_LABELS } from '@juben/script'
 import type { FieldKind } from '@juben/script'
-import { columnsOf } from './editor/columns.ts'
+import { columnsOf, tableWidth } from './editor/columns.ts'
 
 const HEADS = [
   ['no', '镜'],
@@ -17,8 +17,8 @@ export function TableHead({ kinds }: { kinds: readonly FieldKind[] }) {
   ]
   return (
     <div
-      className="sticky top-0 z-10 grid h-9 min-w-[900px] items-center border-b bg-panel text-[13px] text-muted-foreground"
-      style={{ gridTemplateColumns: columnsOf(kinds) }}
+      className="sticky top-0 z-10 grid h-9 items-center border-b bg-panel text-[13px] text-muted-foreground"
+      style={{ gridTemplateColumns: columnsOf(kinds), minWidth: tableWidth(kinds) }}
     >
       {heads.map(([column, label]) => (
         <span

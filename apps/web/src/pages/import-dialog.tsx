@@ -63,7 +63,7 @@ export function ImportDialog({ projectId, onClose, onDone }: ImportDialogProps) 
           aria-label="剧本文字"
           rows={preview ? 6 : 12}
           maxLength={MAX_MARKDOWN_LENGTH}
-          placeholder={'**1（2.5s）**\n画面文字……\n镜头：……\n音效：……'}
+          placeholder={'**1（2.5s）**\n画面文字……\n镜头：……\n镜头角度：……\n光影：……\n音效：……'}
           value={markdown}
           onChange={(event) => load(event.target.value)}
         />

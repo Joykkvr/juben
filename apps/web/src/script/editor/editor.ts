@@ -13,7 +13,7 @@ import { Actions } from './actions.ts'
 import { blockIdAt, blocksOf, blocksPlugin, changeBlocks, findBlock } from './blocks.ts'
 import * as commands from './commands.ts'
 import type { Layout } from './commands.ts'
-import { columnsOf } from './columns.ts'
+import { columnsOf, tableWidth } from './columns.ts'
 import { point } from './dom.ts'
 import { startDrag } from './drag.ts'
 import { idsPlugin, isFromCollab, otherDeletesPlugin, writersPlugin } from './guards.ts'
@@ -377,6 +377,7 @@ export class ScriptEditor {
     dom.dataset.layout = layout
     dom.dataset.kinds = kinds.join(' ')
     dom.style.setProperty('--columns', columnsOf(kinds))
+    dom.style.setProperty('--table-width', tableWidth(kinds))
     this.measureSoon()
   }
 

@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { api } from '@juben/contract'
 import type { Page } from '@playwright/test'
 import { modelOf, refuses, says } from '../../server/test/fake-ai.ts'
-import { caret, editorOf, inputMethod, openScript, scriptBar, textOf } from './editor.ts'
+import { caret, cell, editorOf, inputMethod, openScript, scriptBar, textOf } from './editor.ts'
 import { addAi, held, test, written } from './fakes.ts'
 import type { FakeAi } from './fakes.ts'
 import { expect } from './host.ts'
@@ -246,6 +246,8 @@ test.describe('在剧本里写', () => {
       await expect(page.getByText('AI 写好了')).toBeVisible()
     }
     await expect(mine.getByRole('contentinfo')).toContainText('5 格 · 7 镜 · 共 45.0 秒')
+    const texts = ['camera', 'angle', 'look', 'sound'].map((kind) => textOf(cell(mine, 2, kind)))
+    expect(await Promise.all(texts)).toEqual(['推近', '平视', '侧光', '撕胶带'])
     const first = editorOf(mine).getByText('C · 厨房 · 第1段')
     await mine.locator('[data-scroller]').evaluate((area) => area.scrollTo(0, area.scrollHeight))
     await expect(first).not.toBeInViewport()

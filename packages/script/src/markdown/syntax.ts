@@ -1,13 +1,12 @@
-import { FIELD_KINDS, KIND_LABELS, SHOT_SIZES } from '../kinds.ts'
+import { KIND_NAMES, SHOT_SIZES } from '../kinds.ts'
 import type { FieldKind, ShotSize } from '../kinds.ts'
 import { parseSeconds } from '../seconds.ts'
 
 /** 「纯剧本」格式里各种行的写法，导入和导出都从这里取，保证两边一致。 */
 
-const LABELS = Object.fromEntries(
-  FIELD_KINDS.filter((kind) => kind !== 'visual').map((kind) => [KIND_LABELS[kind], kind]),
-) as Record<string, FieldKind>
-const LABEL = Object.keys(LABELS).join('|')
+const LABEL = Object.keys(KIND_NAMES)
+  .filter((name) => KIND_NAMES[name] !== 'visual')
+  .join('|')
 const FIELD_LINE = new RegExp(`^(${LABEL})[：:]\\s*(.*)$`)
 const BOLD_LABEL_LINE = new RegExp(`^\\*\\*(${LABEL})(?:\\*\\*[：:]|[：:]\\*\\*)\\s*(.*)$`)
 const BOLD_LINE = new RegExp(`^\\*\\*(${LABEL})[：:]\\s*(.*)$`)
@@ -18,9 +17,9 @@ const BOLD_LINE = new RegExp(`^\\*\\*(${LABEL})[：:]\\s*(.*)$`)
  */
 export function matchFieldLine(line: string): { kind: FieldKind; text: string } | null {
   const match = FIELD_LINE.exec(line) ?? BOLD_LABEL_LINE.exec(line)
-  if (match) return { kind: LABELS[match[1]!]!, text: match[2]! }
+  if (match) return { kind: KIND_NAMES[match[1]!]!, text: match[2]! }
   const bold = BOLD_LINE.exec(line)
-  return bold ? { kind: LABELS[bold[1]!]!, text: `**${bold[2]!}` } : null
+  return bold ? { kind: KIND_NAMES[bold[1]!]!, text: `**${bold[2]!}` } : null
 }
 
 const TIME = '未定|\\d+(?:\\.\\d+)?\\s*(?:s|S|秒)'

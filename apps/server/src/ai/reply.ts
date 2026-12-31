@@ -30,6 +30,8 @@ const shotSchema = z.object(
     seconds: anything.transform((value) => parseSeconds(String(value)) ?? USUAL_SECONDS),
     visual: filled,
     camera: optional,
+    angle: optional,
+    look: optional,
     sound: optional,
     dialogue: list.refine((lines) => lines.length <= MAX_LINES, `最多 ${MAX_LINES} 句`),
   },

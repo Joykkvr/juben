@@ -1,4 +1,4 @@
-import { buildOutline, scriptSchema } from '@juben/script'
+import { buildOutline, FIELD_KINDS, scriptSchema } from '@juben/script'
 import type { FieldKind } from '@juben/script'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
@@ -46,7 +46,7 @@ function run(state: EditorState, command: Command): EditorState {
   return applied
 }
 
-const SHORT = { visual: '画', camera: '镜', sound: '音', dialogue: '白', note: '注' }
+const SHORT = { visual: '画', camera: '镜', angle: '角', look: '光', sound: '音', dialogue: '白', note: '注' }
 /** 把文档写成好读的样子，光标处标 |。 */
 function show({ doc, selection }: EditorState): string[] {
   const at = (node: PMNode, pos: number) => {
@@ -184,6 +184,15 @@ describe('Tab 换单元格', () => {
     expect(show(state)[0]).toBe('a 特写2 画(一)镜()音()注(注|)')
     step(-1)
     expect(show(state)[0]).toBe('a 特写2 画(一)镜()音(|)注(注)')
+  })
+
+  it('以前的镜没有镜头角度和光影：走到那一列现建一段，排在镜头后面、音效前面', () => {
+    const old = open(shot('a', field('visual', '一'), field('camera', '推|'), field('sound', '静')))
+    const angle = moveCell(old, FIELD_KINDS, 1) as { tr: Transaction }
+    const state = old.apply(angle.tr)
+    expect(show(state)).toEqual(['a 特写2 画(一)镜(推)角(|)音(静)'])
+    const look = moveCell(state, FIELD_KINDS, 1) as { tr: Transaction }
+    expect(show(state.apply(look.tr))).toEqual(['a 特写2 画(一)镜(推)角()光(|)音(静)'])
   })
 
   it('最后一列往后到下一镜的景别，第一列往前到时长', () => {

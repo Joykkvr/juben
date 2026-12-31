@@ -35,7 +35,16 @@ export const written = (segments: number) =>
     segments: Array.from({ length: segments }, (_, i) => ({
       title: `厨房 · 第${i + 1}段`,
       shots: [
-        { size: '中景', seconds: 2, visual: `小兔子拆第${i + 1}个`, camera: '平视', sound: '撕胶带', dialogue: [] },
+        {
+          size: '中景',
+          seconds: 2,
+          visual: `小兔子拆第${i + 1}个`,
+          camera: '推近',
+          angle: '平视',
+          look: '侧光',
+          sound: '撕胶带',
+          dialogue: [],
+        },
         { size: '近景', seconds: 4, visual: '滚出来', camera: '固定', sound: '噗', dialogue: ['小汤圆：到了叫我。'] },
       ],
     })),

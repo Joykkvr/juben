@@ -29,7 +29,7 @@ const GUIDE = `Plume 是公司内部写剧本和分镜的应用。这里读写�
 
 剧本从上到下一块一块排着，有三种：
 - segment 是格，一格拍成一条视频，有标题和目标时长。它下面、下一格之前的镜都是它的。
-- shot 是镜，有时长、景别，和画面 visual、镜头 camera、音效 sound、台词 dialogue、备注 note。
+- shot 是镜，有时长、景别，和画面 visual、镜头 camera、镜头角度 angle、光影/滤镜/风格 look、音效 sound、台词 dialogue、备注 note。
 - text 是普通文字，用 Markdown 写，比如小故事、场景说明、发布文案。
 
 先用 list_scripts 找到剧本，用 read_script 读，再用 edit_script 按编号改。改之前的样子会自动存成一个版本，用户在剧本的「版本」里找得回来。`
@@ -43,6 +43,8 @@ const contentSchema = z
     size: z.enum([...SHOT_SIZES, '无']).describe('镜的景别'),
     visual: words('镜的画面。一行一段，可以有 **粗体** 和 *斜体*'),
     camera: words('镜的镜头运动，一行一段'),
+    angle: words('镜的镜头角度，比如「平视」「俯拍」，一行一段'),
+    look: words('镜的光影、滤镜和风格，一行一段'),
     sound: words('镜的音效，一行一段'),
     dialogue: words('镜的台词，一句一行，写成「角色：台词」'),
     note: words('镜的备注，一行一段'),

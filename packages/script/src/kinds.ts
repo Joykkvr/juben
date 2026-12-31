@@ -1,13 +1,24 @@
 /** 镜里一段文字的类型，顺序就是分镜表的列顺序。 */
-export const FIELD_KINDS = ['visual', 'camera', 'sound', 'dialogue', 'note'] as const
+export const FIELD_KINDS = ['visual', 'camera', 'angle', 'look', 'sound', 'dialogue', 'note'] as const
 export type FieldKind = (typeof FIELD_KINDS)[number]
 
 export const KIND_LABELS: Record<FieldKind, string> = {
   visual: '画面',
   camera: '镜头',
+  angle: '镜头角度',
+  look: '光影/滤镜/风格',
   sound: '音效',
   dialogue: '对白',
   note: '备注',
+}
+
+/** 写在一行开头能认出来的叫法：每一列的名字，再加几个短的，长的列名不用写全。 */
+export const KIND_NAMES: Readonly<Record<string, FieldKind>> = {
+  ...Object.fromEntries(FIELD_KINDS.map((kind) => [KIND_LABELS[kind], kind])),
+  角度: 'angle',
+  光影: 'look',
+  滤镜: 'look',
+  风格: 'look',
 }
 
 /** 新建一镜时默认带的几段空文字。 */

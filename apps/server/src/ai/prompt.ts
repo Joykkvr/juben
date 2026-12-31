@@ -33,6 +33,8 @@ const EXAMPLE = {
           seconds: 3,
           visual: '画面',
           camera: '镜头',
+          angle: '镜头角度',
+          look: '光影/滤镜/风格',
           sound: '音效',
           dialogue: ['小猫：到了叫我。'],
         },
@@ -51,6 +53,7 @@ ${JSON.stringify(EXAMPLE)}
 - title 写地点、时间和事情，前面不加字母和编号。
 - size 只能从这里面选：${SHOT_SIZES.join('、')}。
 - seconds 写数字，最多一位小数。
+- camera 只写镜头怎么动，angle 写从什么角度拍，look 写光从哪里来、什么色调和风格。三样分开写，每一镜都写。
 - dialogue 一句一条，写成「谁：说什么」。没人说话就写 []。
 - tags 不带井号。
 - 文字里要用引号时用「」，不用英文双引号，也不换行。

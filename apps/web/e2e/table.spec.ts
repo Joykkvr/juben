@@ -19,7 +19,8 @@ test('Tab 按列走，走完到下一镜；Shift + Tab 走回来', async ({ host
   const { page } = await host.owner()
   await openScript(page, await host.script(small('甲乙')), 'table')
   await caret(cell(page, 1))
-  const path = ['1 visual', '1 camera', '1 sound', '1 note', '2 景别', '2 时长，秒', '2 visual', '2 camera']
+  const first = ['visual', 'camera', 'angle', 'look', 'sound', 'note'].map((kind) => `1 ${kind}`)
+  const path = [...first, '2 景别', '2 时长，秒', '2 visual', '2 camera']
   for (const step of path.slice(1)) {
     await page.keyboard.press('Tab')
     await expect.poll(() => focused(page)).toBe(step)
@@ -29,7 +30,7 @@ test('Tab 按列走，走完到下一镜；Shift + Tab 走回来', async ({ host
     await expect.poll(() => focused(page)).toBe(step)
   }
   // 在时长里直接打数字，离开后生效。
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('Tab')
+  for (let i = 0; i < path.indexOf('2 时长，秒'); i += 1) await page.keyboard.press('Tab')
   await page.keyboard.type('4.5')
   await page.keyboard.press('Tab')
   await expect(page.locator('.segment-total')).toHaveText('合计 7.5 /')
@@ -61,6 +62,63 @@ test('点空白单元格就能写；列可以开关，对白有内容才显示',
   await page.keyboard.type('走吧')
   expect(await textOf(cell(page, 1, 'dialogue'))).toBe('走吧')
   await expect(page.locator('.shot')).toHaveCount(2)
+})
+
+test('以前的剧本也有镜头角度、光影这两列：点空白就能写，别人马上看到；不要的列能关掉', async ({ host }) => {
+  const [a, b] = await openTogether(host, small('甲乙'), 'table')
+  for (const [kind, words] of [
+    ['angle', '俯拍'],
+    ['look', '清晨侧光，暖黄色调'],
+  ] as const) {
+    await shotAt(a, 1).locator(`[data-cell=${kind}]`).click()
+    await a.keyboard.type(words)
+    await expect.poll(() => textOf(cell(b, 1, kind))).toBe(words)
+  }
+  const head = (name: string) => a.locator('[data-scroller]').getByText(name, { exact: true })
+  for (const [name, kind] of [
+    ['镜头角度', 'angle'],
+    ['光影/滤镜/风格', 'look'],
+  ] as const) {
+    await expect(head(name)).toBeVisible()
+    await a.getByRole('button', { name: '列', exact: true }).click()
+    await a.getByRole('menuitemcheckbox', { name }).click()
+    await a.keyboard.press('Escape')
+    await expect(head(name)).toHaveCount(0)
+    await expect(cell(a, 1, kind)).toBeHidden()
+    // 只影响自己这台电脑。
+    await expect(cell(b, 1, kind)).toBeVisible()
+  }
+})
+
+test('窗口再窄，列名也写得下、和下面每一行对得齐；放不下时横着滚', async ({ host }) => {
+  const { page } = await host.owner()
+  await openScript(page, await host.script(`${small('甲')}\n对白：走吧`), 'table')
+  const kinds = ['visual', 'camera', 'angle', 'look', 'sound', 'dialogue', 'note']
+  const names = ['画面', '镜头', '镜头角度', '光影/滤镜/风格', '音效', '对白', '备注']
+  const measure = () =>
+    page.locator('[data-scroller]').evaluate((scroller) => {
+      const heads = [...scroller.firstElementChild!.children].slice(-7) as HTMLElement[]
+      const cells = [...scroller.querySelectorAll<HTMLElement>('.shot [data-cell]')]
+      const left = (element: HTMLElement) => Math.round(element.getBoundingClientRect().left)
+      return {
+        names: heads.map((head) => head.textContent),
+        kinds: cells.map((cell) => cell.dataset.cell),
+        offset: heads.map((head, i) => left(head) - left(cells[i]!)),
+        cut: heads.filter((head) => head.scrollWidth > head.clientWidth).map((head) => head.textContent),
+        scrolls: scroller.scrollWidth > scroller.clientWidth,
+      }
+    })
+  for (const [width, scrolls] of [
+    [1360, false],
+    [1280, false],
+    [900, true],
+    [390, true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect
+      .poll(measure, { message: `宽 ${width}` })
+      .toEqual({ names, kinds, offset: Array(7).fill(0), cut: [], scrolls })
+  }
 })
 
 test('拖到别的格，镜号重排；撤销放回原处', async ({ host }) => {

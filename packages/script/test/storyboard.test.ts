@@ -29,6 +29,8 @@ const take = (visual: string, more: Partial<StoryboardShot> = {}): StoryboardSho
   seconds: 3,
   visual,
   camera: '',
+  angle: '',
+  look: '',
   sound: '',
   dialogue: [],
   ...more,
@@ -145,7 +147,9 @@ describe('放进剧本', () => {
     const live = story()
     const full = take('推门。\n\n 走进来。 ', {
       size: '中近景',
-      camera: '平视，\n缓慢推近',
+      camera: '缓慢推近，\n停住',
+      angle: '平视',
+      look: '清晨侧光，\n暖黄色调',
       sound: '门响',
       dialogue: ['小汤圆：到了叫我。', '小馒头：好。\n慢点。'],
     })
@@ -155,7 +159,9 @@ describe('放进剧本', () => {
     expect(first!.children.map((node) => [node.attrs.kind, node.textContent])).toEqual([
       ['visual', '推门。'],
       ['visual', '走进来。'],
-      ['camera', '平视， 缓慢推近'],
+      ['camera', '缓慢推近， 停住'],
+      ['angle', '平视'],
+      ['look', '清晨侧光， 暖黄色调'],
       ['sound', '门响'],
       ['dialogue', '小汤圆：到了叫我。'],
       ['dialogue', '小馒头：好。'],

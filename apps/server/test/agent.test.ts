@@ -365,7 +365,7 @@ describe('写剧本', () => {
     const { version, blocks } = await read()
     const [text, segment, one, two] = blocks.map(({ id }) => id)
     const done = await edit(version, {
-      update: [{ id: one, seconds: 6, camera: '推近' }],
+      update: [{ id: one, seconds: 6, camera: '推近', angle: '俯拍', look: '暖光' }],
       insert: [{ after: one, pieces: [{ type: 'shot', seconds: 5, visual: '一只爪子。' }] }],
       move: [{ ids: [two], after: segment }],
       remove: [text],
@@ -374,7 +374,8 @@ describe('写剧本', () => {
     await until(() => window.text.includes('一只爪子。'), '窗口里看到')
     const now = await read()
     expect(now.blocks.map(({ id }) => id)).toEqual([segment, two, one, ...done.added[0]!])
-    expect(now.blocks[2]).toMatchObject({ seconds: 6, camera: '推近', visual: '柜门开了一条缝。', size: '近景' })
+    expect(now.blocks[2]).toMatchObject({ seconds: 6, visual: '柜门开了一条缝。', size: '近景' })
+    expect(now.blocks[2]).toMatchObject({ camera: '推近', angle: '俯拍', look: '暖光' })
     // 改完给的 version 可以接着用。
     await edit(done.version, { update: [{ id: two, seconds: 4 }] })
   })

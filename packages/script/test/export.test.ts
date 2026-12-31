@@ -22,6 +22,20 @@ describe('导出', () => {
     expect(markdown.match(/^\*\*.*$/gm)).toEqual(['**1（3.0s）**', '**2（3.0s · 特写）**', '**3（未定 · 无）**'])
   })
 
+  it('每类文字前面写上列名，画面不写', () => {
+    const kinds = ['visual', 'camera', 'angle', 'look', 'sound', 'dialogue', 'note']
+    const doc = docJSON(shot({ seconds: 3 }, ...kinds.map((kind) => field(kind, '甲'))))
+    expect(exportMarkdown({ title: '剧本', defaultTarget: 15, doc }).split('\n').slice(3, -1)).toEqual([
+      '甲',
+      '镜头：甲',
+      '镜头角度：甲',
+      '光影/滤镜/风格：甲',
+      '音效：甲',
+      '对白：甲',
+      '备注：甲',
+    ])
+  })
+
   it('目标时长只在需要时写', () => {
     const doc = docJSON(segment('A · 出门'), segment('B · 归家', null, 12), segment('片尾'))
     const markdown = exportMarkdown({ title: '剧本', defaultTarget: 15, doc })
@@ -64,6 +78,8 @@ describe('往返', () => {
 
   it.each<[string, JSONContent]>([
     ['画面以「镜头：」开头', shot({}, field('visual', '镜头：这是画面'))],
+    ['画面以「光影：」开头', shot({}, field('visual', '光影：这是画面'))],
+    ['画面以列名开头', shot({}, field('visual', '光影/滤镜/风格：这是画面'))],
     ['画面像镜头标记', shot({}, field('visual', '1（2s）'))],
     ['画面像标题和分隔线', shot({}, field('visual', '# 甲'), field('visual', '---'))],
     ['画面里有星号和反斜杠', shot({}, field('visual', '3*4*5 和 a\\*b 和 **'))],

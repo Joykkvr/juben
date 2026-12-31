@@ -7,7 +7,9 @@ const shot = (more: object = {}) => ({
   size: '中景',
   seconds: 3,
   visual: '小兔子拆纸箱',
-  camera: '平视',
+  camera: '缓慢推近',
+  angle: '平视',
+  look: '清晨侧光，暖黄色调',
   sound: '撕胶带',
   dialogue: ['小汤圆：到了叫我。'],
   ...more,
@@ -46,6 +48,7 @@ describe('读懂 AI 的回答', () => {
   it('不要紧的小毛病自己补上，不为它多花一次钱', () => {
     const loose = [
       shot({ size: '超级近景', seconds: '2.5秒', camera: undefined, sound: null, dialogue: '小馒头：慢点' }),
+      shot({ angle: undefined, look: null }),
       shot({ size: ' 近景 ', seconds: undefined, dialogue: undefined }),
       shot({ size: null, seconds: -1, dialogue: ['', '  ', '好'] }),
       shot({ seconds: 'abc', dialogue: null, 别的: 1 }),
@@ -54,6 +57,7 @@ describe('读懂 AI 的回答', () => {
     if ('problem' in result) throw new Error(result.problem)
     expect(result.storyboard.segments[0]!.shots).toEqual([
       shot({ size: null, seconds: 2.5, camera: '', sound: '', dialogue: ['小馒头：慢点'] }),
+      shot({ angle: '', look: '' }),
       shot({ size: '近景', dialogue: [] }),
       shot({ size: null, dialogue: ['好'] }),
       shot({ dialogue: [] }),
@@ -111,6 +115,13 @@ describe('发给 AI 的话', () => {
     expect(user!.role).toBe('user')
     for (const words of [task.title, task.story, task.note, '2026年12月30日星期三']) {
       expect(user!.content, words).toContain(words)
+    }
+  })
+
+  it('写作要求改成别的，也说清楚镜头、镜头角度、光影各写什么', () => {
+    const [system] = toMessages({ ...task, guide: '镜头写机位高低和怎么动。' })
+    for (const words of ['"angle":"镜头角度"', '"look":"光影/滤镜/风格"', 'camera 只写', 'angle 写', 'look 写']) {
+      expect(system!.content, words).toContain(words)
     }
   })
 
