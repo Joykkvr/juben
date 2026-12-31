@@ -53,7 +53,7 @@ pnpm dev
 - 系统问要不要允许 Plume 接收连接时，点「允许」。Mac 开着防火墙的话，要等别人第一次连过来才问，所以趁人在旁边，先用手机打开「设置」里「主机」那一页上的地址试一次。
 - 请网管给它固定内网地址。地址变了，同事要在「连不上主机」那一页重新填。
 
-**更新**：主机每半小时去 GitHub 看一次。有新版时，管理员的头像旁边会出现「↑ 更新」，点一下、确认，主机就在后台下载，下好了存好剧本、覆盖安装、重新打开。大家的窗口自动接上，剧本不受影响。只有外壳也变了，用应用的同事才会看到「更新」，点一下就从主机取安装包装好。
+**更新**：主机每半小时去 GitHub 看一次。有新版时，管理员的头像旁边会出现「↑ 更新」，点一下、确认，主机就在后台下载，下好了存好剧本、覆盖安装、重新打开。大家的窗口自动接上，剧本不受影响。平时只下变化的部分，十来 MB；刚用安装包装好的主机，第一次更新要下整个，两百多 MB。只有外壳也变了，用应用的同事才会看到「更新」，点一下就从主机取安装包装好。
 
 想马上看有没有新版，点右上角的齿轮，再点左下角的「设置」，在「版本更新」里点「重新检查」。主机连不上 GitHub 时，也能在那里自己放进 `Plume-<版本>.upgrade`。
 
@@ -239,9 +239,9 @@ JUBEN_SCRIPTS=<放着「…-纯剧本.md」的文件夹> pnpm vitest run package
 3. 推到 `package/` 开头的分支：`git push origin HEAD:package/<版本>`。GitHub 会打出 Windows 安装包，再真的装一遍、更新一遍、卸载一遍。
 4. 把 GitHub 上打好的 `.exe` 和旁边的 `.exe.json` 下载到 `apps/desktop/dist/installers`，合成更新包：`pnpm package:upgrade <版本>`。
 5. 在 Mac 上用真的上一版试一次更新：`node apps/desktop/scripts/trial.ts <上一版> apps/desktop/dist/installers/Plume-<版本>.upgrade`。它装在临时文件夹里，不碰正在用的 Plume，从一个假的 GitHub 下载。
-6. 发布到 GitHub：`node apps/desktop/scripts/release.ts`。加上 `--check` 只核对，不发布。发布以后，大家的 Plume 半小时内就会看到。
+6. 发布到 GitHub：`node apps/desktop/scripts/release.ts`。加上 `--check` 只核对，不发布。它会和最近三版的更新包比，把变化的部分做成小更新包一起传上去。发布以后，大家的 Plume 半小时内就会看到。
 
-安装包和更新包都在 `apps/desktop/dist/installers`。
+安装包和更新包都在 `apps/desktop/dist/installers`。**最近三版发布过的 `.upgrade` 不要删**，下一次发布要和它们比；少了哪一版，从那一版更新的人就得下整个。
 
 签更新包的私钥在打包那台电脑的 `~/.config/plume/upgrade-key.pem`，不进仓库，也不传到 GitHub。**要另外备份一份**：丢了只能换一把，每台电脑都要手动装一次新版。
 

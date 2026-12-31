@@ -6,13 +6,14 @@ import type { Fetch } from '../src/upgrade/releases.ts'
 
 const RELEASES = '/Joykkvr/juben/releases'
 
-/** 假的 GitHub，只有取新版要用的两个地址。和真的一样，先跳转到放文件的地方。 */
+/** 假的 GitHub，只有取新版要用的几个地址。和真的一样，先跳转到放文件的地方。 */
 export async function startGithub() {
   const state = {
     /** 最新那一版的说明，直接写文字就原样给。null 是没有发布过。 */
     news: null as Release | string | null,
-    /** 那一版的更新包。 */
+    /** 那一版的更新包，和从哪一版更新时用的小更新包。 */
     file: Buffer.alloc(0),
+    patches: {} as Record<string, Buffer>,
     /** 不管要什么都这样答，比如 503。 */
     status: null as number | null,
     /** 问了没有反应。 */
@@ -22,8 +23,9 @@ export async function startGithub() {
     /** 认不认「从哪里接着下」。 */
     canResume: true,
   }
-  /** 每次下载更新包是从哪里开始的。 */
+  /** 每次下载更新包、小更新包是从哪里开始的。 */
   const starts: number[] = []
+  const patchStarts: number[] = []
   let [checks, closed] = [0, 0]
   let gate: Promise<void> | null = null
 
@@ -48,21 +50,25 @@ export async function startGithub() {
       const isNews = path === `${RELEASES}/latest/download/latest.json`
       if (isNews) checks++
       const version = typeof state.news === 'object' ? state.news?.version : undefined
-      const isPackage = path === `${RELEASES}/download/v${version}/Plume-${version}.upgrade`
-      if (!state.news || !(isNews || isPackage)) return void response.writeHead(404).end('Not Found')
-      return void response.writeHead(302, { location: isNews ? '/files/news' : '/files/package' }).end()
+      const names: Record<string, string> = { [`Plume-${version}.upgrade`]: 'package' }
+      for (const from of Object.keys(state.patches)) names[`Plume-${version}-from-${from}.patch`] = from
+      const file = isNews ? 'news' : names[path.replace(`${RELEASES}/download/v${version}/`, '')]
+      if (!state.news || !file) return void response.writeHead(404).end('Not Found')
+      return void response.writeHead(302, { location: `/files/${file}` }).end()
     }
     if (path === '/files/news') {
       return void response.end(typeof state.news === 'string' ? state.news : JSON.stringify(state.news))
     }
     const from = state.canResume ? Number(/^bytes=(\d+)-$/.exec(request.headers.range ?? '')?.[1] ?? 0) : 0
-    starts.push(from)
-    if (from > 0 && from >= state.file.length) return void response.writeHead(416).end()
-    const rest = state.file.subarray(from)
+    const patch = state.patches[path.replace('/files/', '')]
+    const file = patch ?? state.file
+    ;(patch ? patchStarts : starts).push(from)
+    if (from > 0 && from >= file.length) return void response.writeHead(416).end()
+    const rest = file.subarray(from)
     response.writeHead(from > 0 ? 206 : 200, {
       'content-type': 'application/octet-stream',
       'content-length': rest.length,
-      ...(from > 0 && { 'content-range': `bytes ${from}-${state.file.length - 1}/${state.file.length}` }),
+      ...(from > 0 && { 'content-range': `bytes ${from}-${file.length - 1}/${file.length}` }),
     })
     void give(response, rest)
   })
@@ -73,6 +79,7 @@ export async function startGithub() {
     url,
     state,
     starts,
+    patchStarts,
     /** 来看过几次有没有新版。 */
     get checks() {
       return checks
@@ -86,10 +93,12 @@ export async function startGithub() {
       if (!to.startsWith(`https://github.com${RELEASES}/`)) throw new Error(`不该去要 ${to}`)
       return fetch(to.replace('https://github.com', url), init)
     }) satisfies Fetch,
-    /** 发布一版。 */
-    publish(version: string, file: Buffer, notes = ['改好了几处小毛病。']) {
-      state.news = { version, notes, size: file.length }
+    /** 发布一版。patches 是从哪一版更新时用的小更新包。 */
+    publish(version: string, file: Buffer, notes = ['改好了几处小毛病。'], patches: Record<string, Buffer> = {}) {
+      const sizes = Object.entries(patches).map(([from, { length: size }]) => ({ from, size }))
+      state.news = { version, notes, size: file.length, patches: sizes }
       state.file = Buffer.from(file)
+      state.patches = patches
     },
     /** 从现在起，文件都只给一半就停住，直到放行。 */
     hold() {

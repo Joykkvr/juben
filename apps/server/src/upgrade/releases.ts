@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
-import { packageName, RELEASE_FILE, RELEASES_URL } from '@juben/shell'
+import { RELEASE_FILE, RELEASES_URL } from '@juben/shell'
 import type { Release } from '@juben/shell'
 import { z } from 'zod'
 import { ApiError } from '../errors.ts'
@@ -30,12 +30,23 @@ export const RELEASE_PATIENCE: ReleasePatience = {
   retryMs: [1_000, 3_000, 10_000, 30_000],
 }
 
+// 要拼进地址里。
+const versionSchema = z.string().regex(/^\d+\.\d+\.\d+$/)
+const sizeSchema = z.number().int().positive().max(MAX_PACKAGE_BYTES)
 const releaseSchema = z.object({
-  // 要拼进地址里。
-  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  version: versionSchema,
   notes: z.array(z.string()),
-  size: z.number().int().positive().max(MAX_PACKAGE_BYTES),
+  size: sizeSchema,
+  // 没有写、写得不对都不要紧，下整个就行。
+  patches: z.array(z.object({ from: versionSchema, size: sizeSchema })).catch([]),
 }) satisfies z.ZodType<Release>
+
+/** 要下载的一个文件：在哪一版里，叫什么，有多大。 */
+export interface Download {
+  version: string
+  name: string
+  size: number
+}
 
 const problem = (message: string) => new ApiError('invalid', message)
 const wrongSize = () => problem('下载到的新版和说明的大小对不上，没有安装')
@@ -48,7 +59,7 @@ function refusal(status: number): ApiError {
   return status === 429 || status >= 500 ? problem('GitHub 太忙了，过一会儿再试') : notGithub()
 }
 
-/** 从 GitHub 看最新是哪一版，下载它的更新包。 */
+/** 从 GitHub 看最新是哪一版，下载它的文件。 */
 export class Releases {
   private readonly ways: readonly Fetch[]
   private readonly patience: ReleasePatience
@@ -71,9 +82,9 @@ export class Releases {
     throw problem('连不上 GitHub，看看主机那台电脑能不能上网')
   }
 
-  /** 把这一版的更新包下到 file。断了就接着下，不从头来。只管下完，内容对不对由后面核对。 */
+  /** 把一个文件下到 file。断了就接着下，不从头来。只管下完，内容对不对由后面核对。 */
   async download(
-    { version, size }: Release,
+    { version, name, size }: Download,
     file: string,
     onProgress: (done: number) => void,
     signal: AbortSignal,
@@ -97,7 +108,7 @@ export class Releases {
       for (let misses = 0; got < size;) {
         const before = got
         const way = this.ways[misses % this.ways.length]!
-        await this.get(way, `/download/v${version}/${packageName(version)}`, got, signal, save).catch((error) => {
+        await this.get(way, `/download/v${version}/${name}`, got, signal, save).catch((error) => {
           if (signal.aborted || error instanceof ApiError) throw error
         })
         if (got === size) break

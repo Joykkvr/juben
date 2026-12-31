@@ -180,7 +180,14 @@ export const upgradeSchema = z.object({
   news: z
     .object({
       /** 比主机新、也还没有放到主机上的那一版。没有就是 null。 */
-      release: z.object({ version: z.string(), notes: z.array(z.string()) }).nullable(),
+      release: z
+        .object({
+          version: z.string(),
+          notes: z.array(z.string()),
+          /** 要从 GitHub 下载多少字节。只下变化的部分时，比整个更新包小得多。 */
+          size: z.number(),
+        })
+        .nullable(),
       /** 正在下载时，下了多少，从 0 到 1。下好就自己装。 */
       done: z.number().nullable(),
       /** 最近一次看成是什么时候。 */

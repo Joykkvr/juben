@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button.tsx'
 import { Progress } from '@/components/ui/progress.tsx'
 import { useAction } from '@/lib/api.ts'
 import { cn } from '@/lib/cn.ts'
-import { formatMoment } from '@/lib/format.ts'
+import { formatBytes, formatMoment } from '@/lib/format.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { plume } from '@/lib/plume.ts'
 import { askToUpgradeApp, askToUpgradeHost, Notes } from '@/upgrade/button.tsx'
@@ -37,11 +37,15 @@ export function Updates({ upgrade }: { upgrade: Upgrade }) {
 function explain(upgrade: Upgrade): string | null {
   const { status, package: pack, reason, news } = upgrade
   if (downloadOf(upgrade) !== null) {
-    return `正在从 GitHub 下载 ${news!.release!.version}，下好了自动换上。这时候照常用。`
+    const { version, size } = news!.release!
+    return `正在从 GitHub 下载 ${version}，一共 ${formatBytes(size)}。下好了自动换上，这时候照常用。`
   }
   if (status === 'installing') return `正在换成 ${pack!.version}…`
   const newest = newestOf(upgrade)
-  if (newest) return newest.isOnHost ? `新版 ${newest.version} 放好了，可以更新。` : `有新版 ${newest.version}。`
+  if (newest) {
+    const { version, size } = newest
+    return size === null ? `新版 ${version} 放好了，可以更新。` : `有新版 ${version}，要下载 ${formatBytes(size)}。`
+  }
   if (status === 'blocked') return `新版 ${pack!.version} 放好了，但是主机自己装不了：${reason}`
   if (!news) return '主机不是用 Plume 应用打开的，要在主机那台电脑上手动换成新版。'
   if (news.checkedAt) return `已经是最新的，${formatMoment(news.checkedAt)} 看过。`

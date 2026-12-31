@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { api } from '@juben/contract'
 import { targetOf, UPGRADE_PACKAGE_PATH } from '@juben/shell'
+import { buildPatch } from '@juben/shell/patch'
 import { buildPackage } from '@juben/shell/upgrade'
 import { expect, it, vi } from 'vitest'
 import type { Fetch, ReleasePatience } from '../src/upgrade/releases.ts'
@@ -13,10 +14,13 @@ import { later, temporaryDirectory } from './temporary.ts'
 const HERE = targetOf(process)
 const SIZE = 3_000_000
 
-async function makePackage(version: string, target = HERE): Promise<Buffer<ArrayBuffer>> {
+async function makePackage(
+  version: string,
+  { target = HERE, content = randomBytes(SIZE) } = {},
+): Promise<Buffer<ArrayBuffer>> {
   const directory = temporaryDirectory()
   const [installer, file] = [join(directory, 'installer'), join(directory, 'package')]
-  writeFileSync(installer, randomBytes(SIZE))
+  writeFileSync(installer, content)
   await buildPackage(version, [{ target, shell: 'abcd', file: installer }], upgradeKeys.privateKey, file)
   return Buffer.from(readFileSync(file))
 }
@@ -55,7 +59,7 @@ it('GitHub 上有新版时告诉管理员改了什么，不告诉别人；不比
   github.publish('1.1.0', file, ['能换外观了。', '设置放到了一起。'])
   const { news, status } = await check()
   expect(news).toEqual({
-    release: { version: '1.1.0', notes: ['能换外观了。', '设置放到了一起。'] },
+    release: { version: '1.1.0', notes: ['能换外观了。', '设置放到了一起。'], size: file.length },
     done: null,
     checkedAt: expect.any(String),
     failure: null,
@@ -162,16 +166,149 @@ it('下到的东西不对就不装：被改过、大小对不上、是旧版、�
   }
   github.publish('1.1.0', good)
   for (const size of [good.length - 10, good.length + 10]) {
-    github.state.news = { version: '1.1.0', notes: [], size }
+    github.state.news = { version: '1.1.0', notes: [], size, patches: [] }
     await check()
     expect((await upgrade()).reason).toBe('下载到的新版和说明的大小对不上，没有安装')
     expect(stored(dataDir)).toEqual([])
   }
 
-  github.publish('1.1.0', await makePackage('1.1.0', 'other-computer'))
+  github.publish('1.1.0', await makePackage('1.1.0', { target: 'other-computer' }))
   await check()
   expect((await upgrade()).reason).toBe('更新包里没有适合主机那台电脑的安装包。')
   expect(install).not.toHaveBeenCalled()
+})
+
+/** 1.0.0 和 1.1.0 的更新包，里面的安装包大部分一样，还有从 1.0.0 到 1.1.0 的小更新包。 */
+async function makePair() {
+  const content = randomBytes(SIZE)
+  const middle = SIZE / 2
+  const changed = Buffer.concat([content.subarray(0, middle), randomBytes(200_000), content.subarray(middle)])
+  const [old, next] = [await makePackage('1.0.0', { content }), await makePackage('1.1.0', { content: changed })]
+  return { content, old, next, patch: await makePatch(old, next) }
+}
+async function makePatch(before: Buffer, after: Buffer): Promise<Buffer<ArrayBuffer>> {
+  const directory = temporaryDirectory()
+  const [from, to, file] = [join(directory, 'from'), join(directory, 'to'), join(directory, 'patch')]
+  writeFileSync(from, before)
+  writeFileSync(to, after)
+  await buildPatch(from, to, file)
+  return Buffer.from(readFileSync(file))
+}
+
+it('主机上放着上一版的更新包时，只下变化的部分；断了也接着下；拼出来和完整的一个字节都不差', async () => {
+  const { github, check, upgrade, owner, install, dataDir } = await setUp()
+  const { old, next, patch } = await makePair()
+  expect(patch.length).toBeLessThan(202_000)
+  await owner.fetch(UPGRADE_PACKAGE_PATH, { method: 'POST', body: old })
+  github.publish('1.1.0', next, undefined, { '0.9.0': randomBytes(10), '1.0.0': patch })
+  // 下之前就说清楚这次要下多少。
+  expect((await check()).news!.release!.size).toBe(patch.length)
+
+  github.state.cutAfter = 150_000
+  expect(await upgrade()).toMatchObject({ status: 'installing', reason: null, package: { version: '1.1.0' } })
+  expect(readFileSync(install.mock.calls[0]![0]).equals(next)).toBe(true)
+  expect(github.patchStarts).toHaveLength(2)
+  expect(github.patchStarts[1]).toBeGreaterThan(0)
+  expect(github.starts).toEqual([])
+  // 只留着新的，下一次更新还要用它。
+  expect(stored(dataDir)).toHaveLength(1)
+})
+
+it('小更新包用不了，就自己改下整个：没有这个文件、坏了、大小不对、和放着的那一版对不上', async () => {
+  const { content, old, next, patch } = await makePair()
+  // 版本号一样，内容错开了一点。
+  const other = await makePackage('1.0.0', {
+    content: Buffer.concat([content.subarray(5_000), content.subarray(0, 5_000)]),
+  })
+  const damaged = Buffer.from(patch)
+  damaged[damaged.length - 1]! ^= 1
+  const cases: [string, Buffer | null, number?][] = [
+    ['没有这个文件', null],
+    ['坏了', damaged],
+    ['不是小更新包', randomBytes(1_000)],
+    ['大小不对', patch, patch.length + 10],
+    ['是拿另一个 1.0.0 做的', await makePatch(other, next)],
+  ]
+  await Promise.all(
+    cases.map(async ([what, file, size = file?.length ?? 1_000]) => {
+      const { github, check, upgrade, owner, install, dataDir } = await setUp()
+      await owner.fetch(UPGRADE_PACKAGE_PATH, { method: 'POST', body: old })
+      github.publish('1.1.0', next, [], file ? { '1.0.0': file } : {})
+      github.state.news = { version: '1.1.0', notes: [], size: next.length, patches: [{ from: '1.0.0', size }] }
+      await check()
+      expect(await upgrade(), what).toMatchObject({ status: 'installing', reason: null })
+      expect(readFileSync(install.mock.calls[0]![0]).equals(next), what).toBe(true)
+      expect(github.patchStarts.length > 0, what).toBe(file !== null)
+      expect(github.starts, what).toEqual([0])
+      expect(stored(dataDir), what).toHaveLength(1)
+    }),
+  )
+})
+
+it('改下整个的时候，说的大小也跟着变；整个也没下成时，原来的更新包还在，可以再试', async () => {
+  const { old, next, patch } = await makePair()
+  const { github, check, upgrade, owner, now, dataDir } = await setUp()
+  await owner.fetch(UPGRADE_PACKAGE_PATH, { method: 'POST', body: old })
+  github.publish('1.1.0', next, [], { '1.0.0': randomBytes(patch.length) })
+  await check()
+  const release = github.hold()
+  await owner.call(api.installUpgrade)
+  await vi.waitFor(async () => expect((await now()).news!.done).toBeGreaterThan(0))
+  expect((await now()).news!.release!.size).toBe(patch.length)
+  github.state.cutAfter = 0
+  release()
+  await vi.waitFor(async () => expect((await now()).news!.release!.size).toBe(next.length))
+  await vi.waitFor(async () => expect((await now()).reason).toContain('一直断线'))
+  expect(stored(dataDir)).toHaveLength(1)
+
+  // 再点一次，还是先试小的。
+  github.state.cutAfter = Infinity
+  github.state.patches = { '1.0.0': patch }
+  github.starts.length = 0
+  expect((await now()).news!.release!.size).toBe(patch.length)
+  expect(await upgrade()).toMatchObject({ status: 'installing', reason: null })
+  expect(github.starts).toEqual([])
+})
+
+it('主机上没有放着能用的那一版，直接下整个，不去试小的', async () => {
+  const { next, patch } = await makePair()
+  // 刚用安装包装好的主机，什么都没有放；放着的是别的版本。
+  for (const placed of [null, await makePackage('1.0.5')]) {
+    const { github, check, upgrade, owner, install } = await setUp()
+    if (placed) await owner.fetch(UPGRADE_PACKAGE_PATH, { method: 'POST', body: placed })
+    github.publish('1.1.0', next, [], { '1.0.0': patch })
+    expect((await check()).news!.release!.size).toBe(next.length)
+    await upgrade()
+    expect(install).toHaveBeenCalledOnce()
+    expect(github.patchStarts).toEqual([])
+  }
+})
+
+it('正在下小更新包时主机要退出，马上停下，只留下原来的更新包', async () => {
+  const { github, check, owner, now, close, dataDir, install } = await setUp({ patience: { silenceMs: 60_000 } })
+  const { old, next, patch } = await makePair()
+  await owner.fetch(UPGRADE_PACKAGE_PATH, { method: 'POST', body: old })
+  github.publish('1.1.0', next, [], { '1.0.0': patch })
+  await check()
+  github.hold()
+  await owner.call(api.installUpgrade)
+  await vi.waitFor(async () => expect((await now()).news!.done).toBeGreaterThan(0))
+  await close()
+  expect(stored(dataDir)).toHaveLength(1)
+  expect(readFileSync(join(dataDir, 'updates', stored(dataDir)[0]!)).equals(old)).toBe(true)
+  expect(install).not.toHaveBeenCalled()
+  expect(github.starts).toEqual([])
+})
+
+it('以前发布的没有写小更新包，或者写得不对，照样看得到新版', async () => {
+  const { github, check } = await setUp()
+  const wrong = [undefined, '不对', [{ from: '../1.0.0', size: 5 }], [{ from: '1.0.0', size: -1 }], [{ from: '1.0.0' }]]
+  for (const patches of wrong) {
+    github.state.news = JSON.stringify({ version: '1.1.0', notes: [], size: 1_000, patches })
+    const { failure, release } = (await check()).news!
+    expect(failure).toBeNull()
+    expect(release).toEqual({ version: '1.1.0', notes: [], size: 1_000 })
+  }
 })
 
 it('一种办法连不上就换一种；都连不上时说明原因，上次看到的新版还在', async () => {

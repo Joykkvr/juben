@@ -22,12 +22,12 @@ export const useUpgrade = ({ every = UPGRADE_CHECK_MS } = {}) =>
 /** 主机正在从 GitHub 下载新版时，下了多少，从 0 到 1。 */
 export const downloadOf = ({ news }: Upgrade): number | null => news?.done ?? null
 
-/** 主机现在可以换成哪一版。还没有放在主机上的，要先从 GitHub 下载。 */
-export function newestOf(upgrade: Upgrade): { version: string; notes: string[]; isOnHost: boolean } | null {
+/** 主机现在可以换成哪一版。size 是要先从 GitHub 下载多少字节，已经放在主机上的不用下载，是 null。 */
+export function newestOf(upgrade: Upgrade): { version: string; notes: string[]; size: number | null } | null {
   const { status, package: pack, news } = upgrade
   if (status === 'installing' || downloadOf(upgrade) !== null) return null
-  if (news?.release) return { ...news.release, isOnHost: false }
-  return status === 'ready' ? { version: pack!.version, notes: [], isOnHost: true } : null
+  if (news?.release) return news.release
+  return status === 'ready' ? { version: pack!.version, notes: [], size: null } : null
 }
 
 /** 这台电脑上的应用比主机那一版旧，主机上又有给它的安装包。主机自己的应用跟着主机一起更新。 */

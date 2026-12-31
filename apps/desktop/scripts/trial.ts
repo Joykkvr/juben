@@ -5,7 +5,7 @@
  *   node apps/desktop/scripts/trial.ts 0.3.0 [新版的更新包]
  *
  * 新版就是根目录 package.json 里的版本。旧版的代码和它一样，只是版本号小一点，用来试更新。
- * 新版要后打，因为要用 dist/host 里的主机。不写更新包就用临时的钥匙现做一个。
+ * 新版要后打，因为要用 dist/host 里的主机。不写更新包就用临时的钥匙现做；写了的话，旧版的更新包要放在它旁边。
  *
  * 在自己的 Mac 上装到临时文件夹，什么都不登记。在 GitHub 的电脑上装到正式的位置，连开机启动一起核对。
  */
@@ -17,11 +17,11 @@ import { realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createServer } from 'node:tls'
 import { api, createClient } from '@juben/contract'
-import { DATABASE_FILE, DEFAULT_PORT, UPGRADE_PACKAGE_PATH } from '@juben/shell'
+import { compareVersions, DATABASE_FILE, DEFAULT_PORT, packageName, UPGRADE_PACKAGE_PATH } from '@juben/shell'
 import type { ShellBridge } from '@juben/shell'
 import { infoFile, NEARBY_BACKUPS } from '@juben/shell/backup'
 import { buildPackage } from '@juben/shell/upgrade'
@@ -31,6 +31,7 @@ import { startGithub } from '../../server/test/fake-github.ts'
 import type { LocalBridge } from '../src/local/bridge.ts'
 import { HOST_DIR, rootVersion } from './bundle.ts'
 import { installersOf } from './installers.ts'
+import { FIRST_PATCHABLE, makePatch } from './patches.ts'
 
 const [from, readyPackage] = process.argv.slice(2) as [string, string | undefined]
 const to = rootVersion()
@@ -196,18 +197,18 @@ const trialKeys = generateKeyPairSync('ed25519')
 const trialPublicKey = trialKeys.publicKey.export({ type: 'spki', format: 'pem' })
 
 /** 用临时的钥匙做一个更新包。外壳的标识和装着的不一样，成员那边才会出现「更新这台电脑」。 */
-async function makePackage(): Promise<string> {
-  const file = join(directory, `Plume-${to}.upgrade`)
-  const installers = installersOf(to).map((one) => ({ ...one, shell: 'trial' }))
-  await buildPackage(to, installers, trialKeys.privateKey, file)
+async function makePackage(version: string): Promise<string> {
+  const file = join(directory, packageName(version))
+  const installers = installersOf(version).map((one) => ({ ...one, shell: 'trial' }))
+  await buildPackage(version, installers, trialKeys.privateKey, file)
   return file
 }
 
 /** 写了更新包就复制过来用。应用直接去读桌面上的文件，系统会弹出来问；真人自己选文件时不会问。 */
-async function upgradePackage(): Promise<string> {
-  if (!readyPackage) return makePackage()
-  const file = join(directory, basename(readyPackage))
-  cpSync(readyPackage, file)
+async function upgradePackage(version: string): Promise<string> {
+  if (!readyPackage) return makePackage(version)
+  const file = join(directory, packageName(version))
+  cpSync(join(dirname(readyPackage), packageName(version)), file)
   return file
 }
 
@@ -326,10 +327,16 @@ async function tryHost(): Promise<void> {
     const markdown = '# 出游\n\n## A · 第1格\n\n### 1\n\n画面：柜门开了一条缝\n'
     return post('/api/scripts', { projectId, title: '出游', markdown })
   })
-  github.publish(to, readFileSync(await upgradePackage()), ['试装时写的说明。'])
+  const [old, next] = [await upgradePackage(from), await upgradePackage(to)]
+  const patch = await makePatch(directory, to, from)
+  github.publish(to, readFileSync(next), ['试装时写的说明。'], patch ? { [from]: readFileSync(patch.file) } : {})
   await page.goto(`http://127.0.0.1:${port}/settings/preferences#updates`)
+  // 平时的主机是更新来的，那一版的更新包还留着。
+  await page.getByText('自己放更新包').click()
+  await page.getByLabel('更新包', { exact: true }).setInputFiles(old)
+  await page.getByText('更新包放好了').waitFor()
   await page.getByRole('button', { name: '重新检查' }).click()
-  await page.getByText(`有新版 ${to}。`).waitFor()
+  await page.getByText(`有新版 ${to}`).waitFor()
   say('从 GitHub 看到了新版')
 
   // 刚打完字就点更新。
@@ -351,9 +358,14 @@ async function tryHost(): Promise<void> {
     180,
   )
   if (after.reason !== null) throw new Error(after.reason)
+  const seconds = ((Date.now() - clicked) / 1000).toFixed(1)
   assert.equal(after.hostId, before.hostId)
   assert.equal(installedVersion(), to)
-  say(`更新到了 ${to}，从点下去到下好、换好 ${((Date.now() - clicked) / 1000).toFixed(1)} 秒`)
+  // 不写更新包时，旧版的代码和新版一样。
+  const isSmall = patch !== null && (!readyPackage || compareVersions(from, FIRST_PATCHABLE) >= 0)
+  assert.deepEqual([github.patchStarts.length > 0, github.starts.length > 0], [isSmall, !isSmall])
+  const got = isSmall ? `只下了变化的 ${(patch.size / 1e6).toFixed(1)} MB` : '下了整个'
+  say(`更新到了 ${to}，${got}，从点下去到下好、换好 ${seconds} 秒`)
   await until('自己重新露出窗口', hasWindow)
   if (isReal) assert.notEqual(loginItem(), '')
   if (isMac) run('codesign', ['--verify', '--deep', '--strict', place])
@@ -401,7 +413,7 @@ async function tryMember(): Promise<void> {
     const setup = { teamName: '青禾', name: '老张' }
     await call(api.owner, { body: { key: 'trial', deviceName: '主机', setup } })
     const { links } = await call(api.createMember, { body: { name: '小林', role: 'editor' } })
-    const upload = await send(UPGRADE_PACKAGE_PATH, { method: 'POST', body: await openAsBlob(await makePackage()) })
+    const upload = await send(UPGRADE_PACKAGE_PATH, { method: 'POST', body: await openAsBlob(await makePackage(to)) })
     assert(upload.ok, await upload.text())
 
     const shellDir = join(directory, '同事的 设置')

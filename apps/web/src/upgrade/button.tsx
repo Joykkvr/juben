@@ -3,6 +3,7 @@ import type { Upgrade } from '@juben/contract'
 import { Link } from 'wouter'
 import { ask } from '@/components/ask.tsx'
 import { Icon } from '@/components/ui/icon.tsx'
+import { formatBytes } from '@/lib/format.ts'
 import { UPDATES_HREF } from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
 import { plume } from '@/lib/plume.ts'
@@ -19,8 +20,11 @@ export const Notes = ({ notes }: { notes: string[] }) =>
   )
 
 export function askToUpgradeHost(upgrade: Upgrade): void {
-  const { version, notes, isOnHost } = newestOf(upgrade)!
-  const start = isOnHost ? '大约一分钟。' : '先在后台从 GitHub 下载，这时候照常用；下好了自动换上，换的时候大约一分钟。'
+  const { version, notes, size } = newestOf(upgrade)!
+  const start =
+    size === null
+      ? '大约一分钟。'
+      : `先在后台从 GitHub 下载 ${formatBytes(size)}，这时候照常用；下好了自动换上，换的时候大约一分钟。`
   ask({
     title: `更新到 ${version}？`,
     description: (

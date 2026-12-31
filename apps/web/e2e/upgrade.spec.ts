@@ -111,7 +111,7 @@ test('有新版才出现「更新」；确认以后在后台下载，照常用�
   await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
   await expect(arrow(page)).toHaveCount(0)
 
-  fake.news({ release: { version: NEW, notes: ['能换外观了。', '设置放到了一起。'] } })
+  fake.news({ release: { version: NEW, notes: ['能换外观了。', '设置放到了一起。'], size: 10_407_208 } })
   await page.reload()
   await page
     .getByRole('banner')
@@ -119,7 +119,7 @@ test('有新版才出现「更新」；确认以后在后台下载，照常用�
     .click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('listitem')).toHaveText(['能换外观了。', '设置放到了一起。'])
-  await expect(dialog).toContainText('从 GitHub 下载')
+  await expect(dialog).toContainText('从 GitHub 下载 10.4 MB')
   await dialog.getByRole('button', { name: '取消' }).click()
   expect(fake.installs).toBe(0)
 
@@ -136,7 +136,7 @@ test('有新版才出现「更新」；确认以后在后台下载，照常用�
   // 下载的时候照常用。点进度看得到更多。
   await arrow(page).click()
   await expect(page.getByRole('main').getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42')
-  await expect(page.getByRole('main')).toContainText(`正在从 GitHub 下载 ${NEW}`)
+  await expect(page.getByRole('main')).toContainText(`正在从 GitHub 下载 ${NEW}，一共 10.4 MB`)
 
   // 没下成：说明原因，箭头还在，不盖住窗口。
   fake.state = { ...fake.news({ done: null }), reason: '从 GitHub 下载新版时一直断线，没有下完。' }
@@ -168,9 +168,9 @@ test('设置页上能马上检查一次：没查成说明原因，查到了写�
   await main.getByRole('button', { name: '重新检查' }).click()
   await expect(main).toContainText('检查新版没有成功：连不上 GitHub，看看主机那台电脑能不能上网。')
 
-  fake.found = { failure: null, release: { version: NEW, notes: ['能换外观了。'] } }
+  fake.found = { failure: null, release: { version: NEW, notes: ['能换外观了。'], size: 227_010_744 } }
   await main.getByRole('button', { name: '重新检查' }).click()
-  await expect(main).toContainText(`有新版 ${NEW}`)
+  await expect(main).toContainText(`有新版 ${NEW}，要下载 227 MB。`)
   await expect(main.getByRole('listitem')).toHaveText(['能换外观了。'])
   await expect(arrow(page)).toHaveAccessibleName(`更新到 ${NEW}`)
   await main.getByRole('button', { name: '更新', exact: true }).click()

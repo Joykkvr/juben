@@ -8,8 +8,9 @@ import { pipeline } from 'node:stream/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Upgrade } from '@juben/contract'
 import { newId } from '@juben/script'
-import { compareVersions, targetOf } from '@juben/shell'
+import { compareVersions, packageName, patchName, targetOf } from '@juben/shell'
 import type { Release } from '@juben/shell'
+import { applyPatch } from '@juben/shell/patch'
 import { BadPackageError, checkPackage, peekPackage } from '@juben/shell/upgrade'
 import type { Manifest } from '@juben/shell/upgrade'
 import { isWhole } from '../db/damaged.ts'
@@ -35,6 +36,16 @@ export interface UpgradeOptions {
   patience: ReleasePatience
 }
 
+/** 正在从 GitHub 下载：这个文件有多大，下了多少，从 0 到 1。 */
+interface Downloading {
+  size: number
+  done: number
+  stop: AbortController
+  work: Promise<void>
+}
+/** 从这一版里取一个文件，存到 file。 */
+type Get = (name: string, size: number, file: string) => Promise<void>
+
 /** 主机上的更新包，管理员自己放的，或者从 GitHub 下载的。主机用它更新自己，其他人的应用也从这里取。 */
 export class Upgrades {
   private readonly options: UpgradeOptions
@@ -47,7 +58,7 @@ export class Upgrades {
   private checkedAt: string | null = null
   private checkFailure: string | null = null
   private checking: Promise<void> | null = null
-  private download: { done: number; stop: AbortController; work: Promise<void> } | null = null
+  private download: Downloading | null = null
   /** 主机要退出时，停下所有等着外面的。 */
   private readonly closing = new AbortController()
 
@@ -104,7 +115,7 @@ export class Upgrades {
     if (!this.options.install) return null
     const { newer } = this
     return {
-      release: newer && { version: newer.version, notes: newer.notes },
+      release: newer && { version: newer.version, notes: newer.notes, size: this.download?.size ?? this.sizeOf(newer) },
       done: this.download?.done ?? null,
       checkedAt: this.checkedAt,
       failure: this.checkFailure,
@@ -136,19 +147,49 @@ export class Upgrades {
     this.insistWhole()
     this.failure = null
     const stop = new AbortController()
-    const download = { done: 0, stop, work: Promise.resolve() }
+    const download = { size: this.sizeOf(newer), done: 0, stop, work: Promise.resolve() }
     this.download = download
     download.work = this.fetchAndInstall(newer, download, AbortSignal.any([stop.signal, this.closing.signal]))
   }
 
-  private async fetchAndInstall(release: Release, download: { done: number }, signal: AbortSignal): Promise<void> {
+  private async fetchAndInstall(release: Release, download: Downloading, signal: AbortSignal): Promise<void> {
+    const { version } = release
+    const get: Get = (name, size, file) => {
+      Object.assign(download, { size, done: 0 })
+      return this.releases.download({ version, name, size }, file, (done) => (download.done = done), signal)
+    }
     try {
-      await this.take((part) => this.releases.download(release, part, (done) => (download.done = done), signal), signal)
+      if (!(await this.takePatched(release, get, signal))) {
+        await this.take((part) => get(packageName(version), release.size, part), signal)
+      }
       this.installCurrent()
     } catch (error) {
       if (!signal.aborted) this.failure = this.explain(error)
     } finally {
       this.download = null
+    }
+  }
+
+  /** 只下变化的部分，和放着的那一版拼成完整的更新包。没有合适的小更新包，或者它用不了，就返回 false，改下整个。 */
+  private async takePatched(release: Release, get: Get, signal: AbortSignal): Promise<boolean> {
+    const patch = this.patchFor(release)
+    if (!patch) return false
+    const old = this.current!.file
+    try {
+      await this.take(async (part) => {
+        const file = `${part}.patch`
+        try {
+          await get(patchName(release.version, patch.from), patch.size, file)
+          await applyPatch(old, file, part, release.size, signal)
+        } finally {
+          await rm(file, { force: true })
+        }
+      }, signal)
+      return true
+    } catch (error) {
+      if (signal.aborted) throw error
+      console.error('小更新包用不了，改下整个：', error)
+      return false
     }
   }
 
@@ -183,6 +224,16 @@ export class Upgrades {
   private get newer(): Release | null {
     const { version } = this.current?.manifest ?? this.options
     return this.release && compareVersions(this.release.version, version) > 0 ? this.release : null
+  }
+
+  /** 从放着的那一版更新到 release 的小更新包。刚装好的主机什么都没有放，就没有。 */
+  private patchFor({ patches }: Release): Release['patches'][number] | undefined {
+    return patches.find(({ from }) => from === this.current?.manifest.version)
+  }
+
+  /** 更新到 release 要下载多少。 */
+  private sizeOf(release: Release): number {
+    return (this.patchFor(release) ?? release).size
   }
 
   private async watch(): Promise<void> {

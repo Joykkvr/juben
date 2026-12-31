@@ -17,9 +17,13 @@ export interface Release {
   notes: string[]
   /** 更新包有多大。 */
   size: number
+  /** 主机上放着这几版的更新包时，不用下整个，只下变化的部分。 */
+  patches: { from: string; size: number }[]
 }
 export const RELEASE_FILE = 'latest.json'
 export const packageName = (version: string): string => `Plume-${version}.upgrade`
+/** 从 from 更新到 version 的小更新包，里面是什么见 patch.ts。 */
+export const patchName = (version: string, from: string): string => `Plume-${version}-from-${from}.patch`
 
 /** 从粘贴的文字里找出邀请链接。同事发来的消息里常常还有别的话。 */
 export const findInvite = (text: string): string | null => /http:\/\/[^\s/]+\/join#[\w-]+/i.exec(text)?.[0] ?? null
