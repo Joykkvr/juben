@@ -29,16 +29,16 @@ export function row(
   record_id: string,
   number: string,
   title: string,
-  { story = `${title}的小故事。`, score = '' }: { story?: string; score?: number | '' } = {},
+  { story = `${title}的脚本。`, score = '' }: { story?: string; score?: number | '' } = {},
 ): FakeRow {
   const body = [
     title,
-    ...(score === '' ? [] : [`总分 ${score}/10`]),
     '来源：抖音',
     `介绍：（视频文案）${title}`,
     `原文：https://www.example.com/share/video/${record_id}/?from=1`,
+    ...(score === '' ? [] : [`总分 ${score}/10`]),
     '出场：小兔子、小萝卜',
-    `小故事：${story}`,
+    `脚本：${story}`,
   ]
   return {
     record_id,
@@ -47,7 +47,7 @@ export function row(
       标题: formula(title),
       总分: formula(score),
       本条: formula(`${body.join('\n')}\n\n`),
-      全文: text(`【每日选题】${title}`),
+      全文: text(`【每日脚本】${title}`),
     },
   }
 }
@@ -80,7 +80,7 @@ export async function startFakeFeishu() {
     /** 有的是哪一张表格，也就是链接的最后一段。 */
     base: BASE,
     scopes: ['bitable:app:readonly'],
-    tables: ['使用说明', '每日选题'],
+    tables: ['使用说明', '每日选题', '每日脚本'],
     columns: ['选题编号', '序号', '全文', '本条', '标题', '总分', '日期'],
     rows: [] as FakeRow[],
     /** 一页最多给这么多，不管要多少。 */
@@ -121,7 +121,7 @@ export async function startFakeFeishu() {
     const [, base, rest] = /^\/open\/open-apis\/bitable\/v1\/apps\/(\w+)\/tables(\/.+)?$/.exec(path) ?? []
     if (!base) return json(404, { code: 99991400, msg: '假的飞书没有这个接口' })
     if (base !== state.base) return json(200, { code: 91402, msg: 'NOTEXIST' })
-    const wanted = `/tbl${state.tables.indexOf('每日选题')}`
+    const wanted = `/tbl${state.tables.indexOf('每日脚本')}`
     if (method === 'GET' && !rest)
       return page(
         state.tables.map((name, i) => ({ table_id: `tbl${i}`, name })),

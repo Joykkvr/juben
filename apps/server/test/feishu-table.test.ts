@@ -20,19 +20,19 @@ describe('读选题', () => {
   it('从头读到尾：只要能查看表格的凭证，只用读的接口，只要用到的四列', async () => {
     const { feishu, read, today } = await setUp()
     feishu.state.rows = [
-      row('rec1', `${today} 15:00 第1条`, '晒年终总结', { story: '小兔子也写了一份。\n写完睡着了。', score: 8 }),
+      row('rec1', `${today} 每日 第1条`, '晒年终总结', { story: '小兔子也写了一份。\n写完睡着了。', score: 8 }),
     ]
     expect(await read()).toEqual([
       {
         id: 'rec1',
         day: today.replaceAll('/', '-'),
-        time: '15:00',
+        time: null,
         no: 1,
         title: '晒年终总结',
         score: 8,
         story: '小兔子也写了一份。\n写完睡着了。',
         url: 'https://www.example.com/share/video/rec1/?from=1',
-        text: expect.stringMatching(/^晒年终总结\n总分 8\/10\n来源：抖音\n[^]+写完睡着了。$/) as string,
+        text: expect.stringMatching(/^晒年终总结\n来源：抖音\n[^]+\n总分 8\/10\n[^]+写完睡着了。$/) as string,
       },
     ])
     const { appId: client_id, secret: client_secret } = FEISHU
@@ -46,10 +46,10 @@ describe('读选题', () => {
         body: { grant_type: 'client_credentials', client_id, client_secret, scope: 'bitable:app:readonly' },
       },
       { method: 'GET', path: tables, authorization },
-      { method: 'GET', path: `${tables}/tbl1/fields`, authorization },
+      { method: 'GET', path: `${tables}/tbl2/fields`, authorization },
       {
         method: 'POST',
-        path: `${tables}/tbl1/records/search`,
+        path: `${tables}/tbl2/records/search`,
         authorization,
         body: {
           field_names: ['选题编号', '标题', '总分', '本条'],
@@ -64,26 +64,26 @@ describe('读选题', () => {
     const [today, yesterday, before, old] = [0, 1, 2, 3].map((days) => dayAgo(days))
     feishu.state.rows = [
       row('测试', '测试 第1条', '测试的'),
-      row('旧的', `${old} 15:00 第1条`, '三天以前'),
+      row('旧的', `${old} 每日 第1条`, '三天以前'),
       row('早先甲', `${before} 第1条`, '没有写几点'),
       row('早先乙', `${before} 第1条`, '编号重复'),
       row('昨晚', `${yesterday} 15:00 第1条`, '昨天下午'),
       row('昨早', `${yesterday} 9:01 第1条`, '昨天上午'),
-      row('今3', `${today} 09:00 第3条`, '今天第三条'),
-      row('今10', `${today} 09:00 第10条`, '今天第十条'),
-      row('今1', `${today} 09:00 第1条`, '今天第一条'),
+      row('今3', `${today} 每日 第3条`, '今天第三条'),
+      row('今10', `${today} 每日 第10条`, '今天第十条'),
+      row('今1', `${today} 每日 第1条`, '今天第一条'),
       {
         record_id: '空的',
-        fields: { 选题编号: [{ text: `${today} 09:00 第2条` }], 标题: formula(''), 本条: formula(' \n') },
+        fields: { 选题编号: [{ text: `${today} 每日 第2条` }], 标题: formula(''), 本条: formula(' \n') },
       },
       { record_id: '没有', fields: {} },
       { record_id: '连这一项都没有' },
     ]
     const topics = await read()
     expect(topics.map(({ id, time }) => [id, time])).toEqual([
-      ['今1', '09:00'],
-      ['今3', '09:00'],
-      ['今10', '09:00'],
+      ['今1', null],
+      ['今3', null],
+      ['今10', null],
       ['昨晚', '15:00'],
       ['昨早', '09:01'],
       ['早先甲', null],
@@ -96,9 +96,9 @@ describe('读选题', () => {
     expect(recentDays(new Date('2026-12-31T16:00:00Z'))).toEqual(['2027-01-01', '2026-12-31', '2026-12-30'])
   })
 
-  it('单元格的几种样子都认得；认不出小故事和链接时，不编', async () => {
+  it('单元格的几种样子都认得；认不出脚本和链接时，不编', async () => {
     const { feishu, read, today } = await setUp()
-    const number = `${today} 15:00 第1条`
+    const number = `${today} 每日 第1条`
     const cells = (fields: object) => {
       feishu.state.rows = [{ record_id: 'rec1', fields: { 选题编号: number, 标题: '甲', 本条: '甲\n乙', ...fields } }]
       return read()
@@ -129,7 +129,7 @@ describe('读选题', () => {
       ['在群里', null],
       ['', null],
     ]) {
-      expect(await cells({ 本条: `甲\n原文：${link}\n小故事：乙` }), link!).toMatchObject([{ url, story: '乙' }])
+      expect(await cells({ 本条: `甲\n原文：${link}\n脚本：乙` }), link!).toMatchObject([{ url, story: '乙' }])
     }
     expect(await cells({ 本条: '甲' })).toMatchObject([{ story: '' }])
   })
@@ -138,7 +138,7 @@ describe('读选题', () => {
     const { feishu, read, paths, today } = await setUp()
     feishu.state.rows = [row('rec1', `${today} 第1条`, '甲')]
     feishu.state.pageSize = 3
-    feishu.state.tables = ['一', '二', '三', '每日选题']
+    feishu.state.tables = ['一', '二', '三', '每日脚本']
     expect(await read()).toHaveLength(1)
     const pages = (name: string, count: number) => Array<string>(count).fill(name)
     expect(paths()).toEqual(['POST token', ...pages('GET tables', 2), ...pages('GET fields', 3), 'POST search'])
@@ -253,9 +253,9 @@ describe('读不了的时候说清楚去哪里改', () => {
   it('少了数据表、少了哪几列，说得出名字', async () => {
     const { feishu, read } = await setUp()
     feishu.state.columns = ['选题编号', '标题', '日期']
-    await expect(read()).rejects.toThrow('「每日选题」里没有「总分」「本条」这几列，可能改过名字')
-    feishu.state.tables = ['使用说明', '每日热点']
-    await expect(read()).rejects.toThrow('这张表格里没有「每日选题」这个数据表，可能改过名字')
+    await expect(read()).rejects.toThrow('「每日脚本」里没有「总分」「本条」这几列，可能改过名字')
+    feishu.state.tables = ['使用说明', '每日选题']
+    await expect(read()).rejects.toThrow('这张表格里没有「每日脚本」这个数据表，可能改过名字')
   })
 
   it('飞书的原话里带着密钥和凭证时抹掉，太长的截短', async () => {

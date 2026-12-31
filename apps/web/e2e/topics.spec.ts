@@ -14,12 +14,12 @@ test.use({ timezoneId: 'Asia/Shanghai' })
 
 const STORY = '一只气球自己飘进了厨房，小兔子问它要不要坐一会儿。'
 
-/** 今天两批，昨天一批，都是还没写过的。 */
+/** 今天一批，昨天两批，都是还没写过的。 */
 const rows = () => [
-  row('rec1', `${dayAgo(0)} 15:00 第1条`, '晒年终总结', { score: 8 }),
-  row('rec2', `${dayAgo(0)} 15:00 第2条`, '堆雪人', { story: STORY }),
-  row('rec3', `${dayAgo(0)} 09:00 第1条`, '抢车票'),
-  row('rec4', `${dayAgo(1)} 15:00 第1条`, '跨年夜'),
+  row('rec1', `${dayAgo(0)} 每日 第1条`, '晒年终总结', { score: 8 }),
+  row('rec2', `${dayAgo(0)} 每日 第2条`, '堆雪人', { story: STORY }),
+  row('rec3', `${dayAgo(1)} 15:00 第1条`, '抢车票'),
+  row('rec4', `${dayAgo(1)} 09:00 第1条`, '跨年夜'),
 ]
 
 /** 两样都填好了，建好一个空的项目，返回它的网址。 */
@@ -261,7 +261,7 @@ test.describe('「飞书选题」', () => {
     const project = await ready(host, ai, feishu)
     const { page } = await host.member('小林')
     await open(page, project)
-    await expect(dialog(page).getByRole('heading', { level: 3 })).toHaveText(['今天 15:00', '今天 09:00', '昨天 15:00'])
+    await expect(dialog(page).getByRole('heading', { level: 3 })).toHaveText(['今天', '昨天 15:00', '昨天 09:00'])
     const items = dialog(page).getByRole('listitem')
     await expect(items).toHaveCount(4)
     await expect(items.nth(0)).toContainText('8 分')
@@ -455,11 +455,11 @@ test.describe('「飞书选题」', () => {
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1)
   })
 
-  test('飞书来的都当普通文字；小故事再长，窗口最小时按钮也看得到', async ({ host, ai, feishu }) => {
+  test('飞书来的都当普通文字；脚本再长，窗口最小时按钮也看得到', async ({ host, ai, feishu }) => {
     const project = await ready(host, ai, feishu)
     const long = Array.from({ length: 30 }, (_, i) => `第 ${i + 1} 句，<img src=x onerror=alert(1)> **不加粗**。`)
     feishu.state.rows = ['甲', '乙', '丙'].map((name, i) =>
-      row(`rec${i}`, `${dayAgo(0)} 15:00 第${i + 1}条`, `<b>${name}</b>`, { story: long.join('\n') }),
+      row(`rec${i}`, `${dayAgo(0)} 每日 第${i + 1}条`, `<b>${name}</b>`, { story: long.join('\n') }),
     )
     const { page } = await host.member('小林')
     await page.setViewportSize({ width: 960, height: 600 })
@@ -477,8 +477,8 @@ test.describe('「飞书选题」', () => {
   test('题目再长，弹窗和剧本列表里都放得下，看得到状态', async ({ host, ai, feishu }) => {
     const project = await ready(host, ai, feishu)
     feishu.state.rows = [
-      row('rec1', `${dayAgo(0)} 15:00 第1条`, '今天的热点题目特别长'.repeat(12)),
-      row('rec2', `${dayAgo(0)} 15:00 第2条`, `www.example.com/${'a'.repeat(100)}`),
+      row('rec1', `${dayAgo(0)} 每日 第1条`, '今天的热点题目特别长'.repeat(12)),
+      row('rec2', `${dayAgo(0)} 每日 第2条`, `www.example.com/${'a'.repeat(100)}`),
     ]
     const { page } = await host.member('小林')
     const fits = async (parts: Locator[]) => {

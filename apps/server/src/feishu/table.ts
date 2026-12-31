@@ -5,19 +5,19 @@ import { ApiError } from '../errors.ts'
 import type { FeishuApp, FeishuClient } from './client.ts'
 
 /** 热点机器人写选题的那张数据表，和用到的四列。改了名字就读不到，会说清楚少了哪一个。 */
-const TABLE = '每日选题'
+const TABLE = '每日脚本'
 const NUMBER = '选题编号'
 const TITLE = '标题'
 const SCORE = '总分'
 const BODY = '本条'
 const COLUMNS = [NUMBER, TITLE, SCORE, BODY]
-/** 最新的这么多行里，一定有最近几天的：机器人一天两批，一批最多 3 条。 */
+/** 最新的这么多行里，一定有最近几天的：一天只有十来条。 */
 const NEWEST = 100
 
 export interface TopicRow extends Omit<Topic, 'script'> {
   /** 是那一批的第几条。 */
   no: number
-  /** 这一条的全文：标题、来源、介绍、原文链接、出场角色和小故事。 */
+  /** 这一条的全文：标题、来源、介绍、原文链接、出场角色和脚本。 */
   text: string
 }
 
@@ -43,11 +43,11 @@ function textIn(cell: unknown): string {
 /** 整行都是空的时候，可能没有 fields。 */
 const rowSchema = z.object({ record_id: z.string(), fields: z.record(z.string(), z.unknown()).nullish() })
 
-/** 编号像「2026/12/29 15:00 第1条」，早先的没有写几点。测试的编号不是日期开头，和空的一样不要。 */
+/** 编号像「2026/12/31 每日 第8条」，中间也可能写着几点，或者什么都没有。测试的编号不是日期开头，和空的一样不要。 */
 function toTopic({ record_id: id, fields }: z.infer<typeof rowSchema>): TopicRow[] {
   const cell = (name: string) => textIn(fields?.[name]).trim()
   const text = cell(BODY)
-  const number = /^(\d{4})\/(\d\d)\/(\d\d)(?:\s+(\d?\d:\d\d))?\s*第\s*(\d+)\s*条/.exec(cell(NUMBER))
+  const number = /^(\d{4})\/(\d\d)\/(\d\d)(?:\s+(\d?\d:\d\d))?.*?第\s*(\d+)\s*条/.exec(cell(NUMBER))
   if (!number || !text) return []
   const [, year, month, date, time, no] = number
   const [firstLine = '', ...rest] = text.split('\n')
@@ -60,7 +60,7 @@ function toTopic({ record_id: id, fields }: z.infer<typeof rowSchema>): TopicRow
       no: Number(no),
       title: cell(TITLE) || firstLine.trim(),
       score: Number.isNaN(score) ? null : score,
-      story: (/^小故事[：:]([^]*)/m.exec(text)?.[1] ?? rest.join('\n')).trim(),
+      story: (/^脚本[：:]([^]*)/m.exec(text)?.[1] ?? rest.join('\n')).trim(),
       url: topicSchema.shape.url.safeParse(/^原文[：:]\s*(\S+)/m.exec(text)?.[1]).data ?? null,
       text,
     },

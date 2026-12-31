@@ -65,13 +65,13 @@ export type TopicScript = z.infer<typeof topicScriptSchema>
 export const topicSchema = z.object({
   /** 这一行在飞书里的编号。 */
   id: z.string(),
-  /** 哪一天、几点那一批，按北京时间。早先的没有写几点。 */
+  /** 哪一天的，按北京时间。一天有好几批时还写着几点，没有写的是 null。 */
   day: z.iso.date(),
   time: z.string().nullable(),
   title: z.string(),
   /** 满分 10 分。没有打分时为 null。 */
   score: z.number().nullable(),
-  /** 小故事。认不出哪一段是小故事时，是除了标题以外的全部内容。 */
+  /** 脚本。认不出哪一段是脚本时，是除了标题以外的全部内容。 */
   story: z.string(),
   /** 原来那条视频的网址。 */
   url: z.url({ protocol: /^https?$/ }).nullable(),

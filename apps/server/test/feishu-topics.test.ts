@@ -38,9 +38,9 @@ async function setUp() {
   later(divertFeishu(feishu.url))
   const today = dayAgo(0)
   feishu.state.rows = [
-    row('rec1', `${today} 15:00 第1条`, '晒年终总结'),
-    row('rec2', `${today} 15:00 第2条`, '堆雪人'),
-    row('rec3', `${today} 09:00 第1条`, '抢车票'),
+    row('rec1', `${today} 每日 第1条`, '晒年终总结'),
+    row('rec2', `${today} 每日 第2条`, '堆雪人'),
+    row('rec3', `${today} 每日 第3条`, '抢车票'),
   ]
   ai.always(says('好'))
   const { owner, project } = host
@@ -349,14 +349,14 @@ describe('勾上就写', () => {
       ['paragraph', '介绍：（视频文案）晒年终总结'],
       ['paragraph', '原文：https://www.example.com/share/video/rec1/?from=1'],
       ['paragraph', '出场：小兔子、小萝卜'],
-      ['paragraph', '小故事：晒年终总结的小故事。'],
+      ['paragraph', '脚本：晒年终总结的脚本。'],
       ['heading', '发布文案'],
       ['paragraph', '好运到了'],
       ['paragraph', '明年请多关照。'],
     ])
     expect(blocks.slice(-2).map(([type]) => type)).toEqual(['segment', 'shot'])
     const sent = JSON.stringify(ai.asked.map(({ body }) => body))
-    for (const words of ['晒年终总结的小故事。', '抢车票的小故事。', '正好 1 格']) expect(sent).toContain(words)
+    for (const words of ['晒年终总结的脚本。', '抢车票的脚本。', '正好 1 格']) expect(sent).toContain(words)
     const names = (await owner.call(api.history, on(ids[0]!))).map((item) => 'name' in item && item.name)
     expect(names).toEqual(['AI 写的原稿', 'AI 写之前'])
   })
@@ -547,7 +547,7 @@ describe('勾上就写', () => {
     const { children } = readScriptDoc(onDisk(dataDir, made.ids[0]!).doc)
     const paragraphs = children.filter(({ type }) => type.name === 'paragraph').map(({ textContent }) => textContent)
     // 都当普通文字，里面的 Markdown 和网页代码不起作用。
-    expect(paragraphs).toEqual(expect.arrayContaining(['**夜**里 <b>看</b>星星', '小故事：# 一', '- 二']))
+    expect(paragraphs).toEqual(expect.arrayContaining(['**夜**里 <b>看</b>星星', '脚本：# 一', '- 二']))
   })
 
   it('有一份没写成，别的照样写；没写成的只告诉能写的人', async () => {
