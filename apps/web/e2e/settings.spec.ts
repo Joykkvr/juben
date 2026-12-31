@@ -1,9 +1,10 @@
 import { api } from '@juben/contract'
 import type { Page } from '@playwright/test'
+import { pretendApp } from './app.ts'
 import { expect, test } from './host.ts'
 import { openScript } from './editor.ts'
 import { small } from './samples.ts'
-import { openSettings } from './settings.ts'
+import { openSettings, rowOn } from './settings.ts'
 
 const bar = (page: Page) => page.getByRole('banner')
 const pages = (page: Page) => page.getByRole('navigation', { name: '设置' })
@@ -91,6 +92,44 @@ test('自己改名字，「团队」页和别人那边都是新的；空着的�
   const { page: owner } = await host.owner()
   await owner.goto('/members')
   await expect(owner.getByText('林小满')).toBeVisible()
+})
+
+test('开机启动默认关着，在应用里能打开，打不开时说明去哪里开；旧的应用里没有这一项', async ({ host }) => {
+  const { page } = await host.owner()
+  await pretendApp(page, { isHost: true }, { isNew: true })
+  await page.goto('/settings/preferences')
+  const row = rowOn(page, '开机启动')
+  const toggle = row.getByRole('switch', { name: '开机启动' })
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).not.toBeChecked()
+  await expect(row).toContainText('电脑重启以后要自己打开 Plume，同事才连得上')
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect(row).not.toContainText('同事')
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+
+  await page.evaluate(() => {
+    window.plume!.openAtLogin!.turn = () => Promise.reject(new Error('请到这台电脑的系统设置里打开它。'))
+  })
+  await toggle.click()
+  await expect(page.getByText('请到这台电脑的系统设置里打开它。')).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await pages(page).getByRole('link', { name: '这台电脑' }).click()
+  await expect(page.getByRole('main').getByRole('heading', { name: '这台电脑' })).toBeInViewport()
+
+  const { page: member } = await host.member('小林', 'viewer')
+  await pretendApp(member, {}, { isNew: true })
+  await member.goto('/settings/preferences')
+  await expect(rowOn(member, '开机启动').getByRole('switch')).not.toBeChecked()
+  await expect(rowOn(member, '开机启动')).not.toContainText('同事')
+
+  const { page: old } = await host.owner()
+  await pretendApp(old)
+  await old.goto('/settings/preferences')
+  await expect(rowOn(old, '显示名 同事在剧本、评论和「团队」页看到的名字')).toBeVisible()
+  await expect(rowOn(old, '开机启动')).toHaveCount(0)
+  await expect(pages(old).getByRole('link', { name: '这台电脑' })).toHaveCount(0)
 })
 
 test('外观按钮一点就在深浅之间换，刷新以后还记得；没有选过时跟着系统', async ({ host }) => {

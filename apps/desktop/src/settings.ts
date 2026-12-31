@@ -14,8 +14,10 @@ export interface Settings {
   /** 上次关窗口时的位置和大小。 */
   bounds?: Rectangle
   isMaximized?: boolean
-  /** 当主机时要不要随登录启动。没有关掉过就是要。 */
-  opensAtLogin?: boolean
+  /** 用户打开了「开机启动」，是这一版登记的。没有打开就没有。 */
+  loginItem?: string | undefined
+  /** 0.5.4 以前自己登记开机启动时记在这里。现在不用了，看到就去掉。 */
+  opensAtLogin?: boolean | undefined
   /** 已经说过「关掉窗口后主机还在运行」。 */
   knowsBackground?: boolean
   /** 更新前窗口是关着的，装好重新打开时也不要弹出来。 */

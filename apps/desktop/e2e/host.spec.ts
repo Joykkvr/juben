@@ -1,8 +1,9 @@
 import { once } from 'node:events'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import type { Page } from '@playwright/test'
 import { startGithub } from '../../server/test/fake-github.ts'
 import { expect, test } from './shell.ts'
 
@@ -156,6 +157,42 @@ test('登录电脑时在后台打开，不弹出窗口；从托盘打开', async
     computer.running.evaluate(({ app }) => app.emit('activate')),
   ])
   await expect(page.getByRole('heading', { name: '项目' })).toBeVisible()
+})
+
+test('开机启动要用户自己在设置里打开，重新打开还记得，换用途就关掉；以前没问过就登记的去掉', async ({ computer }) => {
+  const page = await computer.becomeHost()
+  expect(computer.settings).not.toHaveProperty('loginItem')
+  const toggle = (on: Page) => on.getByRole('switch', { name: '开机启动' })
+  const openSettings = async (on: Page) => {
+    await expect(on.getByRole('heading', { name: '项目' })).toBeVisible()
+    await on.goto(`http://127.0.0.1:${computer.port}/settings/preferences`)
+  }
+  await openSettings(page)
+  await expect(toggle(page)).not.toBeChecked()
+  await toggle(page).click()
+  await expect(toggle(page)).toBeChecked()
+  expect(computer.settings).toHaveProperty('loginItem')
+  await computer.leaveBy(() => computer.quit())
+
+  const again = await computer.start()
+  await openSettings(again)
+  await expect(toggle(again)).toBeChecked()
+  await again.getByRole('button', { name: '老张，外观设置' }).click()
+  await again.getByRole('menuitem', { name: '重新选择这台电脑的用途…' }).click()
+  await expect(again.getByText('这台电脑怎么用？')).toBeVisible()
+  expect(computer.settings).not.toHaveProperty('loginItem')
+  await computer.leaveBy(() => computer.quit())
+
+  // 0.5.3 留下的设置。
+  const use = { as: 'host', dataDir: computer.dataDir }
+  writeFileSync(
+    join(computer.directory, 'shell/settings.json'),
+    JSON.stringify({ port: computer.port, use, opensAtLogin: true }),
+  )
+  const updated = await computer.start()
+  await openSettings(updated)
+  await expect(toggle(updated)).not.toBeChecked()
+  expect(computer.settings).not.toHaveProperty('opensAtLogin')
 })
 
 test('只在应用里打开主机的页面，别的网址交给浏览器', async ({ computer }) => {

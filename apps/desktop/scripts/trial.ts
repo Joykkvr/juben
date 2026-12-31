@@ -313,9 +313,17 @@ async function tryHost(): Promise<void> {
   await page.getByRole('heading', { name: '项目' }).waitFor()
   const before = await health(port)
   assert.equal(before.version, from)
-  if (isReal) assert.notEqual(loginItem(), '')
-  if (!isMac) assert.match(loginItem(), /Plume\.exe"? --hidden$/)
   say('当上了主机')
+
+  if (isReal) {
+    assert.equal(loginItem(), '', '用户没有打开过，就登记了开机启动')
+    await page.goto(`http://127.0.0.1:${port}/settings/preferences`)
+    const toggle = page.getByRole('switch', { name: '开机启动' })
+    await toggle.click()
+    await until('打开开机启动', () => toggle.isChecked())
+    assert.match(loginItem(), isMac ? /./ : /Plume\.exe"? --hidden$/)
+    say('打开了开机启动')
+  }
 
   const scriptId = await page.evaluate(async () => {
     const post = async (path: string, body: unknown) => {

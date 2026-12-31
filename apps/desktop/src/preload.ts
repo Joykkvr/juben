@@ -47,5 +47,9 @@ if (location.protocol === 'plume:') {
     join: (link) => call('plume:join', link),
     chooseAgain: () => call('plume:chooseAgain'),
     chooseBackupPlace: () => call('plume:chooseBackupPlace'),
+    openAtLogin: {
+      isOn: () => call('plume:isOpenAtLogin'),
+      turn: (isOn) => call('plume:setOpenAtLogin', isOn),
+    },
   } satisfies ShellBridge)
 }

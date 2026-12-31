@@ -20,6 +20,7 @@ import { cn } from '@/lib/cn.ts'
 import { useHostStatus } from '@/lib/host.ts'
 import * as hrefs from '@/lib/hrefs.ts'
 import { useSignedIn } from '@/lib/me.ts'
+import { plume } from '@/lib/plume.ts'
 
 interface Item {
   href: string
@@ -126,6 +127,7 @@ function Sections() {
     ['#appearance', '外观'],
     ...(role === 'admin' ? [['#storage', '存储']] : []),
     ['#profile', '个人'],
+    ...(plume?.openAtLogin ? [['#computer', '这台电脑']] : []),
     ['#updates', '版本更新'],
   ] as const
   const open = sections.some(([id]) => id === hash) ? hash : '#appearance'

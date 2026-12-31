@@ -64,6 +64,8 @@ export interface ShellBridge {
   chooseAgain(): Promise<void>
   /** 选以后备份到哪里，选好马上备份一次。只有主机那台电脑上能用。 */
   chooseBackupPlace(): Promise<void>
+  /** 登录这台电脑时要不要自动打开 Plume。0.5.4 以前的外壳没有。 */
+  openAtLogin?: { isOn(): Promise<boolean>; turn(isOn: boolean): Promise<void> }
 }
 
 /** 数据文件夹里的数据库文件。外壳看有没有它，就知道这里是不是已经有剧本了。 */

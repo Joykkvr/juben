@@ -80,23 +80,15 @@ export function showContextMenu(contents: WebContents, params: ContextMenuParams
 interface TrayActions {
   open: () => void
   quit: () => void
-  isOpenAtLogin: () => boolean
-  setOpenAtLogin: (isOn: boolean) => void
 }
 
 /** 主机关了窗口还在运行，靠这个图标打开和退出。 */
-export function createTray({ open, quit, isOpenAtLogin, setOpenAtLogin }: TrayActions): Tray {
+export function createTray({ open, quit }: TrayActions): Tray {
   const tray = new Tray(join(ICONS, isMac ? 'trayTemplate.png' : 'app.ico'))
   tray.setToolTip('Plume 主机正在运行')
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: '打开 Plume', click: open },
-      {
-        label: '登录电脑时自动打开',
-        type: 'checkbox',
-        checked: isOpenAtLogin(),
-        click: ({ checked }) => setOpenAtLogin(checked),
-      },
       { type: 'separator' },
       { label: '退出', click: quit },
     ]),

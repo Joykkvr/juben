@@ -11,6 +11,7 @@ import { Host } from './host.ts'
 import type { BackupPlace, RestoreChoice } from './local/bridge.ts'
 import { isLocalUrl, registerLocalPages, serveLocalPages } from './local/protocol.ts'
 import { log, logFile, openLog } from './log.ts'
+import { checkLoginItem, isOpenAtLogin, setOpenAtLogin } from './login-item.ts'
 import { applicationMenu, createTray } from './menu.ts'
 import {
   BACKUP_FOLDER,
@@ -149,10 +150,8 @@ function startHosting(): void {
   const { use, port, backupTo } = settings()
   if (use?.as !== 'host') return
   host.start({ dataDir: use.dataDir, port, backupTo: backupTo?.[use.dataDir] })
-  // 覆盖更新或者换过位置以后，系统不一定还认原来登记的，所以每次都核对。
-  if (settings().opensAtLogin !== false && !isOpenAtLogin()) setOpenAtLogin(true)
   awake ??= powerSaveBlocker.start('prevent-app-suspension')
-  tray ??= createTray({ open, quit: () => void askToQuit(), isOpenAtLogin, setOpenAtLogin })
+  tray ??= createTray({ open, quit: () => void askToQuit() })
 }
 
 async function stopHosting(): Promise<void> {
@@ -181,14 +180,6 @@ async function askAboutFailure(): Promise<void> {
   if (response === 1) await shell.openPath(logFile())
 }
 
-const LOGIN_ITEM = { args: ['--hidden'] }
-const isOpenAtLogin = () => app.getLoginItemSettings(LOGIN_ITEM).openAtLogin
-function setOpenAtLogin(isOn: boolean): void {
-  save({ opensAtLogin: isOn })
-  // 开发和测试时不能让电脑以后一登录就打开它。
-  if (app.isPackaged && !shellDir) app.setLoginItemSettings({ ...LOGIN_ITEM, openAtLogin: isOn })
-}
-
 // 选用途
 
 /** 请用户选一个文件夹。没选就返回 null。 */
@@ -214,7 +205,6 @@ function becomeHost(directory: string): void {
   insist(problemWith(directory))
   makeWritable(directory)
   save({ use: { as: 'host', dataDir: directory } })
-  setOpenAtLogin(true)
   startHosting()
   present()
 }
@@ -489,6 +479,8 @@ function listenToPages(): void {
   answer('plume:join', isHostUrl, (_event, link: string) => joinHost(link))
   answer('plume:chooseAgain', isHostUrl, chooseAgain)
   answer('plume:chooseBackupPlace', isHostUrl, chooseBackupPlace)
+  answer('plume:isOpenAtLogin', isHostUrl, isOpenAtLogin)
+  answer('plume:setOpenAtLogin', isHostUrl, (_event, isOn: unknown) => setOpenAtLogin(isOn === true))
 }
 
 // 启动
@@ -554,6 +546,7 @@ async function start(): Promise<void> {
     if (use?.as === 'host') failedUpgrade = reason
     else void tell({ type: 'error', message: `没有更新到 ${upgradingTo}`, detail: reason })
   }
+  checkLoginItem()
   startHosting()
   const isHidden = openHidden || process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin
   if (use?.as !== 'host' || !isHidden) open()
